@@ -209,7 +209,7 @@
 						<h3>#(meta.l10n.volume_edit.properties)</h3>
 						<div class="chip-list" data-chip-list>
 							#for(property in volume.selectedProperties):
-								<span class="chip" data-name="#(property.name)" data-value="#(property.value)">#(property.displayLabel): #(property.value)<button type="button" class="chip-remove" title="Remove #(property.displayLabel)">&times;</button></span>
+								<span class="chip" data-name="#(property.name)" data-value="#(property.value)" data-kind="#(property.kind)">#(property.displayLabel): #(property.value)<button type="button" class="chip-remove" title="Remove #(property.displayLabel)">&times;</button></span>
 							#endfor
 						</div>
 						<script type="application/json" id="property-name-options">#unsafeHTML(volume.propertyNameOptionsJSON)</script>
@@ -261,7 +261,7 @@
 					</div>
 				</form>
 
-				<form id="discard-form" action="#(meta.basePath)/volumes/#(volume.id)/edit/session/discard" method="post" data-staged-cover-path="asset/cover-staged/#(volume.userSub)" data-assets-url="#(meta.assetsURL)">
+				<form id="discard-form" action="#(meta.basePath)/volumes/#(volume.id)/edit/session/discard" method="post" data-cover-staged="#(volume.hasStagedCover)" data-staged-cover-path="asset/cover-staged/#(volume.userSub)" data-assets-url="#(meta.assetsURL)">
 					<input type="hidden" name="redirect" value="#(meta.basePath)/volumes/#(volume.id)">
 				</form>
 			</div>
@@ -1120,7 +1120,7 @@
 
 		  function properties() {
 		    return Array.prototype.map.call(chipList.querySelectorAll('.chip'), function (chip) {
-		      return { name: chip.dataset.name, value: chip.dataset.value };
+		      return { name: chip.dataset.name, value: chip.dataset.value, kind: chip.dataset.kind };
 		    });
 		  }
 
@@ -1138,6 +1138,7 @@
 		    chip.className = 'chip';
 		    chip.dataset.name = name;
 		    chip.dataset.value = value;
+		    chip.dataset.kind = 'string';
 		    chip.textContent = humanizePropertyKey(name) + ': ' + value;
 		    var removeBtn = document.createElement('button');
 		    removeBtn.type = 'button';
@@ -1227,8 +1228,6 @@
 		  var uploadTrigger = document.getElementById('sample-upload-trigger');
 		  var errorEl = document.getElementById('sample-upload-error');
 
-		  var nextIndex = list.querySelectorAll('.chip').length;
-
 		  function showError(message) {
 		    errorEl.textContent = message;
 		    errorEl.hidden = false;
@@ -1312,7 +1311,7 @@
 		      return;
 		    }
 
-		    var id = userSub + '-' + nextIndex;
+		    var id = userSub + '-' + Date.now();
 		    var path = 'asset/sample-staged/' + id;
 		    var formData = new FormData();
 		    formData.append('file', file);
@@ -1320,7 +1319,6 @@
 		    fetch(assetsURL + '/' + path, { method: 'POST', body: formData, credentials: 'include' })
 		      .then(function (resp) {
 		        if (!resp.ok) throw new Error('Sample upload failed');
-		        nextIndex += 1;
 		        addChip(id, path);
 		        autosave();
 		        updateUploadEnabled();
@@ -1345,6 +1343,7 @@
 		  if (!form) return;
 
 		  form.addEventListener('submit', function () {
+		    if (form.dataset.coverStaged !== 'true') return;
 		    var url = form.dataset.assetsUrl + '/' + form.dataset.stagedCoverPath;
 		    fetch(url, { method: 'DELETE', credentials: 'include', keepalive: true }).catch(function () {});
 		  });
@@ -1368,6 +1367,7 @@
 			  var livePath = container.dataset.liveCoverPath;
 			  var liveURL = container.dataset.assetsUrl + '/' + livePath;
 			  var sessionCoverURL = container.dataset.sessionCoverUrl;
+			  var discardForm = document.getElementById('discard-form');
 
 			  function showError(message) {
 			    errorEl.textContent = message;
@@ -1420,6 +1420,7 @@
 			          coverImg.src = uploadURL + '?t=' + Date.now();
 			        }
 			        removeBtn.hidden = false;
+			        discardForm.dataset.coverStaged = 'true';
 			      })
 			      .catch(function (err) {
 			        var d = container.dataset;
@@ -1447,6 +1448,7 @@
 			        if (!resp.ok) throw new Error('Failed to clear staged cover');
 			        if (coverImg) coverImg.src = liveURL + '?t=' + Date.now();
 			        removeBtn.hidden = true;
+			        discardForm.dataset.coverStaged = 'false';
 			        input.value = '';
 			      })
 			      .catch(function () {

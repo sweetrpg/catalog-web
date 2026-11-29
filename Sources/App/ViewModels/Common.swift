@@ -10,6 +10,7 @@ struct LeafProperty: Content {
   let name: String
   let value: String
   let displayLabel: String
+  var kind: String = "string"
 }
 
 struct LeafEntityRef: Content {
@@ -30,5 +31,12 @@ struct LeafEntityRef: Content {
 
 struct LeafTag: Content {
   let name: String
-  var isActive: Bool = false
+  let queryValue: String
+  let isActive: Bool
+
+  init(name: String, isActive: Bool = false) {
+    self.name = name
+    self.queryValue = encodeQueryValue(name)
+    self.isActive = isActive
+  }
 }
