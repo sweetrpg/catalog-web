@@ -1,5 +1,5 @@
 {
-  "originHash" : "3b5a416eea56e71126b329a456531fd7479c8078d7c7a83a98e4f94b79bcc084",
+  "originHash" : "123386cfe603ba7b4c9f51b140107cc1c3ab9a5fec91556a90dec4858ccb9762",
   "pins" : [
     {
       "identity" : "admin-api-client.swift",
@@ -33,7 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/sweetrpg/catalog-api-client.swift.git",
       "state" : {
-        "revision" : "ed8505ca412d24f0a75055ce114e61284368d8c5"
+        "revision" : "8400348b3d2ded7086e8a982f22443b2d028a017",
+        "version" : "0.9.1"
       }
     },
     {
