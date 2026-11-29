@@ -1,4 +1,18 @@
 
+## 0.53.1 - 2026-11-29
+
+### Documentation
+- Add the feature work checkpoint pointer
+
+
+### Fixed
+- Tidy staged upload ids and discard cleanup
+- Filter volumes by tags.name and escape query values
+- Keep property kind when editing properties
+- Handle versions without submitter or reviewer details
+
+
+
 ## 0.53.0 - 2026-11-24
 
 ### Added
