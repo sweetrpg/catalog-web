@@ -1,0 +1,22 @@
+#extend("base"):
+	#export("body"):
+		<a class="back-link" href="#(meta.basePath)/browse">&larr; #(meta.l10n.volumes.title)</a>
+
+		<section class="page-header">
+			<span class="section-label">#(meta.l10n.common.new)</span>
+			<h2>#(meta.l10n.volume_new.heading)</h2>
+		</section>
+
+		#if(reviewed):
+			<p class="notice" role="note">#(meta.l10n.volume_new.review_notice)</p>
+		#endif
+
+		<form class="form" action="#(meta.basePath)/volumes/new" method="post" novalidate>
+			<label class="form-label" for="title">#(meta.l10n.volume_new.title_label)</label>
+			<input class="input" type="text" id="title" name="title" required aria-required="true" #if(titleError): aria-invalid="true" aria-describedby="title-error" #endif>
+			#if(titleError):
+				<p class="form-error" id="title-error" role="alert">#(meta.l10n.volume_new.title_required)</p>
+			#endif
+		</form>
+	#endexport
+#endextend

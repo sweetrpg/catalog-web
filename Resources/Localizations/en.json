@@ -211,8 +211,13 @@
 
   "volumes.title": "The Stacks",
   "volumes.all": "All",
+  "volumes.add": "Add volume",
   "volumes.no_results_prefix": "No volumes match \"",
   "volumes.no_results_suffix": ".\"",
+  "volume_new.heading": "Add volume",
+  "volume_new.review_notice": "Your volume will be reviewed before it appears in the catalog.",
+  "volume_new.title_label": "Title",
+  "volume_new.title_required": "Enter a title.",
   "volume.delete_confirm": "Delete this volume? It will be hidden from browse and pickers, but can be restored later.",
   "volume.deleted_notice": "This volume is deleted. It's hidden from browse, search, and pickers, but stays reachable here directly.",
   "volume.section_system": "System",

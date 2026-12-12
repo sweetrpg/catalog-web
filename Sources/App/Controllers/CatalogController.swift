@@ -83,6 +83,7 @@ struct CatalogController: RouteCollection {
           tagCloud: tagCloud.map { LeafTag(name: $0, isActive: $0 == query.tag) },
           volumes: result.items.map(LeafVolumeCard.init),
           noResults: result.totalCount == 0,
+          canAdd: canEdit((await req.currentUser)?.roles ?? []),
           pagination: pagination,
           user: (await req.currentUser).map(LeafUser.init),
           meta: await PageMeta.make(req)
