@@ -16,10 +16,12 @@ struct NewVolumeTests {
   }
 
   private func newContext(
-    req: Request, reviewed: Bool, titleError: Bool
+    req: Request, reviewed: Bool, titleError: Bool, sessionAvailable: Bool = true,
+    title: String = ""
   ) async -> NewVolumeContext {
     NewVolumeContext(
-      titleError: titleError, reviewed: reviewed,
+      title: title, description: "", notes: "", titleError: titleError, reviewed: reviewed,
+      sessionAvailable: sessionAvailable,
       user: LeafUser(
         SessionUser(
           sub: "abc", name: "Sub", email: nil, roles: ["submitter"], accessToken: "t",
@@ -107,6 +109,63 @@ struct NewVolumeTests {
         let body = res.body.string
         #expect(body.contains("aria-describedby=\"title-error\""))
         #expect(body.contains("id=\"title-error\""))
+      }
+    }
+  }
+
+  @Test("a resumed draft restores the saved title and wires autosave")
+  func resumedDraftRestoresValues() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-resume") { req async throws -> View in
+        try await req.view.render(
+          "volumes/new",
+          await newContext(req: req, reviewed: false, titleError: false, title: "Dungeon World"))
+      }
+      try await app.testing().test(.GET, "test-new-resume") { res in
+        let body = res.body.string
+        #expect(body.contains("value=\"Dungeon World\""))
+        #expect(body.contains("data-session-fields-url=\"/volumes/new/edit/session/fields\""))
+        #expect(body.contains("session-autosave.js"))
+      }
+    }
+  }
+
+  @Test("with the session store down the form renders, says so, and has no autosave")
+  func sessionStoreDown() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-nostore") { req async throws -> View in
+        try await req.view.render(
+          "volumes/new",
+          await newContext(req: req, reviewed: false, titleError: false, sessionAvailable: false))
+      }
+      try await app.testing().test(.GET, "test-new-nostore") { res in
+        let body = res.body.string
+        #expect(res.status == .ok)
+        #expect(body.contains("Drafts and uploads are unavailable"))
+        #expect(!body.contains("data-session-autosave"))
+        #expect(!body.contains("session-autosave.js"))
+      }
+    }
+  }
+
+  @Test("the conflict page treats a saved new volume as the unsaved volume")
+  func conflictPageHandlesNewSession() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-conflict-new") { req async throws -> View in
+        try await req.view.render(
+          "edit-session-conflict",
+          EditSessionConflictContext(
+            volumeID: "abc", volumeTitle: "Rusthaven", otherVolumeID: "new",
+            otherVolumeTitle: "a new volume", otherStagedCoverPath: "", user: nil,
+            meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-conflict-new") { res in
+        let body = res.body.string
+        #expect(body.contains("href=\"/volumes/new\""))
+        #expect(!body.contains("/volumes/new/edit"))
       }
     }
   }

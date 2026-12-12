@@ -477,11 +477,12 @@ struct VolumesController: RouteCollection {
       else {
         let existing = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
         let otherVolume: VolumeViewModel?
-        if let otherID = existing?.recordId {
+        if let otherID = existing?.recordId, otherID != newVolumeRecordID {
           otherVolume = try await req.catalogAPI.fetchVolume(id: otherID)
         } else {
           otherVolume = nil
         }
+        let unsavedTitle = I18n.table(for: req)["volume_new.conflict_title"]
 
         req.logger.info(
           "editForm: session conflict",
@@ -497,7 +498,9 @@ struct VolumesController: RouteCollection {
             volumeID: volumeID,
             volumeTitle: volume.title,
             otherVolumeID: existing?.recordId ?? "",
-            otherVolumeTitle: otherVolume?.title ?? "another volume",
+            otherVolumeTitle: otherVolume?.title
+              ?? (existing?.recordId == newVolumeRecordID ? unsavedTitle : nil)
+                ?? "another volume",
             otherStagedCoverPath: existing?.stagedCoverAssetId.map { "asset/cover-staged/\($0)" }
               ?? "",
             user: LeafUser(user),
