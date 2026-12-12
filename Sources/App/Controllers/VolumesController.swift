@@ -1014,25 +1014,26 @@ struct VolumesController: RouteCollection {
   @Sendable
   func discardSession(req: Request) async throws -> Response {
     try await withSpan("volume-discard-session") { _ in
-      guard req.parameters.get("volumeID") != nil else {
+      guard let volumeID = req.parameters.get("volumeID") else {
         req.logger.warning("discardSession: volumeID missing")
         throw Abort(.badRequest)
       }
       guard let user = await req.currentUser, canEdit(user.roles) else {
         req.logger.warning(
           "discardSession: forbidden",
-          metadata: ["volumeID": "\(req.parameters.get("volumeID") ?? "")"])
+          metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
       }
 
       let input = try req.content.decode(DiscardInput.self)
 
+      let target = sameSitePath(input.redirect, fallback: "\(req.basePath)/volumes/\(volumeID)")
       await req.editSessions.delete(userID: user.sub, recordType: recordTypeVolume)
       req.logger.info(
         "discardSession: session discarded",
-        metadata: ["userID": "\(user.sub)", "redirect": "\(input.redirect)"])
+        metadata: ["userID": "\(user.sub)", "redirect": "\(target)"])
 
-      return req.redirect(to: input.redirect)
+      return req.redirect(to: target)
     }
   }
 

@@ -5,6 +5,17 @@ import Vapor
 /// action, and redirect this app generates needs to prepend this, or the browser's next request
 /// won't round-trip back through the ingress's path-based routing. Empty in local development,
 /// where there's no reverse proxy stripping anything.
+/// Returns `candidate` only when it is a same-site absolute path (`/x`), else `fallback`.
+/// Rejects scheme-relative (`//host`), backslash (`/\host`), and control-character forms that
+/// browsers resolve to another origin.
+func sameSitePath(_ candidate: String, fallback: String) -> String {
+  guard candidate.hasPrefix("/"), !candidate.hasPrefix("//"),
+    !candidate.contains("\\"),
+    !candidate.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f })
+  else { return fallback }
+  return candidate
+}
+
 extension Request {
   var basePath: String {
     Environment.get("INGRESS_BASE_PATH") ?? ""
