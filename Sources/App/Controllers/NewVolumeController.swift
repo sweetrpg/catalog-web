@@ -5,6 +5,30 @@ import Vapor
 /// The record ID the edit session uses for a volume that has not been created yet.
 let newVolumeRecordID = "new"
 
+/// The session an autosave for `volumeID` writes into. The new-volume page never writes a
+/// session on load, so the first autosave for record `new` starts it; any other record needs
+/// its session to exist already, and a session for a different record is never reused.
+///
+/// Two first autosaves in quick succession both read "no session" and both write; the later
+/// write replaces the earlier one's field. The autosave script sends one field per `change`
+/// event and the form fires them as the user leaves each control, so the window is small and
+/// the lost value is re-sent on the next change or on submit. A fix needs an atomic
+/// create-if-absent in the store (`SET NX`), which is not worth a store change for this.
+func autosaveTarget(stored: EditSession?, volumeID: String, now: Date) -> EditSession? {
+  if let stored { return stored.recordId == volumeID ? stored : nil }
+  guard volumeID == newVolumeRecordID else { return nil }
+  return EditSession(
+    recordId: newVolumeRecordID, fields: [:], stagedCoverAssetId: nil, sampleAssetIds: nil,
+    createdAt: now, updatedAt: now)
+}
+
+/// Whether drafts can be saved: the store is configured and `probe` reaches it. `probe` is not
+/// called when the store is not configured.
+func sessionStoreAvailable(configured: Bool, probe: () async -> Bool) async -> Bool {
+  guard configured else { return false }
+  return await probe()
+}
+
 /// The new-volume page (add-web-volume-submission, 3.1). Every write role reaches it; only a
 /// signed-in `editor`/`admin` publishes at once, so a `submitter` is told the volume is reviewed.
 /// Entered values autosave into the volume edit session with record ID `new`.
@@ -22,7 +46,7 @@ struct NewVolumeController: RouteCollection {
       }
       guard canEdit(user.roles) else { throw Abort(.forbidden) }
 
-      let (session, available) = await loadOrStartNewSession(req: req, userSub: user.sub)
+      let (session, available) = await loadNewSession(req: req, userSub: user.sub)
       if let session, session.recordId != newVolumeRecordID {
         return try await renderConflict(req: req, user: user, other: session, meta: meta)
       }
@@ -42,25 +66,18 @@ struct NewVolumeController: RouteCollection {
     }
   }
 
-  /// Returns the caller's session (resumed or new) and whether the store is usable. A session
-  /// for another record is returned as-is so the caller can offer continue-or-discard; nothing
-  /// is discarded here. An unreachable store yields `(nil, false)`: the form still renders.
-  private func loadOrStartNewSession(req: Request, userSub: String) async -> (EditSession?, Bool) {
-    guard req.application.editSessionRedisConfigured else { return (nil, false) }
-    if let existing = await req.editSessions.get(userID: userSub, recordType: recordTypeVolume) {
-      return (existing, true)
-    }
-    let now = Date()
-    let fresh = EditSession(
-      recordId: newVolumeRecordID, fields: [:], stagedCoverAssetId: nil, sampleAssetIds: nil,
-      createdAt: now, updatedAt: now)
-    do {
-      try await req.editSessions.set(userID: userSub, recordType: recordTypeVolume, session: fresh)
-      return (fresh, true)
-    } catch {
-      req.logger.warning("newVolumeForm: session store unavailable: \(error)")
-      return (nil, false)
-    }
+  /// Returns the caller's existing session, if any, and whether the store is usable (configured
+  /// and answering a PING; `get` alone can't tell, since it fails open). Never writes: opening
+  /// the page must not leave an empty `new` session that blocks editing any volume. The first
+  /// autosave creates it (`autosaveSessionFields`). A session for another record is returned
+  /// as-is so the caller can offer continue-or-discard.
+  private func loadNewSession(req: Request, userSub: String) async -> (EditSession?, Bool) {
+    let available = await sessionStoreAvailable(
+      configured: req.application.editSessionRedisConfigured
+    ) { await req.editSessions.isReachable() }
+    guard available else { return (nil, false) }
+    let existing = await req.editSessions.get(userID: userSub, recordType: recordTypeVolume)
+    return (existing, true)
   }
 
   private func renderConflict(
