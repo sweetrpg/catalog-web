@@ -11,12 +11,39 @@
 			<p class="notice" role="note">#(meta.l10n.volume_new.review_notice)</p>
 		#endif
 
-		<form class="form" action="#(meta.basePath)/volumes/new" method="post" novalidate>
+		#if(!sessionAvailable):
+			<p class="notice" role="status">#(meta.l10n.volume_new.drafts_unavailable)</p>
+		#endif
+
+		<form class="form" action="#(meta.basePath)/volumes/new" method="post" novalidate
+			#if(sessionAvailable):
+				data-session-autosave
+				data-session-fields-url="#(meta.basePath)/volumes/new/edit/session/fields"
+				data-text-saved="#(meta.l10n.volume_new.draft_saved)"
+				data-text-failed="#(meta.l10n.volume_new.draft_not_saved)"
+			#endif
+		>
 			<label class="form-label" for="title">#(meta.l10n.volume_new.title_label)</label>
-			<input class="input" type="text" id="title" name="title" required aria-required="true" #if(titleError): aria-invalid="true" aria-describedby="title-error" #endif>
+			<input class="input" type="text" id="title" name="title" value="#(title)" data-autosave-field required aria-required="true" #if(titleError): aria-invalid="true" aria-describedby="title-error" #endif>
 			#if(titleError):
 				<p class="form-error" id="title-error" role="alert">#(meta.l10n.volume_new.title_required)</p>
 			#endif
+
+			<label class="form-label" for="description">#(meta.l10n.volume_new.description_label)</label>
+			<textarea class="input" id="description" name="description" rows="6" data-autosave-field>#(description)</textarea>
+
+			<label class="form-label" for="notes">#(meta.l10n.volume_new.notes_label)</label>
+			<textarea class="input" id="notes" name="notes" rows="4" data-autosave-field>#(notes)</textarea>
+
+			<p class="form-status" data-autosave-status role="status" aria-live="polite"></p>
 		</form>
+
+		#if(sessionAvailable):
+			<form action="#(meta.basePath)/volumes/new/edit/session/discard" method="post">
+				<input type="hidden" name="redirect" value="#(meta.basePath)/browse">
+				<button type="submit" class="btn btn-ghost">#(meta.l10n.volume_new.discard)</button>
+			</form>
+			<script type="module" src="#(meta.sharedURL)/static/js/catalog/session-autosave.js"></script>
+		#endif
 	#endexport
 #endextend
