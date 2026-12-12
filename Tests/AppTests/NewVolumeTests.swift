@@ -169,4 +169,35 @@ struct NewVolumeTests {
       }
     }
   }
+
+  private func session(_ recordID: String) -> EditSession {
+    EditSession(
+      recordId: recordID, fields: ["title": .string("kept")], stagedCoverAssetId: nil,
+      sampleAssetIds: nil, createdAt: Date(timeIntervalSince1970: 1),
+      updatedAt: Date(timeIntervalSince1970: 1))
+  }
+
+  @Test("the first autosave for a new volume starts a session without one stored")
+  func firstAutosaveStartsNewSession() {
+    let started = autosaveTarget(stored: nil, volumeID: "new", now: Date(timeIntervalSince1970: 5))
+    #expect(started?.recordId == "new")
+    #expect(started?.fields.isEmpty == true)
+  }
+
+  @Test("autosave for an existing volume needs its session to exist")
+  func autosaveForVolumeWithoutSessionIsRefused() {
+    #expect(autosaveTarget(stored: nil, volumeID: "abc", now: Date()) == nil)
+  }
+
+  @Test("autosave keeps a stored session for the same record")
+  func autosaveKeepsMatchingSession() {
+    let target = autosaveTarget(stored: session("new"), volumeID: "new", now: Date())
+    #expect(target?.fields["title"] == .string("kept"))
+  }
+
+  @Test("autosave never reuses a session stored for another record")
+  func autosaveRefusesOtherRecordsSession() {
+    #expect(autosaveTarget(stored: session("abc"), volumeID: "new", now: Date()) == nil)
+    #expect(autosaveTarget(stored: session("new"), volumeID: "abc", now: Date()) == nil)
+  }
 }

@@ -705,7 +705,8 @@ struct VolumesController: RouteCollection {
   /// into the session's `fields`, called by the edit page's inline commit handlers. A missing
   /// session (expired, or the user navigated away and back before this fired) 404s rather than
   /// silently recreating one, since re-seeding from live values here could clobber a
-  /// browser-side edit already in flight.
+  /// browser-side edit already in flight. The exception is record `new`, which has no live
+  /// values to clobber: its first autosave starts the session (see `autosaveTarget`).
   private struct AutosaveFieldsInput: Content {
     let title: String?
     let description: String?
@@ -729,10 +730,8 @@ struct VolumesController: RouteCollection {
           "autosaveSessionFields: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
       }
-      guard
-        var session = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume),
-        session.recordId == volumeID
-      else {
+      let stored = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
+      guard var session = autosaveTarget(stored: stored, volumeID: volumeID, now: Date()) else {
         req.logger.warning(
           "autosaveSessionFields: no matching session",
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
