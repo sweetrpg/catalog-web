@@ -200,4 +200,27 @@ struct NewVolumeTests {
     #expect(autosaveTarget(stored: session("abc"), volumeID: "new", now: Date()) == nil)
     #expect(autosaveTarget(stored: session("new"), volumeID: "abc", now: Date()) == nil)
   }
+
+  @Test("an unreachable store is reported unavailable")
+  func unreachableStoreIsUnavailable() async {
+    let available = await sessionStoreAvailable(configured: true) { false }
+    #expect(!available)
+  }
+
+  @Test("a reachable store is reported available")
+  func reachableStoreIsAvailable() async {
+    let available = await sessionStoreAvailable(configured: true) { true }
+    #expect(available)
+  }
+
+  @Test("an unconfigured store is unavailable and is not probed")
+  func unconfiguredStoreIsNotProbed() async {
+    nonisolated(unsafe) var probed = false
+    let available = await sessionStoreAvailable(configured: false) {
+      probed = true
+      return true
+    }
+    #expect(!available)
+    #expect(!probed)
+  }
 }

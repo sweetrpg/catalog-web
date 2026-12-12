@@ -147,6 +147,11 @@ struct EditSessionStore {
     }
   }
 
+  /// Whether the session store answers a PING. `get` fails open and so cannot report an outage.
+  func isReachable() async -> Bool {
+    (try? await request.redis(.editSession).ping().get()) != nil
+  }
+
   /// Writes `session` for the caller's `recordType`, overwriting any existing one. Throws if
   /// Redis isn't configured or the write fails - unlike reads, a session write is a user-visible
   /// action ("start editing") that must not silently no-op.
