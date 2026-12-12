@@ -83,6 +83,8 @@ struct BrowseContext: Content {
   let tagCloud: [LeafTag]
   let volumes: [LeafVolumeCard]
   let noResults: Bool
+  /// Shows "Add volume" - `true` for a signed-in submitter, editor, or admin.
+  let canAdd: Bool
   let pagination: LeafPagination
   let user: LeafUser?
   let meta: PageMeta
