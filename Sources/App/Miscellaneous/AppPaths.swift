@@ -1,5 +1,16 @@
 import Vapor
 
+/// Returns `candidate` only when it is a same-site absolute path (`/x`), else `fallback`.
+/// Rejects scheme-relative (`//host`), backslash (`/\host`), and control-character forms that
+/// browsers resolve to another origin.
+func sameSitePath(_ candidate: String, fallback: String) -> String {
+  guard candidate.hasPrefix("/"), !candidate.hasPrefix("//"),
+    !candidate.contains("\\"),
+    !candidate.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f })
+  else { return fallback }
+  return candidate
+}
+
 /// The path prefix Traefik strips before forwarding a request to this app (see
 /// kubernetes/overlays/*/middlewares.yaml) - e.g. `/catalog` in dev. Every internal link, form
 /// action, and redirect this app generates needs to prepend this, or the browser's next request
