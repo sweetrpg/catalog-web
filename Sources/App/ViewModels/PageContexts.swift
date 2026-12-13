@@ -106,7 +106,8 @@ struct DetailContext: Content {
   let justProposed: Bool
   /// Credits catalog-api could not save when this volume was just created (the
   /// `?missingCredits=` redirect query param), and staged cover or sample files it could not
-  /// attach (`?unattached=`). Only an editor or admin sees them; zero hides the notice.
+  /// attach (`?unattached=`). Shown to anyone `canEdit` allows (a submitter's create returns `202`
+  /// and never redirects here with them); zero hides the notice.
   var missingCredits = 0
   var unattachedAssets = 0
   /// Present only for an editor/admin viewer when at least one submitted version is pending -
