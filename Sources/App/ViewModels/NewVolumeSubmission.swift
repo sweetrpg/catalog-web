@@ -25,6 +25,8 @@ struct CreateVolumeBody: Content, Equatable {
   var systemIds: [String]
   var licenseIds: [String]
   var credits: [Credit]
+  var coverAssetId: String
+  var sampleAssetIds: [String]
 
   /// `title`, `description` and `notes` come from the submitted form; everything else from the
   /// session. A missing session gives a body with those three alone.
@@ -48,7 +50,9 @@ struct CreateVolumeBody: Content, Equatable {
           return nil
         }
         return Credit(personId: personId, contributionType: type)
-      })
+      },
+      coverAssetId: session?.stagedCoverAssetId ?? "",
+      sampleAssetIds: session?.sampleAssetIds ?? [])
   }
 }
 

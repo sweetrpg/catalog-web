@@ -70,7 +70,10 @@ struct NewVolumeSubmissionTests {
       session: session(["publisherIds": .stringArray(["p1"])]))
     let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]
     #expect((json?["publisherIds"] as? [String]) == ["p1"])
-    for key in ["title", "description", "notes", "tags", "properties", "credits", "licenseIds"] {
+    for key in [
+      "title", "description", "notes", "tags", "properties", "credits", "licenseIds",
+      "coverAssetId", "sampleAssetIds",
+    ] {
       #expect(json?[key] != nil, "missing \(key)")
     }
   }
@@ -215,6 +218,88 @@ struct NewVolumeSubmissionTests {
         let body = res.body.string
         #expect(body.contains("Submitted for review"))
         #expect(body.contains("/browse"))
+      }
+    }
+  }
+
+  @Test("the body carries the staged cover and samples from the session")
+  func bodyCarriesStagedAssets() {
+    var staged = session([:])
+    staged.stagedCoverAssetId = "auth0-abc-5"
+    staged.sampleAssetIds = ["auth0-abc-6", "auth0-abc-7"]
+    let body = CreateVolumeBody.make(title: "T", description: "", notes: "", session: staged)
+    #expect(body.coverAssetId == "auth0-abc-5")
+    #expect(body.sampleAssetIds == ["auth0-abc-6", "auth0-abc-7"])
+    let none = CreateVolumeBody.make(title: "T", description: "", notes: "", session: nil)
+    #expect(none.coverAssetId.isEmpty)
+    #expect(none.sampleAssetIds.isEmpty)
+  }
+
+  @Test(
+    "a staged id must be the caller's own name with a numeric suffix",
+    arguments: [
+      ("auth0-abc-1732", false, true), ("auth0-abc", false, false), ("auth0-abc", true, true),
+      ("auth0-abc-", false, false), ("auth0-abc-x", false, false), ("auth0-abc-1-0", false, false),
+      ("auth0-abcd-1", false, false), ("auth0-other-1", false, false), ("", true, false),
+    ] as [(String, Bool, Bool)])
+  func ownedStagedIDs(id: String, allowBare: Bool, expected: Bool) {
+    #expect(isOwnedStagedID(id, owner: "auth0-abc", allowBare: allowBare) == expected)
+  }
+
+  private func uploadContext(req: Request, staged: Bool) async -> NewVolumeContext {
+    NewVolumeContext(
+      title: "", description: "", notes: "", titleError: false, reviewed: true,
+      sessionAvailable: true, userSub: "auth0-abc", stagedCoverId: staged ? "auth0-abc-5" : "",
+      stagedSamples: staged
+        ? [LeafStagedAsset(id: "auth0-abc-6", path: "asset/sample-staged/auth0-abc-6")] : [],
+      user: LeafUser(
+        SessionUser(
+          sub: "auth0|abc", name: "Sub", email: nil, roles: ["submitter"], accessToken: "t",
+          expiry: Date().addingTimeInterval(3600))),
+      meta: await PageMeta.make(req))
+  }
+
+  @Test("a submitter's page has the cover and samples controls with every hook the scripts need")
+  func rendersUploads() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-uploads") { req async throws -> View in
+        try await req.view.render("volumes/new", await uploadContext(req: req, staged: false))
+      }
+      try await app.testing().test(.GET, "test-new-uploads") { res in
+        let body = res.body.string
+        #expect(body.contains("data-cover-upload"))
+        #expect(body.contains("data-samples-upload"))
+        #expect(body.contains("data-user-sub=\"auth0-abc\""))
+        #expect(body.contains("data-discard-form-id=\"new-volume-discard\""))
+        #expect(body.contains("id=\"new-volume-discard\""))
+        for hook in ["image", "input", "remove", "error"] {
+          #expect(body.contains("data-cover=\"\(hook)\""), "cover hook \(hook)")
+        }
+        for hook in ["input", "list", "error", "trigger"] {
+          #expect(body.contains("data-samples=\"\(hook)\""), "samples hook \(hook)")
+        }
+        #expect(body.contains("data-sample-chip-template"))
+        #expect(body.contains("cover-upload.js"))
+        #expect(body.contains("samples-upload.js"))
+        #expect(body.contains("data-staged-id=\"\""))
+      }
+    }
+  }
+
+  @Test("a staged cover and samples from the session show on the page")
+  func rendersStagedUploads() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-staged") { req async throws -> View in
+        try await req.view.render("volumes/new", await uploadContext(req: req, staged: true))
+      }
+      try await app.testing().test(.GET, "test-new-staged") { res in
+        let body = res.body.string
+        #expect(body.contains("data-staged-id=\"auth0-abc-5\""))
+        #expect(body.contains("/asset/cover-staged/auth0-abc-5"))
+        #expect(body.contains("data-id=\"auth0-abc-6\""))
+        #expect(body.contains("/asset/sample-staged/auth0-abc-6"))
       }
     }
   }

@@ -161,6 +161,32 @@
 						</div>
 					#endif
 				</div>
+
+				<div class="cover-upload tag-cloud-field" data-cover-upload data-assets-url="#(meta.assetsURL)" data-user-sub="#(userSub)" data-session-url="#(meta.basePath)/volumes/new/edit/session/cover" data-staged-id="#(stagedCoverId)" data-placeholder-url="#(meta.sharedURL)/static/img/catalog/cover-placeholder-detail.png" data-discard-form-id="new-volume-discard" data-err-type="#(meta.l10n.volume_new.cover_err_type)" data-err-size="#(meta.l10n.volume_new.cover_err_size)" data-err-upload="#(meta.l10n.volume_edit.cover_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.cover_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.cover_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-record="#(meta.l10n.volume_edit.cover_err_record)" data-err-remove="#(meta.l10n.volume_new.cover_err_remove)">
+					<h3>#(meta.l10n.volume_new.cover_heading)</h3>
+					<div class="cover-image-wrap">
+						<img class="card-cover-img" data-cover="image" src="#if(stagedCoverId != ""):#(meta.assetsURL)/asset/cover-staged/#(stagedCoverId)#else:#(meta.sharedURL)/static/img/catalog/cover-placeholder-detail.png#endif" alt="">
+					</div>
+					<label class="icon-btn cover-edit-trigger" for="cover-upload-input" title="#(meta.l10n.volume_edit.change_cover)">
+						<img src="#(meta.sharedURL)/static/img/icons/edit.svg" alt="#(meta.l10n.volume_edit.change_cover)">
+					</label>
+					<input type="file" id="cover-upload-input" data-cover="input" accept="image/png,image/jpeg,image/webp" hidden>
+					<button type="button" class="icon-btn cover-remove-trigger" data-cover="remove" title="#(meta.l10n.volume_new.cover_remove)" aria-label="#(meta.l10n.volume_new.cover_remove)">&times;</button>
+					<p class="form-error cover-upload-error" data-cover="error" role="alert" hidden></p>
+				</div>
+
+				<div class="samples-field tag-cloud-field" data-samples-upload data-assets-url="#(meta.assetsURL)" data-user-sub="#(userSub)" data-session-url="#(meta.basePath)/volumes/new/edit/session/samples" data-text-alt="#(meta.l10n.volume_new.sample_alt)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)" data-err-cap="#(meta.l10n.volume_new.sample_err_cap)" data-err-type="#(meta.l10n.volume_new.sample_err_type)" data-err-size="#(meta.l10n.volume_new.sample_err_size)" data-err-upload="#(meta.l10n.volume_new.sample_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.sample_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.sample_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-save="#(meta.l10n.volume_new.sample_err_save)">
+					<h3>#(meta.l10n.volume_new.samples_heading)</h3>
+					<div class="chip-list chip-list-thumbnails" data-samples="list" data-chip-list>
+						#for(sample in stagedSamples):
+							<span class="chip chip-thumbnail-chip" data-id="#(sample.id)"><img class="chip-thumbnail" src="#(meta.assetsURL)/#(sample.path)" alt="#(meta.l10n.volume_new.sample_alt)"><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(meta.l10n.volume_new.sample_alt)" aria-label="#(meta.l10n.volume_new.picker_remove) #(meta.l10n.volume_new.sample_alt)">&times;</button></span>
+						#endfor
+					</div>
+					<label class="btn btn-ghost sample-upload-label" for="sample-upload-input" data-samples="trigger">#(meta.l10n.volume_edit.add_sample)</label>
+					<input type="file" id="sample-upload-input" data-samples="input" accept="image/png,image/jpeg,image/webp" hidden>
+					<p class="form-error" data-samples="error" role="alert" hidden></p>
+					<template data-sample-chip-template><span class="chip chip-thumbnail-chip"><img class="chip-thumbnail" alt=""><button type="button" class="chip-remove">&times;</button></span></template>
+				</div>
 			#endif
 
 			<p class="form-status" data-autosave-status role="status" aria-live="polite"></p>
@@ -171,7 +197,7 @@
 		<script type="module" src="#(meta.sharedURL)/static/js/catalog/submit-guard.js"></script>
 
 		#if(sessionAvailable):
-			<form action="#(meta.basePath)/volumes/new/edit/session/discard" method="post">
+			<form id="new-volume-discard" action="#(meta.basePath)/volumes/new/edit/session/discard" method="post">
 				<input type="hidden" name="redirect" value="#(meta.basePath)/browse">
 				<button type="submit" class="btn btn-ghost">#(meta.l10n.volume_new.discard)</button>
 			</form>
@@ -180,6 +206,8 @@
 			<script type="module" src="#(meta.sharedURL)/static/js/catalog/tags-picker.js"></script>
 			<script type="module" src="#(meta.sharedURL)/static/js/catalog/credits-dialog.js"></script>
 			<script type="module" src="#(meta.sharedURL)/static/js/catalog/properties-editor.js"></script>
+			<script type="module" src="#(meta.sharedURL)/static/js/catalog/cover-upload.js"></script>
+			<script type="module" src="#(meta.sharedURL)/static/js/catalog/samples-upload.js"></script>
 			<style>
 			[data-entity-picker]:not([data-script-state]) .chip-add-trigger,
 			[data-entity-picker]:not([data-script-state]) .chip-remove,
@@ -189,7 +217,11 @@
 			[data-credits-dialog]:not([data-script-state]) .chip-remove,
 			[data-properties-editor]:not([data-script-state]) .chip-remove,
 			[data-properties-editor]:not([data-script-state]) .property-add-row,
-			[data-properties-editor]:not([data-script-state]) .property-add-name {
+			[data-properties-editor]:not([data-script-state]) .property-add-name,
+			[data-cover-upload]:not([data-script-state]) .cover-edit-trigger,
+			[data-cover-upload]:not([data-script-state]) .cover-remove-trigger,
+			[data-samples-upload]:not([data-script-state]) .sample-upload-label,
+			[data-samples-upload]:not([data-script-state]) .chip-remove {
 			  display: none;
 			}
 			</style>

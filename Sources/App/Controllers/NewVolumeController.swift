@@ -76,7 +76,11 @@ struct NewVolumeController: RouteCollection {
         titleError: titleError, reviewed: !canReview(user.roles), sessionAvailable: available,
         pickers: pickers.pickers, popups: pickers.popups,
         canCreateEntities: pickers.popupsEnabled && available, editors: editors,
-        submitError: submitError, user: LeafUser(user), meta: meta))
+        submitError: submitError, userSub: sanitizedAssetUserID(user.sub),
+        stagedCoverId: session?.stagedCoverAssetId ?? "",
+        stagedSamples: (session?.sampleAssetIds ?? []).map {
+          LeafStagedAsset(id: $0, path: "asset/sample-staged/\($0)")
+        }, user: LeafUser(user), meta: meta))
     return try await view.encodeResponse(for: req)
   }
 
@@ -187,6 +191,11 @@ struct NewVolumeContext: Content {
   var editors = NewVolumeEditors()
   /// A plain message when the last submit failed; the entered values stay in the form.
   var submitError: String?
+  /// The caller's id as assets-web staged names use it, and the cover and samples already
+  /// staged in the session.
+  var userSub = ""
+  var stagedCoverId = ""
+  var stagedSamples: [LeafStagedAsset] = []
   let user: LeafUser
   let meta: PageMeta
 }
