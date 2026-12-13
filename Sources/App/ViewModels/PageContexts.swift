@@ -104,6 +104,11 @@ struct DetailContext: Content {
   /// (the `?proposed=1` redirect query param) - shows a "pending review" banner instead of the
   /// change appearing to silently have no effect.
   let justProposed: Bool
+  /// Credits catalog-api could not save when this volume was just created (the
+  /// `?missingCredits=` redirect query param), and staged cover or sample files it could not
+  /// attach (`?unattached=`). Only an editor or admin sees them; zero hides the notice.
+  var missingCredits = 0
+  var unattachedAssets = 0
   /// Present only for an editor/admin viewer when at least one submitted version is pending -
   /// nil hides the entire review section, including for a submitter who has no review rights.
   let review: LeafVersionReview?
@@ -466,4 +471,10 @@ struct LeafEntityVersionReview: Content {
     formatter.timeStyle = .short
     return formatter.string(from: date)
   }
+}
+
+/// A count from a redirect query param, kept to a plain small number: absent, negative or
+/// non-numeric values are zero, and a huge one is capped so the notice stays readable.
+func noticeCount(_ raw: Int?) -> Int {
+  min(max(raw ?? 0, 0), 99)
 }
