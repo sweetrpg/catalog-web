@@ -1,4 +1,24 @@
 
+## 0.55.0 - 2026-12-13
+
+### Added
+- Let the new-volume session take associations, credits and properties
+- Add system, publisher, studio and license pickers to the new-volume page
+- Add tags, credits and properties editors to the new-volume page
+- Submit the new-volume form to catalog-api
+- Add cover and sample uploads to the new-volume page
+- Tell an editor what a new volume could not attach
+
+
+### Documentation
+- Say who sees the created-volume notice
+
+
+### Fixed
+- Treat a 504 on create as an unknown outcome
+
+
+
 ## 0.54.0 - 2026-12-13
 
 ### Added
