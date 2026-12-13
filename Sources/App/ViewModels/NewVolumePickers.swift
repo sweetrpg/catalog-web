@@ -85,6 +85,11 @@ struct NewVolumePickers {
             LeafEntityCreatePopupField(key: "notes", label: notes),
             LeafEntityCreatePopupField(key: "website", label: website),
           ]),
+        LeafEntityCreatePopupConfig(
+          popupID: "person-create-popup",
+          popupTitle: text("volume_edit.new_person_title", "New Person"),
+          entityType: "person", volumeID: newVolumeRecordID,
+          fields: [LeafEntityCreatePopupField(key: "notes", label: notes)]),
       ] : []
 
     return NewVolumePickers(
