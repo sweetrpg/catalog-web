@@ -112,6 +112,9 @@ enum CreateOutcome: Equatable {
       return .failed(.forbidden)
     case .badRequest, .conflict:
       return .failed(failure(forErrorCode: json?["error"] as? String))
+    case .gatewayTimeout:
+      // The gateway gave up waiting; catalog-api may still have created the volume.
+      return .failed(.outcomeUnknown)
     default:
       return .failed(.unavailable)
     }

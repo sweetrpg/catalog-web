@@ -133,6 +133,13 @@ struct NewVolumeSubmissionTests {
         == .failed(.unavailable))
   }
 
+  @Test("a 504 may have created the volume, so it is an unknown outcome; 502 and 503 are not")
+  func gatewayTimeoutIsUnknown() {
+    #expect(classify(.gatewayTimeout) == .failed(.outcomeUnknown))
+    #expect(classify(.badGateway) == .failed(.unavailable))
+    #expect(classify(.serviceUnavailable) == .failed(.unavailable))
+  }
+
   @Test("every failure has a message in en.json")
   func everyFailureHasAMessage() throws {
     let data = try Data(contentsOf: URL(fileURLWithPath: "Resources/Localizations/en.json"))
