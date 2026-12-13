@@ -928,10 +928,8 @@ struct VolumesController: RouteCollection {
           "autosaveSessionSamples: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
       }
-      guard
-        var session = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume),
-        session.recordId == volumeID
-      else {
+      let stored = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
+      guard var session = autosaveTarget(stored: stored, volumeID: volumeID, now: Date()) else {
         req.logger.warning(
           "autosaveSessionSamples: no matching session",
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
@@ -939,6 +937,15 @@ struct VolumesController: RouteCollection {
       }
 
       let input = try req.content.decode(AutosaveSamplesInput.self)
+      let owner = sanitizedAssetUserID(user.sub)
+      guard input.sampleAssetIds.count <= maxStagedSamples,
+        input.sampleAssetIds.allSatisfy({ isOwnedStagedID($0, owner: owner, allowBare: false) })
+      else {
+        req.logger.warning(
+          "autosaveSessionSamples: rejected sample ids",
+          metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
+        throw Abort(.badRequest)
+      }
       session.sampleAssetIds = input.sampleAssetIds
       session.updatedAt = Date()
       try await req.editSessions.set(
@@ -971,15 +978,17 @@ struct VolumesController: RouteCollection {
       }
       req.logger.debug(
         "setSessionStagedCover: enter", metadata: ["volumeID": "\(volumeID)"])
-      guard let user = await req.currentUser, canUploadCover(user.roles) else {
+      // A new volume's cover is part of the create, so every write role may stage one; changing
+      // an existing volume's cover stays editor/admin only.
+      guard let user = await req.currentUser,
+        volumeID == newVolumeRecordID ? canEdit(user.roles) : canUploadCover(user.roles)
+      else {
         req.logger.warning(
           "setSessionStagedCover: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
       }
-      guard
-        var session = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume),
-        session.recordId == volumeID
-      else {
+      let stored = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
+      guard var session = autosaveTarget(stored: stored, volumeID: volumeID, now: Date()) else {
         req.logger.warning(
           "setSessionStagedCover: no matching session",
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
@@ -987,6 +996,16 @@ struct VolumesController: RouteCollection {
       }
 
       let input = try req.content.decode(SetStagedCoverInput.self)
+      guard
+        input.assetId.isEmpty
+          || isOwnedStagedID(
+            input.assetId, owner: sanitizedAssetUserID(user.sub), allowBare: true)
+      else {
+        req.logger.warning(
+          "setSessionStagedCover: rejected cover id",
+          metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
+        throw Abort(.badRequest)
+      }
       session.stagedCoverAssetId = input.assetId.isEmpty ? nil : input.assetId
       session.updatedAt = Date()
       try await req.editSessions.set(
