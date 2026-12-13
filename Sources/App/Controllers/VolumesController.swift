@@ -762,6 +762,7 @@ struct VolumesController: RouteCollection {
     let systemIds: [String]?
     let publisherIds: [String]?
     let studioIds: [String]?
+    let licenseIds: [String]?
   }
 
   @Sendable
@@ -778,10 +779,8 @@ struct VolumesController: RouteCollection {
           "autosaveSessionAssociations: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
       }
-      guard
-        var session = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume),
-        session.recordId == volumeID
-      else {
+      let stored = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
+      guard var session = autosaveTarget(stored: stored, volumeID: volumeID, now: Date()) else {
         req.logger.warning(
           "autosaveSessionAssociations: no matching session",
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
@@ -794,6 +793,9 @@ struct VolumesController: RouteCollection {
         session.fields["publisherIds"] = .stringArray(publisherIds)
       }
       if let studioIds = input.studioIds { session.fields["studioIds"] = .stringArray(studioIds) }
+      if let licenseIds = input.licenseIds {
+        session.fields["licenseIds"] = .stringArray(licenseIds)
+      }
       session.updatedAt = Date()
       try await req.editSessions.set(
         userID: user.sub, recordType: recordTypeVolume, session: session)
@@ -829,10 +831,8 @@ struct VolumesController: RouteCollection {
           "autosaveSessionCredits: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
       }
-      guard
-        var session = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume),
-        session.recordId == volumeID
-      else {
+      let stored = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
+      guard var session = autosaveTarget(stored: stored, volumeID: volumeID, now: Date()) else {
         req.logger.warning(
           "autosaveSessionCredits: no matching session",
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
@@ -882,10 +882,8 @@ struct VolumesController: RouteCollection {
           "autosaveSessionProperties: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
       }
-      guard
-        var session = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume),
-        session.recordId == volumeID
-      else {
+      let stored = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
+      guard var session = autosaveTarget(stored: stored, volumeID: volumeID, now: Date()) else {
         req.logger.warning(
           "autosaveSessionProperties: no matching session",
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
