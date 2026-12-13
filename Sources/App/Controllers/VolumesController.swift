@@ -477,11 +477,12 @@ struct VolumesController: RouteCollection {
       else {
         let existing = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
         let otherVolume: VolumeViewModel?
-        if let otherID = existing?.recordId {
+        if let otherID = existing?.recordId, otherID != newVolumeRecordID {
           otherVolume = try await req.catalogAPI.fetchVolume(id: otherID)
         } else {
           otherVolume = nil
         }
+        let unsavedTitle = I18n.table(for: req)["volume_new.conflict_title"]
 
         req.logger.info(
           "editForm: session conflict",
@@ -497,7 +498,9 @@ struct VolumesController: RouteCollection {
             volumeID: volumeID,
             volumeTitle: volume.title,
             otherVolumeID: existing?.recordId ?? "",
-            otherVolumeTitle: otherVolume?.title ?? "another volume",
+            otherVolumeTitle: otherVolume?.title
+              ?? (existing?.recordId == newVolumeRecordID ? unsavedTitle : nil)
+                ?? "another volume",
             otherStagedCoverPath: existing?.stagedCoverAssetId.map { "asset/cover-staged/\($0)" }
               ?? "",
             user: LeafUser(user),
@@ -702,7 +705,8 @@ struct VolumesController: RouteCollection {
   /// into the session's `fields`, called by the edit page's inline commit handlers. A missing
   /// session (expired, or the user navigated away and back before this fired) 404s rather than
   /// silently recreating one, since re-seeding from live values here could clobber a
-  /// browser-side edit already in flight.
+  /// browser-side edit already in flight. The exception is record `new`, which has no live
+  /// values to clobber: its first autosave starts the session (see `autosaveTarget`).
   private struct AutosaveFieldsInput: Content {
     let title: String?
     let description: String?
@@ -726,10 +730,8 @@ struct VolumesController: RouteCollection {
           "autosaveSessionFields: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
       }
-      guard
-        var session = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume),
-        session.recordId == volumeID
-      else {
+      let stored = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
+      guard var session = autosaveTarget(stored: stored, volumeID: volumeID, now: Date()) else {
         req.logger.warning(
           "autosaveSessionFields: no matching session",
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
@@ -1014,25 +1016,26 @@ struct VolumesController: RouteCollection {
   @Sendable
   func discardSession(req: Request) async throws -> Response {
     try await withSpan("volume-discard-session") { _ in
-      guard req.parameters.get("volumeID") != nil else {
+      guard let volumeID = req.parameters.get("volumeID") else {
         req.logger.warning("discardSession: volumeID missing")
         throw Abort(.badRequest)
       }
       guard let user = await req.currentUser, canEdit(user.roles) else {
         req.logger.warning(
           "discardSession: forbidden",
-          metadata: ["volumeID": "\(req.parameters.get("volumeID") ?? "")"])
+          metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
       }
 
       let input = try req.content.decode(DiscardInput.self)
 
+      let target = sameSitePath(input.redirect, fallback: "\(req.basePath)/volumes/\(volumeID)")
       await req.editSessions.delete(userID: user.sub, recordType: recordTypeVolume)
       req.logger.info(
         "discardSession: session discarded",
-        metadata: ["userID": "\(user.sub)", "redirect": "\(input.redirect)"])
+        metadata: ["userID": "\(user.sub)", "redirect": "\(target)"])
 
-      return req.redirect(to: input.redirect)
+      return req.redirect(to: target)
     }
   }
 

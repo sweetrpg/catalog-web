@@ -24,7 +24,7 @@ struct VolumesTests {
           "volumes/browse",
           BrowseContext(
             query: "", noActiveTag: true, tagCloud: [], volumes: [LeafVolumeCard(volume)],
-            noResults: false,
+            noResults: false, canAdd: false,
             pagination: LeafPagination(
               currentPage: 1, totalPages: 1, hasMultiplePages: false, hasPrev: false,
               hasNext: false, prevURL: "", nextURL: "", pages: []),

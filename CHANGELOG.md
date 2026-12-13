@@ -1,4 +1,22 @@
 
+## 0.54.0 - 2026-12-13
+
+### Added
+- Add Add volume link and gated new-volume page
+- Keep new-volume entries in the edit session
+
+
+### Changed
+- Move sameSitePath above the basePath doc comment
+
+
+### Fixed
+- Start the new-volume session on first autosave
+- Report an unreachable session store on the new-volume page
+- Restrict discard-session redirect to same-site paths
+
+
+
 ## 0.53.1 - 2026-11-29
 
 ### Documentation

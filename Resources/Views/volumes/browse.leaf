@@ -5,6 +5,9 @@
 		<section class="page-header">
 			<span class="section-label">#(meta.l10n.common.browse)</span>
 			<h2>#(meta.l10n.volumes.title)</h2>
+			#if(canAdd):
+				<a class="btn btn-primary" href="#(meta.basePath)/volumes/new">#(meta.l10n.volumes.add)</a>
+			#endif
 			<div class="tag-cloud">
 				<a class="tag #if(noActiveTag): tag-accent #else: tag-outline #endif" href="#(meta.basePath)/browse">#(meta.l10n.volumes.all)</a>
 				#for(tag in tagCloud):
