@@ -1,0 +1,12 @@
+#extend("base"):
+	#export("body"):
+		<section class="page-header">
+			<span class="section-label">#(meta.l10n.common.new)</span>
+			<h2>#(meta.l10n.volume_new.submitted_heading)</h2>
+		</section>
+
+		<p class="notice" role="status">#(meta.l10n.volume_new.submitted_message)</p>
+
+		<p><a class="btn btn-ghost" href="#(meta.basePath)/browse">#(meta.l10n.volume_new.submitted_back)</a></p>
+	#endexport
+#endextend

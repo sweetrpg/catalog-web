@@ -35,6 +35,7 @@ func sessionStoreAvailable(configured: Bool, probe: () async -> Bool) async -> B
 struct NewVolumeController: RouteCollection {
   func boot(routes: RoutesBuilder) throws {
     routes.get("volumes", "new", use: newVolumeForm)
+    routes.post("volumes", "new", use: submitNewVolume)
   }
 
   @Sendable
@@ -51,24 +52,89 @@ struct NewVolumeController: RouteCollection {
         return try await renderConflict(req: req, user: user, other: session, meta: meta)
       }
 
-      let pickers = await NewVolumePickers.make(req: req, session: session, roles: user.roles)
-      let editors = await NewVolumeEditors.make(req: req, session: session, user: user)
-      let view = try await req.view.render(
-        "volumes/new",
-        NewVolumeContext(
+      return try await renderForm(
+        req: req, user: user, meta: meta, session: session, available: available,
+        values: NewVolumeValues(
           title: session?.stringField("title") ?? "",
           description: session?.stringField("description") ?? "",
-          notes: session?.stringField("notes") ?? "",
-          titleError: false,
-          reviewed: !canReview(user.roles),
-          sessionAvailable: available,
-          pickers: pickers.pickers,
-          popups: pickers.popups,
-          canCreateEntities: pickers.popupsEnabled && available,
-          editors: editors,
-          user: LeafUser(user),
-          meta: meta))
-      return try await view.encodeResponse(for: req)
+          notes: session?.stringField("notes") ?? ""))
+    }
+  }
+
+  /// Renders the form with `values` (the session's on a GET, the submitted ones after a failed
+  /// submit) and the caller's session selections.
+  private func renderForm(
+    req: Request, user: SessionUser, meta: PageMeta, session: EditSession?, available: Bool,
+    values: NewVolumeValues, titleError: Bool = false, submitError: String? = nil
+  ) async throws -> Response {
+    let pickers = await NewVolumePickers.make(req: req, session: session, roles: user.roles)
+    let editors = await NewVolumeEditors.make(req: req, session: session, user: user)
+    let view = try await req.view.render(
+      "volumes/new",
+      NewVolumeContext(
+        title: values.title, description: values.description, notes: values.notes,
+        titleError: titleError, reviewed: !canReview(user.roles), sessionAvailable: available,
+        pickers: pickers.pickers, popups: pickers.popups,
+        canCreateEntities: pickers.popupsEnabled && available, editors: editors,
+        submitError: submitError, user: LeafUser(user), meta: meta))
+    return try await view.encodeResponse(for: req)
+  }
+
+  /// Creates the volume from the submitted form and the caller's session. The session is
+  /// deleted only after catalog-api accepted the create (`201` or `202`); any failure re-renders
+  /// the form with the submitted values and a plain message.
+  @Sendable
+  func submitNewVolume(req: Request) async throws -> Response {
+    try await withSpan("volume-new-submit") { _ in
+      let meta = await PageMeta.make(req)
+      guard let user = await req.currentUser else {
+        return req.redirect(to: meta.loginURL)
+      }
+      guard canEdit(user.roles) else { throw Abort(.forbidden) }
+
+      let (session, available) = await loadNewSession(req: req, userSub: user.sub)
+      if let session, session.recordId != newVolumeRecordID {
+        return try await renderConflict(req: req, user: user, other: session, meta: meta)
+      }
+      let input = try req.content.decode(NewVolumeValues.self)
+      guard !input.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        return try await renderForm(
+          req: req, user: user, meta: meta, session: session, available: available,
+          values: input, titleError: true)
+      }
+
+      let body = CreateVolumeBody.make(
+        title: input.title, description: input.description, notes: input.notes,
+        session: session)
+      let outcome: CreateOutcome
+      do {
+        outcome = try await req.catalogAPI.createVolume(body: body, token: user.accessToken)
+      } catch {
+        req.logger.error("submitNewVolume: create request failed: \(error)")
+        outcome = .failed(.outcomeUnknown)
+      }
+
+      switch outcome {
+      case .published(let id, let missingCredits, let unattached):
+        await req.editSessions.delete(userID: user.sub, recordType: recordTypeVolume)
+        await req.catalogAPI.invalidateEntityListCache(path: "/volumes")
+        var location = "\(req.basePath)/volumes/\(id)"
+        if missingCredits + unattached > 0 {
+          location += "?missingCredits=\(missingCredits)&unattached=\(unattached)"
+        }
+        return req.redirect(to: location)
+      case .submitted:
+        await req.editSessions.delete(userID: user.sub, recordType: recordTypeVolume)
+        let view = try await req.view.render(
+          "volumes/new-submitted", NewVolumeSubmittedContext(user: LeafUser(user), meta: meta))
+        return try await view.encodeResponse(for: req)
+      case .failed(let failure):
+        req.logger.warning("submitNewVolume: create failed: \(failure.rawValue)")
+        let table = I18n.table(for: req)
+        return try await renderForm(
+          req: req, user: user, meta: meta, session: session, available: available,
+          values: input, submitError: table[failure.messageKey] ?? failure.rawValue)
+      }
     }
   }
 
@@ -119,6 +185,33 @@ struct NewVolumeContext: Content {
   var canCreateEntities = false
   /// The tags picker, credits dialog and properties editor.
   var editors = NewVolumeEditors()
+  /// A plain message when the last submit failed; the entered values stay in the form.
+  var submitError: String?
+  let user: LeafUser
+  let meta: PageMeta
+}
+
+/// The three text fields the form posts, and the values a failed submit puts back.
+struct NewVolumeValues: Content {
+  var title = ""
+  var description = ""
+  var notes = ""
+
+  init(title: String, description: String, notes: String) {
+    self.title = title
+    self.description = description
+    self.notes = notes
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+    description = try container.decodeIfPresent(String.self, forKey: .description) ?? ""
+    notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
+  }
+}
+
+struct NewVolumeSubmittedContext: Content {
   let user: LeafUser
   let meta: PageMeta
 }
