@@ -346,6 +346,18 @@ struct CatalogAPIClientService {
     }
   }
 
+  /// Every license, sorted by title - same rationale as `fetchPublisherOptions`. Backs the
+  /// new-volume page's license picker.
+  func fetchLicenseOptions() async throws -> [(id: String, name: String)] {
+    try await withSpan("sdk-fetch-license-options") { _ in
+      let resources = try await getCached("catalog:/licenses") {
+        try await self.fetchAllPages(path: "/licenses")
+          as [JSONAPIDocument<LicenseAttributes>.Resource]
+      }
+      return resources.map { ($0.id, $0.attributes.title ?? "Untitled") }.sorted { $0.1 < $1.1 }
+    }
+  }
+
   /// Every studio, sorted by name - same rationale as `fetchPublisherOptions`.
   func fetchStudioOptions() async throws -> [(id: String, name: String)] {
     try await withSpan("sdk-fetch-studio-options") { _ in

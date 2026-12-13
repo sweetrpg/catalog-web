@@ -51,6 +51,7 @@ struct NewVolumeController: RouteCollection {
         return try await renderConflict(req: req, user: user, other: session, meta: meta)
       }
 
+      let pickers = await NewVolumePickers.make(req: req, session: session, roles: user.roles)
       let view = try await req.view.render(
         "volumes/new",
         NewVolumeContext(
@@ -60,6 +61,9 @@ struct NewVolumeController: RouteCollection {
           titleError: false,
           reviewed: !canReview(user.roles),
           sessionAvailable: available,
+          pickers: pickers.pickers,
+          popups: pickers.popups,
+          canCreateEntities: pickers.popupsEnabled && available,
           user: LeafUser(user),
           meta: meta))
       return try await view.encodeResponse(for: req)
@@ -107,6 +111,10 @@ struct NewVolumeContext: Content {
   let reviewed: Bool
   /// `false` when the session store is unreachable: the form renders, autosave is off.
   let sessionAvailable: Bool
+  /// The system, publisher, studio and license pickers, and the create popups behind them.
+  var pickers: [LeafEntityPicker] = []
+  var popups: [LeafEntityCreatePopupConfig] = []
+  var canCreateEntities = false
   let user: LeafUser
   let meta: PageMeta
 }

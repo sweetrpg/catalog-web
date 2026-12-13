@@ -1460,59 +1460,7 @@
 		#endif
 
 		#if(volume.canCreateEntities):
-			<style>
-			/* add-entity-popup-volume-edit: scoped styles for the entity-creation popups and the
-			   pickers' "Create new" result item - lives here (rather than shared-web's edit.css)
-			   since this is the only page that uses it, matching the page's existing inline
-			   <script> convention for one-page features. */
-			.popup-overlay {
-			  position: fixed;
-			  inset: 0;
-			  background: rgba(0, 0, 0, 0.5);
-			  display: flex;
-			  align-items: center;
-			  justify-content: center;
-			  z-index: 1000;
-			}
-			.popup-overlay[hidden] {
-			  display: none;
-			}
-			.popup-card {
-			  background: #fff;
-			  border-radius: 8px;
-			  padding: 1.5rem;
-			  width: min(90vw, 420px);
-			  max-height: 90vh;
-			  overflow-y: auto;
-			  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-			}
-			.popup-card h3 {
-			  margin-top: 0;
-			}
-			.popup-field-label {
-			  display: block;
-			  margin-bottom: 0.75rem;
-			  font-size: 0.9rem;
-			}
-			.popup-field-label .input {
-			  display: block;
-			  width: 100%;
-			  margin-top: 0.25rem;
-			}
-			.popup-actions {
-			  display: flex;
-			  gap: 0.5rem;
-			  justify-content: flex-end;
-			  margin-top: 1rem;
-			}
-			.picker-create-new {
-			  font-style: italic;
-			  opacity: 0.85;
-			}
-			.picker-create-new::before {
-			  content: "+ ";
-			}
-			</style>
+			#extend("partials/entity-create-popup-styles")
 
 			#for(popup in volume.entityCreatePopups):
 				#extend("partials/entity-create-popup")
