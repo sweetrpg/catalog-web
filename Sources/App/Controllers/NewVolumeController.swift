@@ -52,6 +52,7 @@ struct NewVolumeController: RouteCollection {
       }
 
       let pickers = await NewVolumePickers.make(req: req, session: session, roles: user.roles)
+      let editors = await NewVolumeEditors.make(req: req, session: session, user: user)
       let view = try await req.view.render(
         "volumes/new",
         NewVolumeContext(
@@ -64,6 +65,7 @@ struct NewVolumeController: RouteCollection {
           pickers: pickers.pickers,
           popups: pickers.popups,
           canCreateEntities: pickers.popupsEnabled && available,
+          editors: editors,
           user: LeafUser(user),
           meta: meta))
       return try await view.encodeResponse(for: req)
@@ -115,6 +117,8 @@ struct NewVolumeContext: Content {
   var pickers: [LeafEntityPicker] = []
   var popups: [LeafEntityCreatePopupConfig] = []
   var canCreateEntities = false
+  /// The tags picker, credits dialog and properties editor.
+  var editors = NewVolumeEditors()
   let user: LeafUser
   let meta: PageMeta
 }
