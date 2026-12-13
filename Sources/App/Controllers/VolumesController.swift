@@ -115,6 +115,9 @@ struct VolumesController: RouteCollection {
           canDelete: canDelete(roles),
           isDeleted: isDeleted,
           justProposed: req.query[String.self, at: "proposed"] == "1",
+          missingCredits: canEdit(roles)
+            ? noticeCount(req.query[Int.self, at: "missingCredits"]) : 0,
+          unattachedAssets: canEdit(roles) ? noticeCount(req.query[Int.self, at: "unattached"]) : 0,
           review: proposalReview,
           conflicts: conflicts,
           hasConflicts: !conflicts.isEmpty,
