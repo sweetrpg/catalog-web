@@ -124,6 +124,19 @@ func sanitizedAssetUserID(_ sub: String) -> String {
   sub.replacingOccurrences(of: "|", with: "-")
 }
 
+/// Whether `id` is a staged-file name this owner may record in a session: `<owner>-<n>` with a
+/// numeric suffix, or the bare `<owner>` when `allowBare` (the older single cover name). Keeps a
+/// request from pointing the session at someone else's file; catalog-api checks it again.
+func isOwnedStagedID(_ id: String, owner: String, allowBare: Bool) -> Bool {
+  if id == owner { return allowBare }
+  guard id.hasPrefix(owner + "-") else { return false }
+  let suffix = id.dropFirst(owner.count + 1)
+  return !suffix.isEmpty && suffix.allSatisfy { $0.isASCII && $0.isNumber }
+}
+
+/// The most sample images one volume may stage (catalog-api's `maxSampleAssetIds`).
+let maxStagedSamples = 5
+
 /// Empty when catalog-api leaves the identity out, so templates can hide it.
 func submitterLabel(_ sub: String?) -> String {
   sub.map(humanizeSubmitterID) ?? ""

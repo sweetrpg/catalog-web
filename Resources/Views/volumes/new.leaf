@@ -1,5 +1,6 @@
 #extend("base"):
 	#export("body"):
+		<link rel="stylesheet" href="#(meta.sharedURL)/static/css/catalog/edit.css">
 		<a class="back-link" href="#(meta.basePath)/browse">&larr; #(meta.l10n.volumes.title)</a>
 
 		<section class="page-header">
@@ -15,7 +16,13 @@
 			<p class="notice" role="status">#(meta.l10n.volume_new.drafts_unavailable)</p>
 		#endif
 
-		<form class="form" action="#(meta.basePath)/volumes/new" method="post" novalidate
+		#if(submitError):
+			<div class="banner-region">
+				<div class="banner banner-warning" role="alert">#(submitError)</div>
+			</div>
+		#endif
+
+		<form class="form" action="#(meta.basePath)/volumes/new" method="post" novalidate data-submit-guard
 			#if(sessionAvailable):
 				data-session-autosave
 				data-session-fields-url="#(meta.basePath)/volumes/new/edit/session/fields"
@@ -35,15 +42,196 @@
 			<label class="form-label" for="notes">#(meta.l10n.volume_new.notes_label)</label>
 			<textarea class="input" id="notes" name="notes" rows="4" data-autosave-field>#(notes)</textarea>
 
+
+			#if(sessionAvailable):
+				#for(picker in pickers):
+					<div class="picker-field tag-cloud-field" data-entity-picker data-picker="#(picker.kind)" data-session-url="#(meta.basePath)/volumes/new/edit/session/associations" data-field-key="#(picker.fieldKey)" data-entity-type="#(picker.kind)" data-can-create="#(picker.canCreate)" data-create-label="#(picker.createLabel)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)">
+						<h3>#(picker.heading)</h3>
+						<div class="chip-list" data-chip-list>
+							#for(chip in picker.selected):
+								<span class="chip" data-id="#(chip.id)" data-name="#(chip.name)"><span class="chip-label">#(chip.name)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(chip.name)" aria-label="#(meta.l10n.volume_new.picker_remove) #(chip.name)">&times;</button></span>
+							#endfor
+							<button type="button" class="chip-add-trigger" title="#(picker.addTitle)" aria-label="#(picker.addTitle)">+</button>
+						</div>
+						<div class="tag-picker" hidden>
+							<input type="text" class="input picker-filter" placeholder="#(picker.placeholder)" aria-label="#(picker.placeholder)" autocomplete="off">
+							<ul class="picker-results" hidden></ul>
+							<button type="button" class="tag-picker-cancel" title="#(meta.l10n.volume_new.picker_cancel)" aria-label="#(meta.l10n.volume_new.picker_cancel)">&times;</button>
+						</div>
+						<template data-chip-template><span class="chip"><span class="chip-label"></span><button type="button" class="chip-remove">&times;</button></span></template>
+						<script type="application/json" class="picker-options">#unsafeHTML(picker.optionsJSON)</script>
+					</div>
+				#endfor
+
+				<div class="tag-cloud-field" data-tags-picker data-session-fields-url="#(meta.basePath)/volumes/new/edit/session/fields" data-vocabulary-url="#(meta.basePath)/volumes/new/edit/vocabulary/tag" data-can-add-tag="#(editors.canAddTag)" data-label-add-prefix="#(meta.l10n.volume_new.tag_add_prefix)" data-label-add-suffix="#(meta.l10n.volume_new.tag_add_suffix)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)">
+					<h3>#(meta.l10n.volume_edit.tags)</h3>
+					<div class="chip-list" data-chip-list>
+						#for(tag in editors.selectedTags):
+							<span class="chip" data-name="#(tag)"><span class="chip-label">#(tag)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(tag)" aria-label="#(meta.l10n.volume_new.picker_remove) #(tag)">&times;</button></span>
+						#endfor
+						<button type="button" class="chip-add-trigger" title="#(meta.l10n.volume_edit.add_tag)" aria-label="#(meta.l10n.volume_edit.add_tag)">+</button>
+					</div>
+					<div class="tag-picker" hidden>
+						<input type="text" class="input picker-filter" placeholder="#(meta.l10n.volume_edit.search_tags)" aria-label="#(meta.l10n.volume_edit.search_tags)" autocomplete="off">
+						<ul class="picker-results" hidden></ul>
+						<button type="button" class="tag-picker-cancel" title="#(meta.l10n.volume_new.picker_cancel)" aria-label="#(meta.l10n.volume_new.picker_cancel)">&times;</button>
+					</div>
+					<template data-chip-template><span class="chip"><span class="chip-label"></span><button type="button" class="chip-remove">&times;</button></span></template>
+					<script type="application/json" class="picker-options">#unsafeHTML(editors.tagOptionsJSON)</script>
+				</div>
+
+				<div class="credits-field tag-cloud-field" data-credits-dialog data-session-url="#(meta.basePath)/volumes/new/edit/session/credits" data-vocabulary-url="#(meta.basePath)/volumes/new/edit/vocabulary/contribution-type" data-can-create="#(canCreateEntities)" data-create-label="#(meta.l10n.volume_edit.create_new_person)" data-label-add-many="#(meta.l10n.volume_edit.add_people_count)" data-label-update="#(meta.l10n.volume_edit.update_contributor)" data-label-remove-prefix="#(meta.l10n.volume_edit.remove_person)" data-err-save="#(meta.l10n.volume_edit.contributor_save_failed)" data-err-add-type="#(meta.l10n.volume_new.add_type_error)" data-text-separator="#(meta.l10n.volume_new.credit_separator)">
+					<h3>#(meta.l10n.volume_edit.contributors)</h3>
+					<div class="chip-list" data-chip-list>
+						#for(credit in editors.selectedCredits):
+							<span class="chip" data-person-id="#(credit.personId)" data-person-name="#(credit.personName)" data-contribution-type="#(credit.contributionType)"><span class="chip-label">#(credit.personName)#(meta.l10n.volume_new.credit_separator)#(credit.contributionType)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_edit.remove_person) #(credit.personName)" aria-label="#(meta.l10n.volume_edit.remove_person) #(credit.personName)">&times;</button></span>
+						#endfor
+						<button type="button" class="chip-add-trigger" data-credits="open" title="#(meta.l10n.volume_edit.add_contributor)" aria-label="#(meta.l10n.volume_edit.add_contributor)">+</button>
+					</div>
+					<template data-credit-chip-template><span class="chip"><span class="chip-label"></span><button type="button" class="chip-remove">&times;</button></span></template>
+					<template data-pending-chip-template><span class="chip"><span class="chip-label"></span><button type="button" class="chip-remove">&times;</button></span></template>
+					<script type="application/json" data-credits="person-options">#unsafeHTML(editors.personOptionsJSON)</script>
+					<script type="application/json" data-credits="type-options">#unsafeHTML(editors.contributionTypeOptionsJSON)</script>
+
+					<div class="contributor-dialog" data-credits="dialog" hidden>
+						<div class="contributor-dialog-header">
+							<span class="contributor-dialog-title">#(meta.l10n.volume_edit.add_contributor)</span>
+							<button type="button" class="icon-btn" data-credits="cancel" title="#(meta.l10n.volume_new.close)" aria-label="#(meta.l10n.volume_new.close)">
+								<img src="#(meta.sharedURL)/static/img/icons/cancel.svg" alt="">
+							</button>
+						</div>
+						<div class="contributor-dialog-row">
+							<label class="contributor-dialog-label">
+								#(meta.l10n.volume_edit.type_label)
+								<select class="input" data-credits="type-select">
+									<option value="">#(meta.l10n.volume_edit.select_type)</option>
+								</select>
+							</label>
+							<label class="contributor-dialog-label">
+								#(meta.l10n.volume_edit.people_label)
+								<input type="text" class="input" data-credits="person-filter" placeholder="#(meta.l10n.volume_edit.find_person)" autocomplete="off">
+								<ul class="picker-results" data-credits="person-results" hidden></ul>
+							</label>
+							<button type="button" class="icon-btn" data-credits="confirm" title="#(meta.l10n.volume_edit.add_contributor)" disabled>
+								<img class="icon-invert" src="#(meta.sharedURL)/static/svgs/fontawesome/solid/plus.svg" alt="#(meta.l10n.volume_edit.add_contributor)">
+							</button>
+						</div>
+						<div class="chip-list" data-credits="pending" aria-live="polite"></div>
+						<p class="form-error" data-credits="save-error" hidden></p>
+
+						#if(editors.canAddContributionType):
+							<div class="contributor-add-type">
+								<input type="text" class="input" data-credits="new-type" placeholder="#(meta.l10n.volume_new.new_type_placeholder)" aria-label="#(meta.l10n.volume_new.new_type_placeholder)">
+								<button type="button" class="icon-btn" data-credits="add-type" title="#(meta.l10n.volume_new.add_type)">
+									<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="#(meta.l10n.volume_new.add_type_alt)">
+								</button>
+							</div>
+							<p class="form-error" data-credits="add-type-error" hidden></p>
+						#endif
+					</div>
+				</div>
+
+				<div class="properties-field" data-properties-editor data-session-url="#(meta.basePath)/volumes/new/edit/session/properties" data-vocabulary-url="#(meta.basePath)/volumes/new/edit/vocabulary/property-name" data-text-separator="#(meta.l10n.volume_new.property_separator)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)" data-err-add-name="#(meta.l10n.volume_new.add_property_name_error)">
+					<h3>#(meta.l10n.volume_edit.properties)</h3>
+					<div class="chip-list" data-chip-list>
+						#for(property in editors.selectedProperties):
+							<span class="chip" data-name="#(property.name)" data-value="#(property.value)" data-kind="#(property.kind)"><span class="chip-label">#(property.displayLabel)#(meta.l10n.volume_new.property_separator)#(property.value)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(property.displayLabel)" aria-label="#(meta.l10n.volume_new.picker_remove) #(property.displayLabel)">&times;</button></span>
+						#endfor
+					</div>
+					<template data-chip-template><span class="chip"><span class="chip-label"></span><button type="button" class="chip-remove">&times;</button></span></template>
+					<script type="application/json" data-property="name-options">#unsafeHTML(editors.propertyNameOptionsJSON)</script>
+
+					<div class="property-add-row">
+						<select class="input" data-property="name-select">
+							<option value="">#(meta.l10n.volume_edit.select_property)</option>
+						</select>
+						<input type="text" class="input" data-property="value-input" placeholder="#(meta.l10n.volume_new.value_placeholder)" aria-label="#(meta.l10n.volume_new.value_placeholder)">
+						<button type="button" class="icon-btn" data-property="add" title="#(meta.l10n.volume_new.add)" disabled>
+							<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="#(meta.l10n.volume_new.add)">
+						</button>
+					</div>
+
+					#if(editors.canAddPropertyName):
+						<div class="property-add-name">
+							<input type="text" class="input" data-property="new-name" placeholder="#(meta.l10n.volume_new.new_property_placeholder)" aria-label="#(meta.l10n.volume_new.new_property_placeholder)">
+							<button type="button" class="icon-btn" data-property="add-name" title="#(meta.l10n.volume_new.add_property_name)">
+								<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="#(meta.l10n.volume_new.add_property_name_alt)">
+							</button>
+							<p class="form-error" data-property="add-name-error" hidden></p>
+						</div>
+					#endif
+				</div>
+
+				<div class="cover-upload tag-cloud-field" data-cover-upload data-assets-url="#(meta.assetsURL)" data-user-sub="#(userSub)" data-session-url="#(meta.basePath)/volumes/new/edit/session/cover" data-staged-id="#(stagedCoverId)" data-placeholder-url="#(meta.sharedURL)/static/img/catalog/cover-placeholder-detail.png" data-discard-form-id="new-volume-discard" data-err-type="#(meta.l10n.volume_new.cover_err_type)" data-err-size="#(meta.l10n.volume_new.cover_err_size)" data-err-upload="#(meta.l10n.volume_edit.cover_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.cover_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.cover_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-record="#(meta.l10n.volume_edit.cover_err_record)" data-err-remove="#(meta.l10n.volume_new.cover_err_remove)">
+					<h3>#(meta.l10n.volume_new.cover_heading)</h3>
+					<div class="cover-image-wrap">
+						<img class="card-cover-img" data-cover="image" src="#if(stagedCoverId != ""):#(meta.assetsURL)/asset/cover-staged/#(stagedCoverId)#else:#(meta.sharedURL)/static/img/catalog/cover-placeholder-detail.png#endif" alt="">
+					</div>
+					<label class="icon-btn cover-edit-trigger" for="cover-upload-input" title="#(meta.l10n.volume_edit.change_cover)">
+						<img src="#(meta.sharedURL)/static/img/icons/edit.svg" alt="#(meta.l10n.volume_edit.change_cover)">
+					</label>
+					<input type="file" id="cover-upload-input" data-cover="input" accept="image/png,image/jpeg,image/webp" hidden>
+					<button type="button" class="icon-btn cover-remove-trigger" data-cover="remove" title="#(meta.l10n.volume_new.cover_remove)" aria-label="#(meta.l10n.volume_new.cover_remove)">&times;</button>
+					<p class="form-error cover-upload-error" data-cover="error" role="alert" hidden></p>
+				</div>
+
+				<div class="samples-field tag-cloud-field" data-samples-upload data-assets-url="#(meta.assetsURL)" data-user-sub="#(userSub)" data-session-url="#(meta.basePath)/volumes/new/edit/session/samples" data-text-alt="#(meta.l10n.volume_new.sample_alt)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)" data-err-cap="#(meta.l10n.volume_new.sample_err_cap)" data-err-type="#(meta.l10n.volume_new.sample_err_type)" data-err-size="#(meta.l10n.volume_new.sample_err_size)" data-err-upload="#(meta.l10n.volume_new.sample_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.sample_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.sample_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-save="#(meta.l10n.volume_new.sample_err_save)">
+					<h3>#(meta.l10n.volume_new.samples_heading)</h3>
+					<div class="chip-list chip-list-thumbnails" data-samples="list" data-chip-list>
+						#for(sample in stagedSamples):
+							<span class="chip chip-thumbnail-chip" data-id="#(sample.id)"><img class="chip-thumbnail" src="#(meta.assetsURL)/#(sample.path)" alt="#(meta.l10n.volume_new.sample_alt)"><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(meta.l10n.volume_new.sample_alt)" aria-label="#(meta.l10n.volume_new.picker_remove) #(meta.l10n.volume_new.sample_alt)">&times;</button></span>
+						#endfor
+					</div>
+					<label class="btn btn-ghost sample-upload-label" for="sample-upload-input" data-samples="trigger">#(meta.l10n.volume_edit.add_sample)</label>
+					<input type="file" id="sample-upload-input" data-samples="input" accept="image/png,image/jpeg,image/webp" hidden>
+					<p class="form-error" data-samples="error" role="alert" hidden></p>
+					<template data-sample-chip-template><span class="chip chip-thumbnail-chip"><img class="chip-thumbnail" alt=""><button type="button" class="chip-remove">&times;</button></span></template>
+				</div>
+			#endif
+
 			<p class="form-status" data-autosave-status role="status" aria-live="polite"></p>
+
+			<button type="submit" class="btn btn-primary">#(meta.l10n.volume_new.submit)</button>
 		</form>
 
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/submit-guard.js"></script>
+
 		#if(sessionAvailable):
-			<form action="#(meta.basePath)/volumes/new/edit/session/discard" method="post">
+			<form id="new-volume-discard" action="#(meta.basePath)/volumes/new/edit/session/discard" method="post">
 				<input type="hidden" name="redirect" value="#(meta.basePath)/browse">
 				<button type="submit" class="btn btn-ghost">#(meta.l10n.volume_new.discard)</button>
 			</form>
 			<script type="module" src="#(meta.sharedURL)/static/js/catalog/session-autosave.js"></script>
+			<script type="module" src="#(meta.sharedURL)/static/js/catalog/entity-picker.js"></script>
+			<script type="module" src="#(meta.sharedURL)/static/js/catalog/tags-picker.js"></script>
+			<script type="module" src="#(meta.sharedURL)/static/js/catalog/credits-dialog.js"></script>
+			<script type="module" src="#(meta.sharedURL)/static/js/catalog/properties-editor.js"></script>
+			<script type="module" src="#(meta.sharedURL)/static/js/catalog/cover-upload.js"></script>
+			<script type="module" src="#(meta.sharedURL)/static/js/catalog/samples-upload.js"></script>
+			<style>
+			[data-entity-picker]:not([data-script-state]) .chip-add-trigger,
+			[data-entity-picker]:not([data-script-state]) .chip-remove,
+			[data-tags-picker]:not([data-script-state]) .chip-add-trigger,
+			[data-tags-picker]:not([data-script-state]) .chip-remove,
+			[data-credits-dialog]:not([data-script-state]) .chip-add-trigger,
+			[data-credits-dialog]:not([data-script-state]) .chip-remove,
+			[data-properties-editor]:not([data-script-state]) .chip-remove,
+			[data-properties-editor]:not([data-script-state]) .property-add-row,
+			[data-properties-editor]:not([data-script-state]) .property-add-name,
+			[data-cover-upload]:not([data-script-state]) .cover-edit-trigger,
+			[data-cover-upload]:not([data-script-state]) .cover-remove-trigger,
+			[data-samples-upload]:not([data-script-state]) .sample-upload-label,
+			[data-samples-upload]:not([data-script-state]) .chip-remove {
+			  display: none;
+			}
+			</style>
+		#endif
+
+		#if(canCreateEntities):
+			#extend("partials/entity-create-popup-styles")
+			#for(popup in popups):
+				#extend("partials/entity-create-popup")
+			#endfor
 		#endif
 	#endexport
 #endextend

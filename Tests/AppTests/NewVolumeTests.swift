@@ -223,4 +223,207 @@ struct NewVolumeTests {
     #expect(!available)
     #expect(!probed)
   }
+
+  private func pickerContext(req: Request, available: Bool, canCreate: Bool) async
+    -> NewVolumeContext
+  {
+    let publisher = LeafEntityPicker(
+      kind: "publisher", fieldKey: "publisherIds", heading: "Publishers",
+      addTitle: "Add a publisher",
+      placeholder: "Search publishers...", optionsJSON: "[{\"id\":\"p1\",\"name\":\"Alpha\"}]",
+      selected: [LeafNamedOption(id: "p1", name: "Alpha")], canCreate: canCreate,
+      createLabel: "Create new publisher...")
+    return NewVolumeContext(
+      title: "", description: "", notes: "", titleError: false, reviewed: false,
+      sessionAvailable: available, pickers: [publisher], popups: [],
+      canCreateEntities: false,
+      user: LeafUser(
+        SessionUser(
+          sub: "abc", name: "Sub", email: nil, roles: ["editor"], accessToken: "t",
+          expiry: Date().addingTimeInterval(3600))),
+      meta: await PageMeta.make(req))
+  }
+
+  @Test("the page renders each entity picker for entity-picker.js with its session field key")
+  func rendersEntityPickers() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-pickers") { req async throws -> View in
+        try await req.view.render(
+          "volumes/new", await pickerContext(req: req, available: true, canCreate: true))
+      }
+      try await app.testing().test(.GET, "test-new-pickers") { res in
+        let body = res.body.string
+        #expect(body.contains("data-entity-picker"))
+        #expect(body.contains("data-field-key=\"publisherIds\""))
+        #expect(body.contains("data-session-url=\"/volumes/new/edit/session/associations\""))
+        #expect(body.contains("data-can-create=\"true\""))
+        #expect(body.contains("entity-picker.js"))
+        #expect(body.contains("<template data-chip-template>"))
+      }
+    }
+  }
+
+  @Test("a saved selection renders as a chip with a labelled remove button")
+  func rendersSelectedChip() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-chip") { req async throws -> View in
+        try await req.view.render(
+          "volumes/new", await pickerContext(req: req, available: true, canCreate: false))
+      }
+      try await app.testing().test(.GET, "test-new-chip") { res in
+        let body = res.body.string
+        #expect(body.contains("data-id=\"p1\" data-name=\"Alpha\""))
+        #expect(body.contains("aria-label=\"Remove Alpha\""))
+      }
+    }
+  }
+
+  @Test("with the session store down there are no pickers and no picker script")
+  func noPickersWithoutSession() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-nopickers") { req async throws -> View in
+        try await req.view.render(
+          "volumes/new", await pickerContext(req: req, available: false, canCreate: true))
+      }
+      try await app.testing().test(.GET, "test-new-nopickers") { res in
+        let body = res.body.string
+        #expect(!body.contains("data-entity-picker"))
+        #expect(!body.contains("entity-picker.js"))
+      }
+    }
+  }
+
+  @Test("selected ids resolve to option names, unknown ones to the fallback label")
+  func selectedOptionsResolve() {
+    let chips = NewVolumePickers.selectedOptions(
+      ids: ["p2", "gone"], options: [(id: "p1", name: "Alpha"), (id: "p2", name: "Beta")],
+      unknown: "Unknown publisher")
+    #expect(chips.map(\.name) == ["Beta", "Unknown publisher"])
+  }
+
+  @Test("options encode as the id and name JSON the picker script reads")
+  func optionsEncode() throws {
+    let json = NewVolumePickers.encode([(id: "p1", name: "Alpha")])
+    let decoded = try JSONDecoder().decode([LeafNamedOption].self, from: Data(json.utf8))
+    #expect(decoded.map(\.id) == ["p1"])
+    #expect(decoded.map(\.name) == ["Alpha"])
+  }
+
+  private func editorsContext(req: Request, available: Bool) async -> NewVolumeContext {
+    var editors = NewVolumeEditors()
+    editors.selectedTags = ["horror"]
+    editors.canAddTag = true
+    editors.canAddContributionType = true
+    editors.canAddPropertyName = true
+    editors.selectedCredits = [
+      LeafSelectedCredit(personId: "u1", personName: "Ann", contributionType: "Author")
+    ]
+    editors.selectedProperties = [
+      LeafProperty(name: "page-count", value: "64", displayLabel: "Page Count", kind: "string")
+    ]
+    return NewVolumeContext(
+      title: "", description: "", notes: "", titleError: false, reviewed: false,
+      sessionAvailable: available, editors: editors,
+      user: LeafUser(
+        SessionUser(
+          sub: "abc", name: "Sub", email: nil, roles: ["editor"], accessToken: "t",
+          expiry: Date().addingTimeInterval(3600))),
+      meta: await PageMeta.make(req))
+  }
+
+  @Test(
+    "the page renders the tags, credits, and properties editors with the hooks their scripts need")
+  func rendersEditors() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-editors") { req async throws -> View in
+        try await req.view.render("volumes/new", await editorsContext(req: req, available: true))
+      }
+      try await app.testing().test(.GET, "test-new-editors") { res in
+        let body = res.body.string
+        #expect(body.contains("data-tags-picker"))
+        #expect(body.contains("data-credits-dialog"))
+        #expect(body.contains("data-properties-editor"))
+        for hook in [
+          "open", "dialog", "person-filter", "person-results", "type-select", "confirm", "cancel",
+          "pending", "save-error", "person-options", "type-options", "new-type", "add-type",
+          "add-type-error",
+        ] {
+          #expect(body.contains("data-credits=\"\(hook)\""), "credits hook \(hook)")
+        }
+        for hook in [
+          "name-select", "value-input", "add", "name-options", "new-name", "add-name",
+          "add-name-error",
+        ] {
+          #expect(body.contains("data-property=\"\(hook)\""), "property hook \(hook)")
+        }
+        for name in ["tags-picker.js", "credits-dialog.js", "properties-editor.js"] {
+          #expect(body.contains(name))
+        }
+        #expect(body.contains("data-credit-chip-template"))
+        #expect(body.contains("data-pending-chip-template"))
+      }
+    }
+  }
+
+  @Test("saved tags, credits, and properties render as chips with labelled remove buttons")
+  func rendersSavedEditorChips() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-editor-chips") { req async throws -> View in
+        try await req.view.render("volumes/new", await editorsContext(req: req, available: true))
+      }
+      try await app.testing().test(.GET, "test-new-editor-chips") { res in
+        let body = res.body.string
+        #expect(body.contains("data-name=\"horror\""))
+        #expect(body.contains("aria-label=\"Remove horror\""))
+        #expect(body.contains("data-person-id=\"u1\""))
+        #expect(body.contains("Ann \u{2014} Author"))
+        #expect(body.contains("aria-label=\"Remove Ann\""))
+        #expect(body.contains("data-value=\"64\""))
+        #expect(body.contains("Page Count: 64"))
+      }
+    }
+  }
+
+  @Test("without a session there are no editors and no editor scripts")
+  func noEditorsWithoutSession() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-noeditors") { req async throws -> View in
+        try await req.view.render("volumes/new", await editorsContext(req: req, available: false))
+      }
+      try await app.testing().test(.GET, "test-new-noeditors") { res in
+        let body = res.body.string
+        #expect(!body.contains("data-tags-picker"))
+        #expect(!body.contains("data-credits-dialog"))
+        #expect(!body.contains("data-properties-editor"))
+        #expect(!body.contains("credits-dialog.js"))
+      }
+    }
+  }
+
+  @Test("session credits resolve person names; unknown people and incomplete entries are handled")
+  func selectedCreditsResolve() {
+    let credits = NewVolumeEditors.selectedCredits(
+      entries: [
+        ["personId": "u1", "contributionType": "Author"],
+        ["personId": "gone", "contributionType": "Artist"],
+        ["personId": "u1"],
+      ],
+      people: [(id: "u1", name: "Ann")], unknown: "Unknown person")
+    #expect(credits.map(\.personName) == ["Ann", "Unknown person"])
+    #expect(credits.map(\.contributionType) == ["Author", "Artist"])
+  }
+
+  @Test("session properties get a display label and default to kind string")
+  func selectedPropertiesLabel() {
+    let properties = NewVolumeEditors.selectedProperties(
+      entries: [["name": "page-count", "value": "64"], ["name": "x"]], label: { "L:\($0)" })
+    #expect(properties.map(\.displayLabel) == ["L:page-count"])
+    #expect(properties.map(\.kind) == ["string"])
+  }
 }

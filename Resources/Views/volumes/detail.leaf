@@ -8,6 +8,14 @@
 			<p class="empty-state-inline">#(meta.l10n.common.just_proposed)</p>
 		#endif
 
+		#if(missingCredits > 0):
+			<p class="form-error" role="status">#(meta.l10n.volume.created_missing_credits_prefix) #(missingCredits) #(meta.l10n.volume.created_missing_credits_suffix)</p>
+		#endif
+
+		#if(unattachedAssets > 0):
+			<p class="form-error" role="status">#(meta.l10n.volume.created_unattached_prefix) #(unattachedAssets) #(meta.l10n.volume.created_unattached_suffix)</p>
+		#endif
+
 		#if(hasConflicts):
 			<p class="form-error">#(meta.l10n.common.conflicts_prefix) #for(field in conflicts):#(field) #endfor</p>
 		#endif
