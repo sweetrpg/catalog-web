@@ -16,7 +16,13 @@
 			<p class="notice" role="status">#(meta.l10n.volume_new.drafts_unavailable)</p>
 		#endif
 
-		<form class="form" action="#(meta.basePath)/volumes/new" method="post" novalidate
+		#if(submitError):
+			<div class="banner-region">
+				<div class="banner banner-warning" role="alert">#(submitError)</div>
+			</div>
+		#endif
+
+		<form class="form" action="#(meta.basePath)/volumes/new" method="post" novalidate data-submit-guard
 			#if(sessionAvailable):
 				data-session-autosave
 				data-session-fields-url="#(meta.basePath)/volumes/new/edit/session/fields"
@@ -158,7 +164,11 @@
 			#endif
 
 			<p class="form-status" data-autosave-status role="status" aria-live="polite"></p>
+
+			<button type="submit" class="btn btn-primary">#(meta.l10n.volume_new.submit)</button>
 		</form>
+
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/submit-guard.js"></script>
 
 		#if(sessionAvailable):
 			<form action="#(meta.basePath)/volumes/new/edit/session/discard" method="post">

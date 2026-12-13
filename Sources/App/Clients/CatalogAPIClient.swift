@@ -734,6 +734,23 @@ struct CatalogAPIClientService {
     }
   }
 
+  /// Creates a volume (`POST /volumes`) with the caller's token and returns catalog-api's
+  /// outcome. The response is read, not decoded, since a `201` is JSON:API and a `202` is not.
+  /// A transport error propagates: the request may have been accepted, and the caller treats
+  /// that as an unknown outcome. Same raw-`req.client` rationale as `createEntity` above.
+  func createVolume(body: CreateVolumeBody, token: String) async throws -> CreateOutcome {
+    try await withSpan("create-volume") { _ in
+      let uri = URI(string: req.backendConfig.catalogAPIURL + "/volumes")
+      let response = try await req.client.post(uri) { clientReq in
+        clientReq.headers.bearerAuthorization = BearerAuthorization(token: token)
+        try clientReq.content.encode(body, as: .json)
+      }
+      var buffer = response.body ?? ByteBuffer()
+      let data = buffer.readData(length: buffer.readableBytes) ?? Data()
+      return CreateOutcome.classify(status: response.status, headers: response.headers, body: data)
+    }
+  }
+
   /// One entry's outcome in a bulk-create response - success/id for a created record, or an
   /// error message, never both (matches catalog-api's bulkCreateResult).
   struct BulkCreateResult: Content {
