@@ -1,5 +1,6 @@
 #extend("base"):
 	#export("body"):
+		<link rel="stylesheet" href="#(meta.sharedURL)/static/css/catalog/edit.css">
 		<a class="back-link" href="#(meta.basePath)/browse">&larr; #(meta.l10n.volumes.title)</a>
 
 		<section class="page-header">
@@ -35,6 +36,28 @@
 			<label class="form-label" for="notes">#(meta.l10n.volume_new.notes_label)</label>
 			<textarea class="input" id="notes" name="notes" rows="4" data-autosave-field>#(notes)</textarea>
 
+
+			#if(sessionAvailable):
+				#for(picker in pickers):
+					<div class="picker-field tag-cloud-field" data-entity-picker data-picker="#(picker.kind)" data-session-url="#(meta.basePath)/volumes/new/edit/session/associations" data-field-key="#(picker.fieldKey)" data-entity-type="#(picker.kind)" data-can-create="#(picker.canCreate)" data-create-label="#(picker.createLabel)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)">
+						<h3>#(picker.heading)</h3>
+						<div class="chip-list" data-chip-list>
+							#for(chip in picker.selected):
+								<span class="chip" data-id="#(chip.id)" data-name="#(chip.name)"><span class="chip-label">#(chip.name)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(chip.name)" aria-label="#(meta.l10n.volume_new.picker_remove) #(chip.name)">&times;</button></span>
+							#endfor
+							<button type="button" class="chip-add-trigger" title="#(picker.addTitle)" aria-label="#(picker.addTitle)">+</button>
+						</div>
+						<div class="tag-picker" hidden>
+							<input type="text" class="input picker-filter" placeholder="#(picker.placeholder)" aria-label="#(picker.placeholder)" autocomplete="off">
+							<ul class="picker-results" hidden></ul>
+							<button type="button" class="tag-picker-cancel" title="#(meta.l10n.volume_new.picker_cancel)" aria-label="#(meta.l10n.volume_new.picker_cancel)">&times;</button>
+						</div>
+						<template data-chip-template><span class="chip"><span class="chip-label"></span><button type="button" class="chip-remove">&times;</button></span></template>
+						<script type="application/json" class="picker-options">#unsafeHTML(picker.optionsJSON)</script>
+					</div>
+				#endfor
+			#endif
+
 			<p class="form-status" data-autosave-status role="status" aria-live="polite"></p>
 		</form>
 
@@ -44,6 +67,20 @@
 				<button type="submit" class="btn btn-ghost">#(meta.l10n.volume_new.discard)</button>
 			</form>
 			<script type="module" src="#(meta.sharedURL)/static/js/catalog/session-autosave.js"></script>
+			<script type="module" src="#(meta.sharedURL)/static/js/catalog/entity-picker.js"></script>
+			<style>
+			[data-entity-picker]:not([data-script-state]) .chip-add-trigger,
+			[data-entity-picker]:not([data-script-state]) .chip-remove {
+			  display: none;
+			}
+			</style>
+		#endif
+
+		#if(canCreateEntities):
+			#extend("partials/entity-create-popup-styles")
+			#for(popup in popups):
+				#extend("partials/entity-create-popup")
+			#endfor
 		#endif
 	#endexport
 #endextend
