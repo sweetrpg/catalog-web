@@ -303,4 +303,51 @@ struct NewVolumeSubmissionTests {
       }
     }
   }
+
+  @Test("the page uses the edit page's layout, with one action row for submit and discard")
+  func layoutMatchesEditPage() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-layout") { req async throws -> View in
+        try await req.view.render("volumes/new", await uploadContext(req: req, staged: false))
+      }
+      try await app.testing().test(.GET, "test-new-layout") { res in
+        let body = res.body.string
+        #expect(body.contains("class=\"new-volume-page detail-layout\""))
+        #expect(body.contains("detail-cover-column"))
+        #expect(body.contains("<form id=\"edit-form\""))
+        #expect(body.contains("class=\"form-actions\""))
+        #expect(body.contains("form=\"new-volume-discard\""))
+        #expect(body.contains("<form id=\"new-volume-discard\""))
+        #expect(body.contains("class=\"field-label\""))
+        #expect(!body.contains("class=\"form\""))
+      }
+    }
+  }
+
+  @Test("without a session the page is one column with no cover column or discard button")
+  func layoutWithoutSession() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-layout-nosession") { req async throws -> View in
+        try await req.view.render(
+          "volumes/new",
+          NewVolumeContext(
+            title: "", description: "", notes: "", titleError: false, reviewed: false,
+            sessionAvailable: false,
+            user: LeafUser(
+              SessionUser(
+                sub: "abc", name: "Sub", email: nil, roles: ["editor"], accessToken: "t",
+                expiry: Date().addingTimeInterval(3600))),
+            meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-new-layout-nosession") { res in
+        let body = res.body.string
+        #expect(!body.contains("detail-layout"))
+        #expect(!body.contains("detail-cover-column"))
+        #expect(!body.contains("new-volume-discard"))
+        #expect(body.contains("type=\"submit\""))
+      }
+    }
+  }
 }
