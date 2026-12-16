@@ -21,6 +21,7 @@ struct DiscardRouteTests {
     "edit/session/fields", "edit/session/associations", "edit/session/credits",
     "edit/session/properties", "edit/session/samples", "edit/session/cover",
     "edit/session/discard", "edit/vocabulary/tag", "edit/vocabulary/contribution-type",
+    "edit/vocabulary/property-name",
     "create-entity",
   ]
 
