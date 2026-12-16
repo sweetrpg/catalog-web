@@ -36,6 +36,42 @@ struct NewVolumeController: RouteCollection {
   func boot(routes: RoutesBuilder) throws {
     routes.get("volumes", "new", use: newVolumeForm)
     routes.post("volumes", "new", use: submitNewVolume)
+    bindNewVolumeRoutes(routes)
+  }
+
+  /// The routes the new-volume page calls with record `new` (`/volumes/new/edit/session/...`).
+  /// Vapor's router does not fall back to `volumes/:volumeID/...` once the constant `volumes/new`
+  /// has matched, so those paths would 404; each is registered here with `volumeID` set to `new`
+  /// and handed to the same handler the edit page uses.
+  private func bindNewVolumeRoutes(_ routes: RoutesBuilder) {
+    let volumes = VolumesController()
+    let session: [(String, @Sendable (Request) async throws -> Response)] = [
+      ("fields", volumes.autosaveSessionFields),
+      ("associations", volumes.autosaveSessionAssociations),
+      ("credits", volumes.autosaveSessionCredits),
+      ("properties", volumes.autosaveSessionProperties),
+      ("samples", volumes.autosaveSessionSamples),
+      ("cover", volumes.setSessionStagedCover),
+      ("discard", volumes.discardSession),
+    ]
+    for (name, handler) in session {
+      bindNew(routes, .POST, ["edit", "session", .constant(name)], handler)
+    }
+    bindNew(routes, .GET, ["edit", "session", "discard"], volumes.discardSessionPage)
+    bindNew(routes, .POST, ["edit", "vocabulary", ":type"]) { req in
+      try await addVocabularyValue(req: req).encodeResponse(for: req)
+    }
+    bindNew(routes, .POST, ["create-entity"], volumes.createEntityInline)
+  }
+
+  private func bindNew(
+    _ routes: RoutesBuilder, _ method: HTTPMethod, _ tail: [PathComponent],
+    _ handler: @escaping @Sendable (Request) async throws -> Response
+  ) {
+    routes.on(method, ["volumes", "new"] + tail) { req async throws -> Response in
+      req.parameters.set("volumeID", to: newVolumeRecordID)
+      return try await handler(req)
+    }
   }
 
   @Sendable
