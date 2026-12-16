@@ -24,6 +24,7 @@ struct VolumesController: RouteCollection {
       "volumes", ":volumeID", "edit", "session", "properties", use: autosaveSessionProperties)
     routes.post("volumes", ":volumeID", "edit", "session", "samples", use: autosaveSessionSamples)
     routes.post("volumes", ":volumeID", "edit", "session", "discard", use: discardSession)
+    routes.get("volumes", ":volumeID", "edit", "session", "discard", use: discardSessionPage)
     routes.post("volumes", ":volumeID", "edit", "vocabulary", ":type", use: addVocabularyValue)
     routes.post("volumes", ":volumeID", "create-entity", use: createEntityInline)
     routes.post(
@@ -1020,6 +1021,17 @@ struct VolumesController: RouteCollection {
 
       return Response(status: .noContent)
     }
+  }
+
+  /// A `GET` to the discard URL (a typed or bookmarked address, a reload after the redirect) changes
+  /// nothing: it goes back to the form the draft belongs to. Discarding is a `POST`.
+  @Sendable
+  func discardSessionPage(req: Request) async throws -> Response {
+    guard let volumeID = req.parameters.get("volumeID") else { throw Abort(.badRequest) }
+    let target =
+      volumeID == newVolumeRecordID
+      ? "\(req.basePath)/volumes/new" : "\(req.basePath)/volumes/\(volumeID)/edit"
+    return req.redirect(to: target)
   }
 
   /// Discards the caller's in-flight volume edit session, wherever it points - used both by
