@@ -123,7 +123,7 @@
 							<script type="application/json" class="picker-options">#unsafeHTML(editors.tagOptionsJSON)</script>
 						</div>
 
-						<div class="credits-field tag-cloud-field" data-credits-dialog data-session-url="#(meta.basePath)/volumes/new/edit/session/credits" data-vocabulary-url="#(meta.basePath)/volumes/new/edit/vocabulary/contribution-type" data-can-create="#(canCreateEntities)" data-create-label="#(meta.l10n.volume_edit.create_new_person)" data-label-add-many="#(meta.l10n.volume_edit.add_people_count)" data-label-update="#(meta.l10n.volume_edit.update_contributor)" data-label-remove-prefix="#(meta.l10n.volume_edit.remove_person)" data-err-save="#(meta.l10n.volume_edit.contributor_save_failed)" data-err-add-type="#(meta.l10n.volume_new.add_type_error)" data-text-separator="#(meta.l10n.volume_new.credit_separator)">
+						<div class="credits-field tag-cloud-field" data-credits-dialog data-session-url="#(meta.basePath)/volumes/new/edit/session/credits" data-vocabulary-url="#(meta.basePath)/volumes/new/edit/vocabulary/contribution-type" data-can-create="#(canCreateEntities)" data-create-label="#(meta.l10n.volume_edit.create_new_person)" data-label-add-many="#(meta.l10n.volume_edit.add_people_count)" data-label-update="#(meta.l10n.volume_edit.update_contributor)" data-label-remove-prefix="#(meta.l10n.volume_edit.remove_person)" data-err-save="#(meta.l10n.volume_edit.contributor_save_failed)" data-err-duplicate="#(meta.l10n.volume_new.err_duplicate_credit)" data-err-add-type="#(meta.l10n.volume_new.add_type_error)" data-text-separator="#(meta.l10n.volume_new.credit_separator)">
 							<h3>#(meta.l10n.volume_edit.contributors)</h3>
 							<div class="chip-list" data-chip-list>
 								#for(credit in editors.selectedCredits):
