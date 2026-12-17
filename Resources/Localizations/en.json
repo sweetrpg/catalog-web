@@ -244,6 +244,7 @@
   "volume_new.unknown_license": "Unknown license",
   "volume_new.picker_cancel": "Cancel",
   "volume_new.picker_remove": "Remove",
+  "volume_new.err_duplicate_credit": "That person already has this credit.",
   "volume_new.cover_heading": "Cover",
   "volume_new.cover_remove": "Remove the staged cover",
   "volume_new.cover_err_type": "The cover must be a PNG, JPEG, or WEBP image.",

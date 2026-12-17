@@ -128,81 +128,84 @@
 						<script type="application/json" class="picker-options">#unsafeHTML(volume.tagOptionsJSON)</script>
 					</div>
 
-					<div class="credits-field tag-cloud-field" id="credits-field" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/credits" data-vocabulary-url="#(meta.basePath)/volumes/#(volume.id)/edit/vocabulary/contribution-type" data-can-create="#(volume.canCreateEntities)" data-create-label="#(meta.l10n.volume_edit.create_new_person)" data-label-add-many="#(meta.l10n.volume_edit.add_people_count)" data-label-update="#(meta.l10n.volume_edit.update_contributor)" data-label-remove-prefix="#(meta.l10n.volume_edit.remove_person)" data-err-save="#(meta.l10n.volume_edit.contributor_save_failed)">
+					<div class="credits-field tag-cloud-field" data-credits-dialog data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/credits" data-vocabulary-url="#(meta.basePath)/volumes/#(volume.id)/edit/vocabulary/contribution-type" data-can-create="#(volume.canCreateEntities)" data-create-label="#(meta.l10n.volume_edit.create_new_person)" data-label-add-many="#(meta.l10n.volume_edit.add_people_count)" data-label-update="#(meta.l10n.volume_edit.update_contributor)" data-label-remove-prefix="#(meta.l10n.volume_edit.remove_person)" data-err-save="#(meta.l10n.volume_edit.contributor_save_failed)" data-err-duplicate="#(meta.l10n.volume_new.err_duplicate_credit)" data-err-add-type="#(meta.l10n.volume_new.add_type_error)" data-text-separator="#(meta.l10n.volume_new.credit_separator)">
 						<h3>#(meta.l10n.volume_edit.contributors)</h3>
 						<div class="chip-list" data-chip-list>
 							#for(credit in volume.selectedCredits):
-								<span class="chip" data-person-id="#(credit.personId)" data-person-name="#(credit.personName)" data-contribution-type="#(credit.contributionType)"><span class="chip-label">#(credit.personName) &mdash; #(credit.contributionType)</span><button type="button" class="chip-remove" title="Remove #(credit.personName)">&times;</button></span>
+								<span class="chip" data-person-id="#(credit.personId)" data-person-name="#(credit.personName)" data-contribution-type="#(credit.contributionType)"><span class="chip-label">#(credit.personName)#(meta.l10n.volume_new.credit_separator)#(credit.contributionType)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_edit.remove_person) #(credit.personName)" aria-label="#(meta.l10n.volume_edit.remove_person) #(credit.personName)">&times;</button></span>
 							#endfor
-							<button type="button" class="chip-add-trigger" id="add-contributor-trigger" title="Add a contributor">+</button>
+							<button type="button" class="chip-add-trigger" data-credits="open" title="#(meta.l10n.volume_edit.add_contributor)" aria-label="#(meta.l10n.volume_edit.add_contributor)">+</button>
 						</div>
-						<script type="application/json" id="contributor-person-options">#unsafeHTML(volume.personOptionsJSON)</script>
-						<script type="application/json" id="contributor-type-options">#unsafeHTML(volume.contributionTypeOptionsJSON)</script>
+						<template data-credit-chip-template><span class="chip"><span class="chip-label"></span><button type="button" class="chip-remove">&times;</button></span></template>
+						<template data-pending-chip-template><span class="chip"><span class="chip-label"></span><button type="button" class="chip-remove">&times;</button></span></template>
+						<script type="application/json" data-credits="person-options">#unsafeHTML(volume.personOptionsJSON)</script>
+						<script type="application/json" data-credits="type-options">#unsafeHTML(volume.contributionTypeOptionsJSON)</script>
 
-						<div class="contributor-dialog" id="contributor-dialog" hidden>
+						<div class="contributor-dialog" data-credits="dialog" hidden>
 							<div class="contributor-dialog-header">
 								<span class="contributor-dialog-title">#(meta.l10n.volume_edit.add_contributor)</span>
-								<button type="button" class="icon-btn" id="contributor-cancel-trigger" title="Close">
-									<img src="#(meta.sharedURL)/static/img/icons/cancel.svg" alt="Close">
+								<button type="button" class="icon-btn" data-credits="cancel" title="#(meta.l10n.volume_new.close)" aria-label="#(meta.l10n.volume_new.close)">
+									<img src="#(meta.sharedURL)/static/img/icons/cancel.svg" alt="">
 								</button>
 							</div>
 							<div class="contributor-dialog-row">
 								<label class="contributor-dialog-label">
 									#(meta.l10n.volume_edit.type_label)
-									<select class="input" id="contributor-type-select">
+									<select class="input" data-credits="type-select">
 										<option value="">#(meta.l10n.volume_edit.select_type)</option>
 									</select>
 								</label>
 								<label class="contributor-dialog-label">
 									#(meta.l10n.volume_edit.people_label)
-									<input type="text" class="input" id="contributor-person-filter" placeholder="#(meta.l10n.volume_edit.find_person)" autocomplete="off">
-									<ul class="picker-results" id="contributor-person-results" hidden></ul>
+									<input type="text" class="input" data-credits="person-filter" placeholder="#(meta.l10n.volume_edit.find_person)" autocomplete="off">
+									<ul class="picker-results" data-credits="person-results" hidden></ul>
 								</label>
-								<button type="button" class="icon-btn" id="contributor-confirm-trigger" title="#(meta.l10n.volume_edit.add_contributor)" disabled>
+								<button type="button" class="icon-btn" data-credits="confirm" title="#(meta.l10n.volume_edit.add_contributor)" disabled>
 									<img class="icon-invert" src="#(meta.sharedURL)/static/svgs/fontawesome/solid/plus.svg" alt="#(meta.l10n.volume_edit.add_contributor)">
 								</button>
 							</div>
-							<div class="chip-list" id="contributor-pending" aria-live="polite"></div>
-							<p class="form-error" id="contributor-save-error" hidden></p>
+							<div class="chip-list" data-credits="pending" aria-live="polite"></div>
+							<p class="form-error" data-credits="save-error" hidden></p>
 
 							#if(volume.canAddContributionType):
 								<div class="contributor-add-type">
-									<input type="text" class="input" id="contributor-new-type" placeholder="Add a new contribution type...">
-									<button type="button" class="icon-btn" id="contributor-add-type-trigger" title="Add a new contribution type">
-										<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="Add type">
+									<input type="text" class="input" data-credits="new-type" placeholder="#(meta.l10n.volume_new.new_type_placeholder)" aria-label="#(meta.l10n.volume_new.new_type_placeholder)">
+									<button type="button" class="icon-btn" data-credits="add-type" title="#(meta.l10n.volume_new.add_type)">
+										<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="#(meta.l10n.volume_new.add_type_alt)">
 									</button>
 								</div>
-								<p class="form-error" id="contributor-add-type-error" hidden></p>
+								<p class="form-error" data-credits="add-type-error" hidden></p>
 							#endif
 						</div>
 					</div>
 
-					<div class="properties-field" id="properties-field" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/properties" data-vocabulary-url="#(meta.basePath)/volumes/#(volume.id)/edit/vocabulary/property-name">
+					<div class="properties-field" data-properties-editor data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/properties" data-vocabulary-url="#(meta.basePath)/volumes/#(volume.id)/edit/vocabulary/property-name" data-text-separator="#(meta.l10n.volume_new.property_separator)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)" data-err-add-name="#(meta.l10n.volume_new.add_property_name_error)">
 						<h3>#(meta.l10n.volume_edit.properties)</h3>
 						<div class="chip-list" data-chip-list>
 							#for(property in volume.selectedProperties):
-								<span class="chip" data-name="#(property.name)" data-value="#(property.value)" data-kind="#(property.kind)">#(property.displayLabel): #(property.value)<button type="button" class="chip-remove" title="Remove #(property.displayLabel)">&times;</button></span>
+								<span class="chip" data-name="#(property.name)" data-value="#(property.value)" data-kind="#(property.kind)"><span class="chip-label">#(property.displayLabel)#(meta.l10n.volume_new.property_separator)#(property.value)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(property.displayLabel)" aria-label="#(meta.l10n.volume_new.picker_remove) #(property.displayLabel)">&times;</button></span>
 							#endfor
 						</div>
-						<script type="application/json" id="property-name-options">#unsafeHTML(volume.propertyNameOptionsJSON)</script>
+						<template data-chip-template><span class="chip"><span class="chip-label"></span><button type="button" class="chip-remove">&times;</button></span></template>
+						<script type="application/json" data-property="name-options">#unsafeHTML(volume.propertyNameOptionsJSON)</script>
 
 						<div class="property-add-row">
-							<select class="input" id="property-name-select">
+							<select class="input" data-property="name-select">
 								<option value="">#(meta.l10n.volume_edit.select_property)</option>
 							</select>
-							<input type="text" class="input" id="property-value-input" placeholder="Value">
-							<button type="button" class="icon-btn" id="property-add-trigger" title="Add" disabled>
-								<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="Add">
+							<input type="text" class="input" data-property="value-input" placeholder="#(meta.l10n.volume_new.value_placeholder)" aria-label="#(meta.l10n.volume_new.value_placeholder)">
+							<button type="button" class="icon-btn" data-property="add" title="#(meta.l10n.volume_new.add)" disabled>
+								<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="#(meta.l10n.volume_new.add)">
 							</button>
 						</div>
 
 						#if(volume.canAddPropertyName):
 							<div class="property-add-name">
-								<input type="text" class="input" id="property-new-name" placeholder="Add a new property name...">
-								<button type="button" class="icon-btn" id="property-add-name-trigger" title="Add a new property name">
-									<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="Add name">
+								<input type="text" class="input" data-property="new-name" placeholder="#(meta.l10n.volume_new.new_property_placeholder)" aria-label="#(meta.l10n.volume_new.new_property_placeholder)">
+								<button type="button" class="icon-btn" data-property="add-name" title="#(meta.l10n.volume_new.add_property_name)">
+									<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="#(meta.l10n.volume_new.add_property_name_alt)">
 								</button>
-								<p class="form-error" id="property-add-name-error" hidden></p>
+								<p class="form-error" data-property="add-name-error" hidden></p>
 							</div>
 						#endif
 					</div>
@@ -241,6 +244,8 @@
 
 		<script type="module" src="#(meta.sharedURL)/static/js/catalog/entity-picker.js"></script>
 		<script type="module" src="#(meta.sharedURL)/static/js/catalog/tags-picker.js"></script>
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/credits-dialog.js"></script>
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/properties-editor.js"></script>
 		#extend("partials/hosted-inert-styles")
 
 		<script>
@@ -341,514 +346,6 @@
 		      });
 		    }
 		  });
-		})();
-		</script>
-
-		<script>
-		(function () {
-		  // Contributor dialog (task 8.1/8.2): picks an existing person (type-to-filter, same
-		  // no-create-new rationale as publisher/studio) and an existing contribution type
-		  // (select-only for a submitter; editor/admin additionally gets an "add a new type"
-		  // affordance that calls the vocabulary endpoint server-side, since the bearer token
-		  // isn't available to this script). Confirming sends the *full* resulting credit list
-		  // to the session, same full-replace semantics as the other pickers.
-		  var field = document.getElementById('credits-field');
-		  if (!field) return;
-
-		  var sessionURL = field.dataset.sessionUrl;
-		  var vocabularyURL = field.dataset.vocabularyUrl;
-		  var chipList = field.querySelector('[data-chip-list]');
-		  var dialog = document.getElementById('contributor-dialog');
-		  var openBtn = document.getElementById('add-contributor-trigger');
-		  var personFilter = document.getElementById('contributor-person-filter');
-		  var personResults = document.getElementById('contributor-person-results');
-		  var typeSelect = document.getElementById('contributor-type-select');
-		  var newTypeInput = document.getElementById('contributor-new-type');
-		  var addTypeBtn = document.getElementById('contributor-add-type-trigger');
-		  var addTypeError = document.getElementById('contributor-add-type-error');
-		  var confirmBtn = document.getElementById('contributor-confirm-trigger');
-		  var cancelBtn = document.getElementById('contributor-cancel-trigger');
-
-		  var personOptions = [];
-		  try {
-		    personOptions = JSON.parse(document.getElementById('contributor-person-options').textContent);
-		  } catch (e) {}
-		  var typeOptions = [];
-		  try {
-		    typeOptions = JSON.parse(document.getElementById('contributor-type-options').textContent);
-		  } catch (e) {}
-
-		  // People staged in the dialog for the chosen role; one confirm adds them all. Editing an
-		  // existing chip stages just that person.
-		  var selectedPeople = [];
-		  var editingChip = null;
-		  var pendingList = document.getElementById('contributor-pending');
-		  var saveError = document.getElementById('contributor-save-error');
-
-		  function renderTypeOptions() {
-		    var current = typeSelect.value;
-		    typeSelect.innerHTML = '<option value="">Select a type…</option>';
-		    typeOptions.forEach(function (type) {
-		      var option = document.createElement('option');
-		      option.value = type;
-		      option.textContent = type;
-		      typeSelect.appendChild(option);
-		    });
-		    typeSelect.value = current;
-		  }
-		  renderTypeOptions();
-
-		  function credits() {
-		    return Array.prototype.map.call(chipList.querySelectorAll('.chip'), function (chip) {
-		      return { personId: chip.dataset.personId, contributionType: chip.dataset.contributionType };
-		    });
-		  }
-
-		  // Resolves true when the session accepted the full credit list. Callers roll back or
-		  // report on false so a rejected save never leaves chips that look saved.
-		  function autosave() {
-		    return fetch(sessionURL, {
-		      method: 'POST',
-		      headers: { 'Content-Type': 'application/json' },
-		      body: JSON.stringify({ credits: credits() }),
-		      credentials: 'include'
-		    }).then(function (resp) { return resp.ok; }, function () { return false; });
-		  }
-
-		  function showSaveError() {
-		    saveError.textContent = field.dataset.errSave;
-		    saveError.hidden = false;
-		  }
-
-		  function bindChip(chip) {
-		    chip.querySelector('.chip-label').addEventListener('click', function () {
-		      openDialog(chip);
-		    });
-		    chip.querySelector('.chip-remove').addEventListener('click', function (e) {
-		      e.stopPropagation();
-		      var next = chip.nextSibling;
-		      chip.remove();
-		      autosave().then(function (ok) {
-		        if (ok) return;
-		        chipList.insertBefore(chip, next);
-		        showSaveError();
-		        dialog.hidden = false;
-		      });
-		    });
-		  }
-
-		  function hasCredit(personId, contributionType) {
-		    return credits().some(function (c) {
-		      return c.personId === personId && c.contributionType === contributionType;
-		    });
-		  }
-
-		  function addChip(personId, personName, contributionType) {
-		    var chip = document.createElement('span');
-		    chip.className = 'chip';
-		    chip.dataset.personId = personId;
-		    chip.dataset.personName = personName;
-		    chip.dataset.contributionType = contributionType;
-		    var label = document.createElement('span');
-		    label.className = 'chip-label';
-		    label.textContent = personName + ' — ' + contributionType;
-		    chip.appendChild(label);
-		    var removeBtn = document.createElement('button');
-		    removeBtn.type = 'button';
-		    removeBtn.className = 'chip-remove';
-		    removeBtn.title = field.dataset.labelRemovePrefix + ' ' + personName;
-		    removeBtn.textContent = '×';
-		    chip.appendChild(removeBtn);
-		    bindChip(chip);
-		    chipList.insertBefore(chip, openBtn);
-		    return chip;
-		  }
-
-		  chipList.querySelectorAll('.chip').forEach(bindChip);
-
-		  function renderPending() {
-		    pendingList.innerHTML = '';
-		    selectedPeople.forEach(function (person) {
-		      var chip = document.createElement('span');
-		      chip.className = 'chip';
-		      var label = document.createElement('span');
-		      label.className = 'chip-label';
-		      label.textContent = person.name;
-		      chip.appendChild(label);
-		      var rm = document.createElement('button');
-		      rm.type = 'button';
-		      rm.className = 'chip-remove';
-		      rm.title = field.dataset.labelRemovePrefix + ' ' + person.name;
-		      rm.textContent = '×';
-		      rm.addEventListener('click', function () {
-		        selectedPeople = selectedPeople.filter(function (p) { return p.id !== person.id; });
-		        renderPending();
-		        updateConfirmEnabled();
-		      });
-		      chip.appendChild(rm);
-		      pendingList.appendChild(chip);
-		    });
-		  }
-
-		  function updateConfirmEnabled() {
-		    confirmBtn.disabled = selectedPeople.length === 0 || !typeSelect.value;
-		    var many = selectedPeople.length > 1 && !editingChip;
-		    confirmBtn.title = editingChip ? field.dataset.labelUpdate
-		      : many ? field.dataset.labelAddMany.replace('{n}', selectedPeople.length)
-		      : dialogTitle;
-		  }
-
-		  function resetDialog() {
-		    selectedPeople = [];
-		    renderPending();
-		    personFilter.value = '';
-		    personResults.hidden = true;
-		    typeSelect.value = '';
-		    if (newTypeInput) newTypeInput.value = '';
-		    if (addTypeError) addTypeError.hidden = true;
-		    saveError.hidden = true;
-		    updateConfirmEnabled();
-		  }
-
-		  function openDialog(chip) {
-		    editingChip = chip || null;
-		    resetDialog();
-		    if (editingChip) {
-		      selectedPeople = [{ id: editingChip.dataset.personId, name: editingChip.dataset.personName }];
-		      renderPending();
-		      var existingType = editingChip.dataset.contributionType;
-		      // A chip's stored type can predate the current vocabulary (or come from a stale
-		      // default like "Contributor") - inject it as a selectable option rather than let
-		      // the select silently fall back to blank when it doesn't match any <option>.
-		      if (existingType && !typeOptions.includes(existingType)) {
-		        var extra = document.createElement('option');
-		        extra.value = existingType;
-		        extra.textContent = existingType;
-		        typeSelect.appendChild(extra);
-		      }
-		      typeSelect.value = existingType;
-		    }
-		    updateConfirmEnabled();
-		    dialog.hidden = false;
-		    (editingChip ? personFilter : typeSelect).focus();
-		  }
-
-		  function closeDialog() {
-		    dialog.hidden = true;
-		    editingChip = null;
-		  }
-
-		  openBtn.addEventListener('click', function () { openDialog(null); });
-		  cancelBtn.addEventListener('click', closeDialog);
-		  dialog.addEventListener('keydown', function (e) {
-		    if (e.key === 'Enter') {
-		      e.preventDefault();
-		      if (!confirmBtn.disabled) confirmBtn.click();
-		    } else if (e.key === 'Escape') {
-		      e.preventDefault();
-		      closeDialog();
-		    }
-		  });
-
-		  var dialogTitle = confirmBtn.title;
-		  var currentPersonMatches = [];
-
-		  function selectPerson(option) {
-		    if (editingChip) {
-		      selectedPeople = [option];
-		    } else if (!selectedPeople.some(function (p) { return p.id === option.id; })) {
-		      selectedPeople.push(option);
-		    }
-		    renderPending();
-		    personFilter.value = '';
-		    personResults.hidden = true;
-		    updateConfirmEnabled();
-		    personFilter.focus();
-		  }
-
-		  function renderPersonResults(query) {
-		    personResults.innerHTML = '';
-		    currentPersonMatches = [];
-		    if (!query) {
-		      personResults.hidden = true;
-		      return;
-		    }
-		    var needle = query.toLowerCase();
-		    var matches = personOptions.filter(function (option) {
-		      return option.name.toLowerCase().indexOf(needle) !== -1;
-		    }).slice(0, 8);
-		    currentPersonMatches = matches;
-
-		    // add-entity-popup-volume-edit: zero matches offers "Create new" instead of hiding
-		    // the list, editor/admin only (data-can-create on #credits-field).
-		    var canCreate = field.dataset.canCreate === 'true';
-		    if (matches.length === 0 && !canCreate) {
-		      personResults.hidden = true;
-		      return;
-		    }
-		    matches.forEach(function (option) {
-		      var item = document.createElement('li');
-		      item.textContent = option.name;
-		      item.addEventListener('click', function () { selectPerson(option); });
-		      personResults.appendChild(item);
-		    });
-		    if (matches.length === 0 && canCreate) {
-		      var createItem = document.createElement('li');
-		      createItem.className = 'picker-create-new';
-		      createItem.textContent = field.dataset.createLabel;
-		      createItem.addEventListener('click', function () {
-		        document.dispatchEvent(new CustomEvent('show-entity-create', {
-		          detail: { entityType: 'person' }
-		        }));
-		      });
-		      personResults.appendChild(createItem);
-		    }
-		    personResults.hidden = false;
-		  }
-
-		  // The popup reports back here once the person is created - selects it the same way
-		  // clicking an existing match would (task 3.4/4.3 equivalent for the contributor
-		  // dialog), leaving the contribution type for the user to pick before confirming.
-		  document.addEventListener('entity-created', function (e) {
-		    if (e.detail.entityType !== 'person') return;
-		    personOptions.push({ id: e.detail.id, name: e.detail.name });
-		    selectPerson({ id: e.detail.id, name: e.detail.name });
-		  });
-
-		  personFilter.addEventListener('input', function () { renderPersonResults(personFilter.value.trim()); });
-		  personFilter.addEventListener('keydown', function (e) {
-		    if (e.key === 'Enter') {
-		      e.preventDefault();
-		      if (currentPersonMatches.length === 1) selectPerson(currentPersonMatches[0]);
-		    }
-		  });
-		  personFilter.addEventListener('blur', function () {
-		    // Deferred so a click on a result fires first; also catches the case where the typed
-		    // text is already an exact match but the user tabbed/clicked away instead of pressing
-		    // Enter or clicking the suggestion - without this, Add silently stays disabled even
-		    // though the field looks filled in.
-		    setTimeout(function () {
-		      personResults.hidden = true;
-		      var needle = personFilter.value.trim().toLowerCase();
-		      if (!needle) return;
-		      var exact = personOptions.find(function (option) { return option.name.toLowerCase() === needle; });
-		      if (exact && !selectedPeople.some(function (p) { return p.id === exact.id; })) selectPerson(exact);
-		    }, 150);
-		  });
-
-		  typeSelect.addEventListener('change', updateConfirmEnabled);
-
-		  if (addTypeBtn) {
-		    addTypeBtn.addEventListener('click', function () {
-		      var value = newTypeInput.value.trim();
-		      if (!value) return;
-		      addTypeError.hidden = true;
-		      fetch(vocabularyURL, {
-		        method: 'POST',
-		        headers: { 'Content-Type': 'application/json' },
-		        body: JSON.stringify({ value: value }),
-		        credentials: 'include'
-		      })
-		        .then(function (resp) {
-		          if (!resp.ok) throw new Error('Failed to add contribution type');
-		          return resp.json();
-		        })
-		        .then(function (data) {
-		          typeOptions = data.values || typeOptions;
-		          renderTypeOptions();
-		          typeSelect.value = value;
-		          newTypeInput.value = '';
-		          updateConfirmEnabled();
-		        })
-		        .catch(function () {
-		          addTypeError.textContent = 'Unable to add that contribution type. Try again.';
-		          addTypeError.hidden = false;
-		        });
-		    });
-		  }
-
-		  confirmBtn.addEventListener('click', function () {
-		    var type = typeSelect.value;
-		    if (selectedPeople.length === 0 || !type) return;
-		    saveError.hidden = true;
-
-		    if (editingChip) {
-		      var person = selectedPeople[0];
-		      var before = {
-		        id: editingChip.dataset.personId, name: editingChip.dataset.personName,
-		        type: editingChip.dataset.contributionType
-		      };
-		      var target = editingChip;
-		      var apply = function (id, name, t) {
-		        target.dataset.personId = id;
-		        target.dataset.personName = name;
-		        target.dataset.contributionType = t;
-		        target.querySelector('.chip-label').textContent = name + ' — ' + t;
-		      };
-		      apply(person.id, person.name, type);
-		      autosave().then(function (ok) {
-		        if (ok) { closeDialog(); return; }
-		        apply(before.id, before.name, before.type);
-		        showSaveError();
-		      });
-		      return;
-		    }
-
-		    // One role, many people: skip anyone already holding this role, add the rest as chips,
-		    // and save the whole credit list in a single request - all or nothing, so the page
-		    // never shows chips the session doesn't have.
-		    var added = [];
-		    selectedPeople.forEach(function (person) {
-		      if (!hasCredit(person.id, type)) added.push(addChip(person.id, person.name, type));
-		    });
-		    if (added.length === 0) { closeDialog(); return; }
-		    autosave().then(function (ok) {
-		      if (ok) { closeDialog(); return; }
-		      added.forEach(function (chip) { chip.remove(); });
-		      showSaveError();
-		    });
-		  });
-		})();
-		</script>
-
-		<script>
-		(function () {
-		  // Free-form property editing (task 9.2): pick an existing property name (select-only for
-		  // a submitter; editor/admin additionally gets an "add a new name" affordance, same
-		  // vocabulary-endpoint pattern as the contributor dialog's contribution type) plus a free
-		  // text value. Confirming sends the *full* resulting property list to the session, same
-		  // full-replace semantics as the other pickers.
-		  var field = document.getElementById('properties-field');
-		  if (!field) return;
-
-		  var sessionURL = field.dataset.sessionUrl;
-		  var vocabularyURL = field.dataset.vocabularyUrl;
-		  var chipList = field.querySelector('[data-chip-list]');
-		  var nameSelect = document.getElementById('property-name-select');
-		  var valueInput = document.getElementById('property-value-input');
-		  var addBtn = document.getElementById('property-add-trigger');
-		  var newNameInput = document.getElementById('property-new-name');
-		  var addNameBtn = document.getElementById('property-add-name-trigger');
-		  var addNameError = document.getElementById('property-add-name-error');
-
-		  var nameOptions = [];
-		  try {
-		    nameOptions = JSON.parse(document.getElementById('property-name-options').textContent);
-		  } catch (e) {}
-
-		  // Client-side counterpart of the server's propertyDisplayLabel: only the humanize half
-		  // (no localization lookup available here) - a page reload picks up any localized label
-		  // the server knows about. Property keys are always stored lowercase/dash-separated (see
-		  // normalizePropertyKey below), so this only ever needs to reverse that, never guess at
-		  // arbitrary input.
-		  function humanizePropertyKey(key) {
-		    return key.split('-').map(function (word) {
-		      return word ? word.charAt(0).toUpperCase() + word.slice(1) : word;
-		    }).join(' ');
-		  }
-
-		  function normalizePropertyKey(raw) {
-		    return raw.trim().toLowerCase().split(/\s+/).filter(Boolean).join('-');
-		  }
-
-		  function renderNameOptions() {
-		    var current = nameSelect.value;
-		    nameSelect.innerHTML = '<option value="">Select a property…</option>';
-		    nameOptions.forEach(function (name) {
-		      var option = document.createElement('option');
-		      option.value = name;
-		      option.textContent = humanizePropertyKey(name);
-		      nameSelect.appendChild(option);
-		    });
-		    nameSelect.value = current;
-		  }
-		  renderNameOptions();
-
-		  function properties() {
-		    return Array.prototype.map.call(chipList.querySelectorAll('.chip'), function (chip) {
-		      return { name: chip.dataset.name, value: chip.dataset.value, kind: chip.dataset.kind };
-		    });
-		  }
-
-		  function autosave() {
-		    fetch(sessionURL, {
-		      method: 'POST',
-		      headers: { 'Content-Type': 'application/json' },
-		      body: JSON.stringify({ properties: properties() }),
-		      credentials: 'include'
-		    });
-		  }
-
-		  function addChip(name, value) {
-		    var chip = document.createElement('span');
-		    chip.className = 'chip';
-		    chip.dataset.name = name;
-		    chip.dataset.value = value;
-		    chip.dataset.kind = 'string';
-		    chip.textContent = humanizePropertyKey(name) + ': ' + value;
-		    var removeBtn = document.createElement('button');
-		    removeBtn.type = 'button';
-		    removeBtn.className = 'chip-remove';
-		    removeBtn.title = 'Remove ' + humanizePropertyKey(name);
-		    removeBtn.textContent = '×';
-		    removeBtn.addEventListener('click', function () {
-		      chip.remove();
-		      autosave();
-		    });
-		    chip.appendChild(removeBtn);
-		    chipList.appendChild(chip);
-		  }
-
-		  chipList.querySelectorAll('.chip-remove').forEach(function (btn) {
-		    btn.addEventListener('click', function () {
-		      btn.closest('.chip').remove();
-		      autosave();
-		    });
-		  });
-
-		  function updateAddEnabled() {
-		    addBtn.disabled = !nameSelect.value || !valueInput.value.trim();
-		  }
-		  nameSelect.addEventListener('change', updateAddEnabled);
-		  valueInput.addEventListener('input', updateAddEnabled);
-
-		  addBtn.addEventListener('click', function () {
-		    if (!nameSelect.value || !valueInput.value.trim()) return;
-		    addChip(nameSelect.value, valueInput.value.trim());
-		    autosave();
-		    nameSelect.value = '';
-		    valueInput.value = '';
-		    updateAddEnabled();
-		  });
-
-		  if (addNameBtn) {
-		    addNameBtn.addEventListener('click', function () {
-		      var value = normalizePropertyKey(newNameInput.value);
-		      if (!value) return;
-		      addNameError.hidden = true;
-		      fetch(vocabularyURL, {
-		        method: 'POST',
-		        headers: { 'Content-Type': 'application/json' },
-		        body: JSON.stringify({ value: value }),
-		        credentials: 'include'
-		      })
-		        .then(function (resp) {
-		          if (!resp.ok) throw new Error('Failed to add property name');
-		          return resp.json();
-		        })
-		        .then(function (data) {
-		          nameOptions = data.values || nameOptions;
-		          renderNameOptions();
-		          nameSelect.value = value;
-		          newNameInput.value = '';
-		          updateAddEnabled();
-		        })
-		        .catch(function () {
-		          addNameError.textContent = 'Unable to add that property name. Try again.';
-		          addNameError.hidden = false;
-		        });
-		    });
-		  }
 		})();
 		</script>
 
