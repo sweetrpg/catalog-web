@@ -233,23 +233,7 @@
 			<script type="module" src="#(meta.sharedURL)/static/js/catalog/properties-editor.js"></script>
 			<script type="module" src="#(meta.sharedURL)/static/js/catalog/cover-upload.js"></script>
 			<script type="module" src="#(meta.sharedURL)/static/js/catalog/samples-upload.js"></script>
-			<style>
-			[data-entity-picker]:not([data-script-state]) .chip-add-trigger,
-			[data-entity-picker]:not([data-script-state]) .chip-remove,
-			[data-tags-picker]:not([data-script-state]) .chip-add-trigger,
-			[data-tags-picker]:not([data-script-state]) .chip-remove,
-			[data-credits-dialog]:not([data-script-state]) .chip-add-trigger,
-			[data-credits-dialog]:not([data-script-state]) .chip-remove,
-			[data-properties-editor]:not([data-script-state]) .chip-remove,
-			[data-properties-editor]:not([data-script-state]) .property-add-row,
-			[data-properties-editor]:not([data-script-state]) .property-add-name,
-			[data-cover-upload]:not([data-script-state]) .cover-edit-trigger,
-			[data-cover-upload]:not([data-script-state]) .cover-remove-trigger,
-			[data-samples-upload]:not([data-script-state]) .sample-upload-label,
-			[data-samples-upload]:not([data-script-state]) .chip-remove {
-			  display: none;
-			}
-			</style>
+			#extend("partials/hosted-inert-styles")
 		#endif
 
 		#if(canCreateEntities):

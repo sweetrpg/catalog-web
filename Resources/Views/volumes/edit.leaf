@@ -91,68 +91,40 @@
 						</span>
 					</div>
 
-					<div class="picker-field tag-cloud-field" data-picker="system" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/associations">
-						<h3>#(meta.l10n.volume_edit.game_systems)</h3>
-						<div class="chip-list" data-chip-list>
-							#for(system in volume.selectedSystems):
-								<span class="chip" data-id="#(system.id)" data-name="#(system.name)"><span class="chip-label">#(system.name)</span><button type="button" class="chip-remove" title="Remove #(system.name)">&times;</button></span>
-							#endfor
-							<button type="button" class="chip-add-trigger" title="Add a game system">+</button>
+					#for(picker in volume.entityPickers):
+						<div class="picker-field tag-cloud-field" data-entity-picker data-picker="#(picker.kind)" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/associations" data-field-key="#(picker.fieldKey)" data-entity-type="#(picker.kind)" data-can-create="#(picker.canCreate)" data-create-label="#(picker.createLabel)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)">
+							<h3>#(picker.heading)</h3>
+							<div class="chip-list" data-chip-list>
+								#for(chip in picker.selected):
+									<span class="chip" data-id="#(chip.id)" data-name="#(chip.name)"><span class="chip-label">#(chip.name)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(chip.name)" aria-label="#(meta.l10n.volume_new.picker_remove) #(chip.name)">&times;</button></span>
+								#endfor
+								<button type="button" class="chip-add-trigger" title="#(picker.addTitle)" aria-label="#(picker.addTitle)">+</button>
+							</div>
+							<div class="tag-picker" hidden>
+								<input type="text" class="input picker-filter" placeholder="#(picker.placeholder)" aria-label="#(picker.placeholder)" autocomplete="off">
+								<ul class="picker-results" hidden></ul>
+								<button type="button" class="tag-picker-cancel" title="#(meta.l10n.volume_new.picker_cancel)" aria-label="#(meta.l10n.volume_new.picker_cancel)">&times;</button>
+							</div>
+							<template data-chip-template><span class="chip"><span class="chip-label"></span><button type="button" class="chip-remove">&times;</button></span></template>
+							<script type="application/json" class="picker-options">#unsafeHTML(picker.optionsJSON)</script>
 						</div>
-						<div class="tag-picker" hidden>
-							<input type="text" class="input picker-filter" placeholder="Search game systems..." autocomplete="off">
-							<ul class="picker-results" hidden></ul>
-							<button type="button" class="tag-picker-cancel" title="Cancel">&times;</button>
-						</div>
-						<script type="application/json" class="picker-options">#unsafeHTML(volume.systemOptionsJSON)</script>
-					</div>
+					#endfor
 
-					<div class="picker-field tag-cloud-field" data-picker="publisher" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/associations" data-can-create="#(volume.canCreateEntities)" data-entity-type="publisher" data-create-label="#(meta.l10n.volume_edit.create_new_publisher)">
-						<h3>#(meta.l10n.volume_edit.publishers)</h3>
-						<div class="chip-list" data-chip-list>
-							#for(pub in volume.selectedPublishers):
-								<span class="chip" data-id="#(pub.id)" data-name="#(pub.name)"><span class="chip-label">#(pub.name)</span><button type="button" class="chip-remove" title="Remove #(pub.name)">&times;</button></span>
-							#endfor
-							<button type="button" class="chip-add-trigger" title="Add a publisher">+</button>
-						</div>
-						<div class="tag-picker" hidden>
-							<input type="text" class="input picker-filter" placeholder="Search publishers..." autocomplete="off">
-							<ul class="picker-results" hidden></ul>
-							<button type="button" class="tag-picker-cancel" title="Cancel">&times;</button>
-						</div>
-						<script type="application/json" class="picker-options">#unsafeHTML(volume.publisherOptionsJSON)</script>
-					</div>
-
-					<div class="picker-field tag-cloud-field" data-picker="studio" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/associations" data-can-create="#(volume.canCreateEntities)" data-entity-type="studio" data-create-label="#(meta.l10n.volume_edit.create_new_studio)">
-						<h3>#(meta.l10n.volume_edit.studios)</h3>
-						<div class="chip-list" data-chip-list>
-							#for(studio in volume.selectedStudios):
-								<span class="chip" data-id="#(studio.id)" data-name="#(studio.name)"><span class="chip-label">#(studio.name)</span><button type="button" class="chip-remove" title="Remove #(studio.name)">&times;</button></span>
-							#endfor
-							<button type="button" class="chip-add-trigger" title="Add a studio">+</button>
-						</div>
-						<div class="tag-picker" hidden>
-							<input type="text" class="input picker-filter" placeholder="Search studios..." autocomplete="off">
-							<ul class="picker-results" hidden></ul>
-							<button type="button" class="tag-picker-cancel" title="Cancel">&times;</button>
-						</div>
-						<script type="application/json" class="picker-options">#unsafeHTML(volume.studioOptionsJSON)</script>
-					</div>
-
-					<div class="tag-cloud-field" id="tags-field" data-session-fields-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/fields" data-vocabulary-url="#(meta.basePath)/volumes/#(volume.id)/edit/vocabulary/tag">
+					<div class="tag-cloud-field" id="tags-field" data-tags-picker data-session-fields-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/fields" data-vocabulary-url="#(meta.basePath)/volumes/#(volume.id)/edit/vocabulary/tag" data-can-add-tag="#(volume.canAddTag)" data-label-add-prefix="#(meta.l10n.volume_new.tag_add_prefix)" data-label-add-suffix="#(meta.l10n.volume_new.tag_add_suffix)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)">
 						<h3>#(meta.l10n.volume_edit.tags)</h3>
 						<div class="chip-list" data-chip-list>
 							#for(tag in volume.selectedTags):
-								<span class="chip" data-name="#(tag)"><span class="chip-label">#(tag)</span><button type="button" class="chip-remove" title="Remove #(tag)">&times;</button></span>
+								<span class="chip" data-name="#(tag)"><span class="chip-label">#(tag)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(tag)" aria-label="#(meta.l10n.volume_new.picker_remove) #(tag)">&times;</button></span>
 							#endfor
-							<button type="button" class="chip-add-trigger" title="#(meta.l10n.volume_edit.add_tag)">+</button>
+							<button type="button" class="chip-add-trigger" title="#(meta.l10n.volume_edit.add_tag)" aria-label="#(meta.l10n.volume_edit.add_tag)">+</button>
 						</div>
 						<div class="tag-picker" hidden>
-							<input type="text" class="input picker-filter" id="tag-picker-filter" placeholder="#(meta.l10n.volume_edit.search_tags)" autocomplete="off">
+							<input type="text" class="input picker-filter" placeholder="#(meta.l10n.volume_edit.search_tags)" aria-label="#(meta.l10n.volume_edit.search_tags)" autocomplete="off">
 							<ul class="picker-results" hidden></ul>
-							<button type="button" class="tag-picker-cancel" title="Cancel">&times;</button>
+							<button type="button" class="tag-picker-cancel" title="#(meta.l10n.volume_new.picker_cancel)" aria-label="#(meta.l10n.volume_new.picker_cancel)">&times;</button>
 						</div>
-						<input type="hidden" name="tags" id="tags-input">
+						<template data-chip-template><span class="chip"><span class="chip-label"></span><button type="button" class="chip-remove">&times;</button></span></template>
+						<input type="hidden" name="tags" id="tags-input" data-tags-input>
 						<script type="application/json" class="picker-options">#unsafeHTML(volume.tagOptionsJSON)</script>
 					</div>
 
@@ -267,6 +239,10 @@
 			</div>
 		</div>
 
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/entity-picker.js"></script>
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/tags-picker.js"></script>
+		#extend("partials/hosted-inert-styles")
+
 		<script>
 		(function () {
 		  // Enter in any text input on this page must never implicitly submit #edit-form - the
@@ -279,154 +255,6 @@
 		  document.getElementById('edit-form').addEventListener('keydown', function (e) {
 		    if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault();
 		  }, true);
-		})();
-		</script>
-
-		<script>
-		(function () {
-		  // Tags picker: free-text labels, not entity references - typing a value with no match
-		  // offers an "Add" result that adds it as a chip immediately (same model as the licenses
-		  // form's tag picker). Every change sends the full resulting name list to the session
-		  // fields autosave (full-replace) and syncs the hidden input so "Save changes" carries
-		  // the same state. If canAddTag, a newly typed value is also POSTed to the shared "tag"
-		  // vocabulary so it shows up in other editors' autocomplete - best-effort.
-		  var field = document.getElementById('tags-field');
-		  if (!field) return;
-
-		  var sessionFieldsURL = field.dataset.sessionFieldsUrl;
-		  var vocabularyURL = field.dataset.vocabularyUrl;
-		  var canAddTag = #(volume.canAddTag);
-		  var chipList = field.querySelector('[data-chip-list]');
-		  var addTrigger = field.querySelector('.chip-add-trigger');
-		  var pickerRow = field.querySelector('.tag-picker');
-		  var input = field.querySelector('.picker-filter');
-		  var results = field.querySelector('.picker-results');
-		  var cancelBtn = field.querySelector('.tag-picker-cancel');
-		  var hiddenInput = document.getElementById('tags-input');
-		  var options = [];
-		  try { options = JSON.parse(field.querySelector('.picker-options').textContent); } catch (e) {}
-		  var knownOptions = options.slice();
-
-		  function selectedNames() {
-		    return Array.prototype.map.call(
-		      chipList.querySelectorAll('.chip'), function (chip) { return chip.dataset.name.toLowerCase(); });
-		  }
-
-		  function syncHiddenInput() {
-		    hiddenInput.value = Array.prototype.map.call(
-		      chipList.querySelectorAll('.chip'), function (chip) { return chip.dataset.name; }).join(',');
-		  }
-
-		  function sync() {
-		    var names = Array.prototype.map.call(
-		      chipList.querySelectorAll('.chip'), function (chip) { return chip.dataset.name; });
-		    syncHiddenInput();
-		    fetch(sessionFieldsURL, {
-		      method: 'POST',
-		      headers: { 'Content-Type': 'application/json' },
-		      body: JSON.stringify({ tags: names }),
-		      credentials: 'include'
-		    });
-		  }
-
-		  function bindChip(chip) {
-		    chip.querySelector('.chip-remove').addEventListener('click', function (e) {
-		      e.stopPropagation();
-		      chip.remove();
-		      sync();
-		    });
-		  }
-
-		  function addChip(name) {
-		    var chip = document.createElement('span');
-		    chip.className = 'chip';
-		    chip.dataset.name = name;
-		    var label = document.createElement('span');
-		    label.className = 'chip-label';
-		    label.textContent = name;
-		    chip.appendChild(label);
-		    var removeBtn = document.createElement('button');
-		    removeBtn.type = 'button';
-		    removeBtn.className = 'chip-remove';
-		    removeBtn.title = 'Remove ' + name;
-		    removeBtn.textContent = '\u00d7';
-		    chip.appendChild(removeBtn);
-		    bindChip(chip);
-		    chipList.insertBefore(chip, addTrigger);
-		    if (options.indexOf(name) === -1) options.push(name);
-		    sync();
-		  }
-
-		  function growVocabulary(name) {
-		    // Only values the shared vocabulary didn't already know need growing - and only when
-		    // this session is allowed to grow it (editor/admin).
-		    if (!canAddTag || knownOptions.indexOf(name) !== -1) return;
-		    fetch(vocabularyURL, {
-		      method: 'POST',
-		      headers: { 'Content-Type': 'application/json' },
-		      body: JSON.stringify({ value: name }),
-		      credentials: 'include'
-		    }).catch(function () {});
-		  }
-
-		  function commit(name) {
-		    name = name.trim();
-		    if (!name || selectedNames().indexOf(name.toLowerCase()) !== -1) { closePicker(); return; }
-		    addChip(name);
-		    growVocabulary(name);
-		    closePicker();
-		  }
-
-		  function closePicker() {
-		    pickerRow.hidden = true;
-		    addTrigger.hidden = false;
-		    input.value = '';
-		    results.hidden = true;
-		  }
-
-		  function renderResults(query) {
-		    results.innerHTML = '';
-		    var needle = query.toLowerCase();
-		    var selected = selectedNames();
-		    var matches = options.filter(function (option) {
-		      return selected.indexOf(option.toLowerCase()) === -1
-		        && option.toLowerCase().indexOf(needle) !== -1;
-		    }).slice(0, 8);
-		    matches.forEach(function (name) {
-		      var item = document.createElement('li');
-		      item.textContent = name;
-		      item.addEventListener('click', function () { commit(name); });
-		      results.appendChild(item);
-		    });
-		    // A non-empty query matching nothing known (or matching only partially) always offers
-		    // itself as a new tag - tags are free text.
-		    if (query && (matches.length === 0
-		        || matches.map(function (m) { return m.toLowerCase(); }).indexOf(needle) === -1)) {
-		      var item = document.createElement('li');
-		      item.textContent = 'Add "' + query + '"';
-		      item.addEventListener('click', function () { commit(query); });
-		      results.appendChild(item);
-		    }
-		    results.hidden = results.childElementCount === 0;
-		  }
-
-		  chipList.querySelectorAll('.chip').forEach(bindChip);
-		  syncHiddenInput();
-
-		  addTrigger.addEventListener('click', function () {
-		    addTrigger.hidden = true;
-		    pickerRow.hidden = false;
-		    input.focus();
-		    renderResults(input.value.trim());
-		  });
-		  cancelBtn.addEventListener('click', closePicker);
-		  input.addEventListener('input', function () { renderResults(input.value.trim()); });
-		  input.addEventListener('keydown', function (e) {
-		    if (e.key === 'Enter') {
-		      e.preventDefault();
-		      commit(input.value);
-		    }
-		  });
 		})();
 		</script>
 
@@ -512,188 +340,6 @@
 		        }, 150);
 		      });
 		    }
-		  });
-		})();
-		</script>
-
-		<script>
-		(function () {
-		  // Type-to-filter publisher/studio picker (task 7.1/7.2, tag-cloud rework): filters the
-		  // full candidate list embedded as JSON at page load client-side (no search endpoint -
-		  // existing entities only, per design.md), and there is deliberately no way to add a
-		  // name that doesn't match an existing option. Each add/remove/edit sends the *full*
-		  // resulting id list to the session (full-replace, same semantics PATCH itself uses for
-		  // these fields). The filter row is hidden until "+" (add) or an existing tag (edit,
-		  // swapping that tag for a different one in place) reveals it.
-		  document.querySelectorAll('.picker-field').forEach(function (field) {
-		    var sessionURL = field.dataset.sessionUrl;
-		    var pickerKind = field.dataset.picker;
-		    var fieldKey = pickerKind + 'Ids';
-		    var chipList = field.querySelector('[data-chip-list]');
-		    var addTrigger = field.querySelector('.chip-add-trigger');
-		    var pickerRow = field.querySelector('.tag-picker');
-		    var input = field.querySelector('.picker-filter');
-		    var results = field.querySelector('.picker-results');
-		    var cancelBtn = field.querySelector('.tag-picker-cancel');
-		    var optionsScript = field.querySelector('.picker-options');
-		    var options = [];
-		    try { options = JSON.parse(optionsScript.textContent); } catch (e) {}
-
-		    var editingChip = null;
-		    var currentMatches = [];
-
-		    function selectedIds() {
-		      return Array.prototype.map.call(
-		        chipList.querySelectorAll('.chip'), function (chip) { return chip.dataset.id; })
-		        .filter(function (id) { return !editingChip || id !== editingChip.dataset.id; });
-		    }
-
-		    function autosave() {
-		      var body = {};
-		      body[fieldKey] = Array.prototype.map.call(
-		        chipList.querySelectorAll('.chip'), function (chip) { return chip.dataset.id; });
-		      fetch(sessionURL, {
-		        method: 'POST',
-		        headers: { 'Content-Type': 'application/json' },
-		        body: JSON.stringify(body),
-		        credentials: 'include'
-		      });
-		    }
-
-		    function bindChip(chip) {
-		      var label = chip.querySelector('.chip-label');
-		      var removeBtn = chip.querySelector('.chip-remove');
-		      label.addEventListener('click', function () { openPicker(chip); });
-		      removeBtn.addEventListener('click', function (e) {
-		        e.stopPropagation();
-		        chip.remove();
-		        autosave();
-		      });
-		    }
-
-		    function addChip(option) {
-		      var chip = document.createElement('span');
-		      chip.className = 'chip';
-		      chip.dataset.id = option.id;
-		      chip.dataset.name = option.name;
-		      var label = document.createElement('span');
-		      label.className = 'chip-label';
-		      label.textContent = option.name;
-		      chip.appendChild(label);
-		      var removeBtn = document.createElement('button');
-		      removeBtn.type = 'button';
-		      removeBtn.className = 'chip-remove';
-		      removeBtn.title = 'Remove ' + option.name;
-		      removeBtn.textContent = '×';
-		      chip.appendChild(removeBtn);
-		      bindChip(chip);
-		      chipList.insertBefore(chip, addTrigger);
-		      return chip;
-		    }
-
-		    chipList.querySelectorAll('.chip').forEach(bindChip);
-
-		    function openPicker(chip) {
-		      editingChip = chip || null;
-		      addTrigger.hidden = true;
-		      pickerRow.hidden = false;
-		      input.value = editingChip ? editingChip.dataset.name : '';
-		      input.focus();
-		      input.select();
-		      renderResults(input.value.trim());
-		    }
-
-		    function closePicker() {
-		      editingChip = null;
-		      pickerRow.hidden = true;
-		      addTrigger.hidden = false;
-		      input.value = '';
-		      results.hidden = true;
-		    }
-
-		    function commit(option) {
-		      if (editingChip) {
-		        editingChip.dataset.id = option.id;
-		        editingChip.dataset.name = option.name;
-		        editingChip.querySelector('.chip-label').textContent = option.name;
-		      } else {
-		        addChip(option);
-		      }
-		      autosave();
-		      closePicker();
-		    }
-
-		    addTrigger.addEventListener('click', function () { openPicker(null); });
-		    cancelBtn.addEventListener('click', closePicker);
-
-		    function renderResults(query) {
-		      results.innerHTML = '';
-		      currentMatches = [];
-		      if (!query) {
-		        results.hidden = true;
-		        return;
-		      }
-		      var selected = selectedIds();
-		      var needle = query.toLowerCase();
-		      var matches = options.filter(function (option) {
-		        return selected.indexOf(option.id) === -1
-		          && option.name.toLowerCase().indexOf(needle) !== -1;
-		      }).slice(0, 8);
-		      currentMatches = matches;
-
-		      // add-entity-popup-volume-edit: a zero-match query offers "Create new" instead of
-		      // just hiding the list, editor/admin only (data-can-create, server-set per role).
-		      var canCreate = field.dataset.canCreate === 'true';
-		      if (matches.length === 0 && !canCreate) {
-		        results.hidden = true;
-		        return;
-		      }
-		      matches.forEach(function (option) {
-		        var item = document.createElement('li');
-		        item.textContent = option.name;
-		        item.addEventListener('click', function () { commit(option); });
-		        results.appendChild(item);
-		      });
-		      if (matches.length === 0 && canCreate) {
-		        var createItem = document.createElement('li');
-		        createItem.className = 'picker-create-new';
-		        createItem.textContent = field.dataset.createLabel;
-		        createItem.addEventListener('click', function () {
-		          document.dispatchEvent(new CustomEvent('show-entity-create', {
-		            detail: { entityType: field.dataset.entityType }
-		          }));
-		        });
-		        results.appendChild(createItem);
-		      }
-		      results.hidden = false;
-		    }
-
-		    input.addEventListener('input', function () { renderResults(input.value.trim()); });
-		    input.addEventListener('keydown', function (e) {
-		      if (e.key === 'Enter') {
-		        e.preventDefault();
-		        if (currentMatches.length === 1) commit(currentMatches[0]);
-		      } else if (e.key === 'Escape') {
-		        e.preventDefault();
-		        closePicker();
-		      }
-		    });
-		    input.addEventListener('blur', function () {
-		      // Deferred so a click on a result fires before the list disappears.
-		      setTimeout(function () { results.hidden = true; }, 150);
-		    });
-
-		    // add-entity-popup-volume-edit: the popup this picker opened reports back here once
-		    // the entity is created, so the new option is selected the same way an existing one
-		    // would be (commit() already autosaves and closes the picker). Popups dispatch on
-		    // `document` (there's no direct DOM link back to the picker that opened them), so
-		    // this listens there too, filtered by entityType.
-		    document.addEventListener('entity-created', function (e) {
-		      if (e.detail.entityType !== pickerKind) return;
-		      var option = { id: e.detail.id, name: e.detail.name };
-		      options.push(option);
-		      commit(option);
-		    });
 		  });
 		})();
 		</script>
