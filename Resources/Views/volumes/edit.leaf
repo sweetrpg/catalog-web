@@ -10,7 +10,7 @@
 			</div>
 		#endif
 
-		<div class="detail-layout">
+		<div class="detail-layout" data-confirm-host>
 			<div class="detail-cover-column">
 			<div class="card-cover detail-cover">
 				<div class="cover-image-wrap">
@@ -21,9 +21,9 @@
 								<img src="#(meta.sharedURL)/static/img/icons/edit.svg" alt="#(meta.l10n.volume_edit.change_cover)">
 							</label>
 							#if(volume.hasStagedCover):
-								<button type="button" class="icon-btn cover-remove-trigger" id="cover-remove-trigger" title="Remove staged cover">&times;</button>
+								<button type="button" class="icon-btn cover-remove-trigger" id="cover-remove-trigger" data-confirm-dialog="remove-cover-dialog" title="Remove staged cover">&times;</button>
 							#else:
-								<button type="button" class="icon-btn cover-remove-trigger" id="cover-remove-trigger" title="Remove staged cover" hidden>&times;</button>
+								<button type="button" class="icon-btn cover-remove-trigger" id="cover-remove-trigger" data-confirm-dialog="remove-cover-dialog" title="Remove staged cover" hidden>&times;</button>
 							#endif
 							<input type="file" id="cover-upload-input" accept="image/png,image/jpeg,image/webp" hidden>
 						</div>
@@ -43,7 +43,7 @@
 					#endif
 					<div class="chip-list chip-list-thumbnails" id="staged-sample-list" data-chip-list>
 						#for(sample in volume.stagedSamples):
-							<span class="chip chip-thumbnail-chip" data-id="#(sample.id)"><img class="chip-thumbnail" src="#(meta.assetsURL)/#(sample.path)" alt="Staged sample"><button type="button" class="chip-remove" title="Remove this sample">&times;</button></span>
+							<span class="chip chip-thumbnail-chip" data-id="#(sample.id)"><img class="chip-thumbnail" src="#(meta.assetsURL)/#(sample.path)" alt="Staged sample"><button type="button" class="chip-remove" data-confirm-dialog="remove-sample-dialog" title="Remove this sample">&times;</button></span>
 						#endfor
 					</div>
 				</div>
@@ -229,19 +229,42 @@
 
 					<div class="form-actions">
 						<button type="submit" class="btn btn-primary">#(meta.l10n.common.save_changes)</button>
-						<button type="submit" form="discard-form" class="btn btn-ghost discard-changes-trigger">#(meta.l10n.common.discard_changes)</button>
+						<button type="submit" form="discard-form" class="btn btn-ghost discard-changes-trigger" data-confirm-dialog="discard-changes-dialog">#(meta.l10n.common.discard_changes)</button>
 					</div>
 				</form>
 
 				<form id="discard-form" action="#(meta.basePath)/volumes/#(volume.id)/edit/session/discard" method="post" data-cover-staged="#(volume.hasStagedCover)" data-staged-cover-path="asset/cover-staged/#(volume.userSub)" data-assets-url="#(meta.assetsURL)">
 					<input type="hidden" name="redirect" value="#(meta.basePath)/volumes/#(volume.id)">
 				</form>
+
+				<dialog id="discard-changes-dialog" class="confirm-dialog" aria-labelledby="discard-changes-text">
+					<p id="discard-changes-text">#(meta.l10n.volume_edit.discard_confirm)</p>
+					<div class="confirm-dialog-actions">
+						<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.volume_edit.keep_editing)</button>
+						<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.volume_edit.discard_action)</button>
+					</div>
+				</dialog>
+				<dialog id="remove-cover-dialog" class="confirm-dialog" aria-labelledby="remove-cover-text">
+					<p id="remove-cover-text">#(meta.l10n.volume_edit.cover_remove_confirm)</p>
+					<div class="confirm-dialog-actions">
+						<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.volume_edit.keep_editing)</button>
+						<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.volume_edit.remove_action)</button>
+					</div>
+				</dialog>
+				<dialog id="remove-sample-dialog" class="confirm-dialog" aria-labelledby="remove-sample-text">
+					<p id="remove-sample-text">#(meta.l10n.volume_edit.sample_remove_confirm)</p>
+					<div class="confirm-dialog-actions">
+						<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.volume_edit.keep_editing)</button>
+						<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.volume_edit.remove_action)</button>
+					</div>
+				</dialog>
 			</div>
 		</div>
 
 		<script type="module" src="#(meta.sharedURL)/static/js/catalog/entity-picker.js"></script>
 		<script type="module" src="#(meta.sharedURL)/static/js/catalog/tags-picker.js"></script>
 		#extend("partials/hosted-inert-styles")
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/confirm-dialog.js"></script>
 
 		<script>
 		(function () {
@@ -918,6 +941,7 @@
 		    removeBtn.type = 'button';
 		    removeBtn.className = 'chip-remove';
 		    removeBtn.title = 'Remove this sample';
+		    removeBtn.dataset.confirmDialog = 'remove-sample-dialog';
 		    removeBtn.textContent = '×';
 		    removeBtn.addEventListener('click', function () {
 		      chip.remove();
