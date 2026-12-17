@@ -751,6 +751,45 @@ struct CatalogAPIClientService {
     }
   }
 
+  /// One page of the review queue for `type` (`GET /review-queue/pending`). Editor and admin see
+  /// every pending record. `type` must be one of `reviewQueueTypes`.
+  func fetchPendingQueue(type: String, start: Int, limit: Int, token: String) async throws
+    -> PendingQueuePage
+  {
+    try await withSpan("fetch-pending-queue") { _ in
+      guard reviewQueueTypes.contains(type) else { throw Abort(.badRequest) }
+      let uri = URI(
+        string:
+          "\(req.backendConfig.catalogAPIURL)/review-queue/pending?type=\(type)&start=\(start)&limit=\(limit)"
+      )
+      let response = try await req.client.get(uri) { clientReq in
+        clientReq.headers.bearerAuthorization = BearerAuthorization(token: token)
+      }
+      guard response.status == .ok else {
+        throw Abort(response.status, reason: "catalog-api pending queue failed")
+      }
+      return try response.content.decode(PendingQueuePage.self)
+    }
+  }
+
+  /// How many records await review, per type: each type's `total` from a one-row page. Cached for
+  /// the 60s every other list uses, and `nil` when catalog-api can't answer, so a page that only
+  /// wants the header badge never fails on it.
+  func fetchReviewQueueTotals(token: String) async -> [String: Int]? {
+    try? await getCached("catalog:review-queue-totals") {
+      async let volume = self.fetchPendingQueue(type: "volume", start: 0, limit: 1, token: token)
+      async let publisher = self.fetchPendingQueue(
+        type: "publisher", start: 0, limit: 1, token: token)
+      async let studio = self.fetchPendingQueue(type: "studio", start: 0, limit: 1, token: token)
+      async let person = self.fetchPendingQueue(type: "person", start: 0, limit: 1, token: token)
+      async let license = self.fetchPendingQueue(type: "license", start: 0, limit: 1, token: token)
+      return try await [
+        "volume": volume.total, "publisher": publisher.total, "studio": studio.total,
+        "person": person.total, "license": license.total,
+      ]
+    }
+  }
+
   /// One entry's outcome in a bulk-create response - success/id for a created record, or an
   /// error message, never both (matches catalog-api's bulkCreateResult).
   struct BulkCreateResult: Content {
