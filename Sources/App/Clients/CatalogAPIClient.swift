@@ -12,6 +12,8 @@ import Vapor
 struct CatalogAPIClientService {
   let sdk: CatalogAPIClient
   let cache: CacheService
+  /// One shared lookup of the review totals across concurrent page views.
+  private static let totalsFlight = SingleFlight<[String: Int]?>()
   private let req: Request
 
   init(request: Request) {
@@ -774,18 +776,19 @@ struct CatalogAPIClientService {
 
   /// How many records await review, per type: each type's `total` from a one-row page. This feeds
   /// a header badge, so it must never hold a page up: the answer is cached for 60s, a slow or failed
-  /// lookup gives up after `limit` and returns `nil` (no badge), and that failure is itself
-  /// cached for 30s so a slow catalog-api is not asked again on every page view.
-  func fetchReviewQueueTotals(token: String, limit: Duration = .seconds(1)) async
+  /// lookup gives up after `limit` and returns `nil` (no badge), and that failure is cached for 30s
+  /// for this `reviewer` only, so one reviewer's rejected token doesn't hide the badge for others.
+  /// Concurrent lookups share one request.
+  func fetchReviewQueueTotals(reviewer: String, token: String, limit: Duration = .seconds(1)) async
     -> [String: Int]?
   {
     let totalsKey = "catalog:review-queue-totals"
-    let failedKey = "catalog:review-queue-totals-failed"
+    let failedKey = "catalog:review-queue-totals-failed:\(reviewer)"
     if let cached: [String: Int] = await cache.get(totalsKey) { return cached }
     if let _: Bool = await cache.get(failedKey) { return nil }
 
-    let totals = await withTimeout(limit) {
-      try await self.fetchReviewQueueTotalsUncached(token: token)
+    let totals = await Self.totalsFlight.run {
+      await withTimeout(limit) { try await self.fetchReviewQueueTotalsUncached(token: token) }
     }
     if let totals {
       await cache.set(totalsKey, value: totals, ttlSeconds: 60)

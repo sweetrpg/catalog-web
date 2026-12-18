@@ -23,7 +23,8 @@ struct ReviewQueueController: RouteCollection {
       let requestedPage = req.query[Int.self, at: "page"] ?? 1
       let table = I18n.table(for: req)
 
-      async let totals = req.catalogAPI.fetchReviewQueueTotals(token: user.accessToken)
+      async let totals = req.catalogAPI.fetchReviewQueueTotals(
+        reviewer: user.sub, token: user.accessToken)
       var page: PendingQueuePage?
       do {
         page = try await req.catalogAPI.fetchPendingQueue(
