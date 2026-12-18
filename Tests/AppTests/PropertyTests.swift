@@ -81,7 +81,7 @@ struct PropertyTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.body.string.contains(#"data-kind="int""#))
-        #expect(res.body.string.contains("kind: chip.dataset.kind"))
+        #expect(res.body.string.contains("properties-editor.js"))
       }
     }
   }
