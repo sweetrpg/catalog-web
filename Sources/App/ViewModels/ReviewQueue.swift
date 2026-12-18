@@ -91,6 +91,9 @@ struct LeafPendingItem: Content {
   /// Where a reviewer opens it today; empty when there is no page for it yet.
   let reviewURL: String
   let hasReviewURL: Bool
+  /// The screen that decides a volume's new entries with it; empty when it has none.
+  let entriesReviewURL: String
+  let hasEntriesReviewURL: Bool
   let references: [LeafPendingRef]
   let hasReferences: Bool
   let usedBy: [LeafPendingUse]
@@ -112,6 +115,10 @@ struct LeafPendingItem: Content {
       type == "volume"
       ? "\(basePath)/volumes/\(record.recordId)/versions/\(record.version)" : ""
     hasReviewURL = !reviewURL.isEmpty
+    entriesReviewURL =
+      type == "volume" && !(item.references ?? []).isEmpty
+      ? "\(basePath)/review-queue/volumes/\(record.recordId)/versions/\(record.version)" : ""
+    hasEntriesReviewURL = !entriesReviewURL.isEmpty
     references = (item.references ?? []).map { LeafPendingRef(type: $0.type, state: $0.state) }
     hasReferences = !references.isEmpty
     usedBy = (item.usedBy ?? []).map {
