@@ -692,6 +692,40 @@ struct DurableEditingTests {
     }
   }
 
+  @Test("the edit page confirms discarding changes and removing a staged cover or sample")
+  func editPageConfirmsDestructiveControls() async throws {
+    let volume = VolumeViewModel(
+      id: "1", title: "Rusthaven", description: "", notes: "",
+      tags: [], systemNames: [], publisherNames: [], studioNames: [], licenseNames: [])
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-edit-confirm") { req async throws -> View in
+        try await req.view.render(
+          "volumes/edit",
+          EditContext(
+            volume: try LeafVolumeEditForm(
+              volume: volume, session: testEditSession(for: volume), userSub: "auth0-tester",
+              req: req),
+            canUploadCover: true, submitError: nil, user: nil,
+            meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-edit-confirm") { res in
+        let body = res.body.string
+        #expect(body.contains("data-confirm-host"))
+        #expect(body.contains("confirm-dialog.js"))
+        for dialog in ["discard-changes-dialog", "remove-cover-dialog", "remove-sample-dialog"] {
+          #expect(body.contains("<dialog id=\"\(dialog)\""), "dialog \(dialog)")
+        }
+        // Sample chips are built by the page script when one is added.
+        for dialog in ["discard-changes-dialog", "remove-cover-dialog"] {
+          #expect(body.contains("data-confirm-dialog=\"\(dialog)\""), "trigger for \(dialog)")
+        }
+        #expect(body.contains("removeBtn.dataset.confirmDialog = 'remove-sample-dialog'"))
+        #expect(body.contains("form=\"discard-form\""))
+      }
+    }
+  }
+
   @Test("the edit page's entity pickers and tags field use the hosted scripts, not inline ones")
   func editPagePickersUseHostedScripts() async throws {
     let volume = VolumeViewModel(

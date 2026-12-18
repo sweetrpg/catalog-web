@@ -350,4 +350,83 @@ struct NewVolumeSubmissionTests {
       }
     }
   }
+
+  @Test("the credits dialog carries its duplicate message")
+  func creditsDialogHasDuplicateMessage() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-credits-duplicate") { req async throws -> View in
+        try await req.view.render("volumes/new", await uploadContext(req: req, staged: false))
+      }
+      try await app.testing().test(.GET, "test-new-credits-duplicate") { res in
+        let body = res.body.string
+        #expect(body.contains("data-credits-dialog"))
+        #expect(body.contains("data-err-duplicate=\"That person already has this credit.\""))
+      }
+    }
+  }
+
+  @Test("the new-volume page confirms discarding the draft and removing a cover or sample")
+  func newPageConfirmsDestructiveControls() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-confirm") { req async throws -> View in
+        try await req.view.render("volumes/new", await uploadContext(req: req, staged: true))
+      }
+      try await app.testing().test(.GET, "test-new-confirm") { res in
+        let body = res.body.string
+        #expect(body.contains("data-confirm-host"))
+        #expect(body.contains("confirm-dialog.js"))
+        for dialog in ["discard-draft-dialog", "remove-cover-dialog", "remove-sample-dialog"] {
+          #expect(body.contains("<dialog id=\"\(dialog)\""), "dialog \(dialog)")
+          #expect(body.contains("data-confirm-dialog=\"\(dialog)\""), "trigger for \(dialog)")
+        }
+        // Each dialog offers the safe choice and the action, and the discard text is the agreed one.
+        #expect(body.components(separatedBy: "data-confirm-cancel").count == 4)
+        #expect(body.components(separatedBy: "data-confirm-accept").count == 4)
+        #expect(body.contains("Discard this draft? This can&#39;t be undone."))
+        // The discard control is still a plain submit button for the discard form.
+        #expect(
+          body.contains("form=\"new-volume-discard\" data-confirm-dialog=\"discard-draft-dialog\""))
+      }
+    }
+  }
+
+  @Test("a sample chip added later by the script carries the confirmation hook")
+  func sampleChipTemplateHasHook() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-confirm-template") { req async throws -> View in
+        try await req.view.render("volumes/new", await uploadContext(req: req, staged: false))
+      }
+      try await app.testing().test(.GET, "test-new-confirm-template") { res in
+        let body = res.body.string
+        let template =
+          body.components(separatedBy: "<template data-sample-chip-template>").last ?? ""
+        #expect(template.prefix(300).contains("data-confirm-dialog=\"remove-sample-dialog\""))
+      }
+    }
+  }
+
+  @Test("without a session there are no confirmation dialogs")
+  func noDialogsWithoutSession() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-confirm-none") { req async throws -> View in
+        try await req.view.render(
+          "volumes/new",
+          NewVolumeContext(
+            title: "", description: "", notes: "", titleError: false, reviewed: false,
+            sessionAvailable: false,
+            user: LeafUser(
+              SessionUser(
+                sub: "abc", name: "Sub", email: nil, roles: ["editor"], accessToken: "t",
+                expiry: Date().addingTimeInterval(3600))),
+            meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-new-confirm-none") { res in
+        #expect(!res.body.string.contains("<dialog"))
+      }
+    }
+  }
 }
