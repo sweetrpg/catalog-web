@@ -123,7 +123,7 @@
 							<script type="application/json" class="picker-options">#unsafeHTML(editors.tagOptionsJSON)</script>
 						</div>
 
-						<div class="credits-field tag-cloud-field" data-credits-dialog data-session-url="#(meta.basePath)/volumes/new/edit/session/credits" data-vocabulary-url="#(meta.basePath)/volumes/new/edit/vocabulary/contribution-type" data-can-create="#(canCreateEntities)" data-create-label="#(meta.l10n.volume_edit.create_new_person)" data-label-add-many="#(meta.l10n.volume_edit.add_people_count)" data-label-update="#(meta.l10n.volume_edit.update_contributor)" data-label-remove-prefix="#(meta.l10n.volume_edit.remove_person)" data-err-save="#(meta.l10n.volume_edit.contributor_save_failed)" data-err-add-type="#(meta.l10n.volume_new.add_type_error)" data-text-separator="#(meta.l10n.volume_new.credit_separator)">
+						<div class="credits-field tag-cloud-field" data-credits-dialog data-session-url="#(meta.basePath)/volumes/new/edit/session/credits" data-vocabulary-url="#(meta.basePath)/volumes/new/edit/vocabulary/contribution-type" data-can-create="#(canCreateEntities)" data-create-label="#(meta.l10n.volume_edit.create_new_person)" data-label-add-many="#(meta.l10n.volume_edit.add_people_count)" data-label-update="#(meta.l10n.volume_edit.update_contributor)" data-label-remove-prefix="#(meta.l10n.volume_edit.remove_person)" data-err-save="#(meta.l10n.volume_edit.contributor_save_failed)" data-err-duplicate="#(meta.l10n.volume_new.err_duplicate_credit)" data-err-add-type="#(meta.l10n.volume_new.add_type_error)" data-text-separator="#(meta.l10n.volume_new.credit_separator)">
 							<h3>#(meta.l10n.volume_edit.contributors)</h3>
 							<div class="chip-list" data-chip-list>
 								#for(credit in editors.selectedCredits):
@@ -258,23 +258,7 @@
 			<script type="module" src="#(meta.sharedURL)/static/js/catalog/properties-editor.js"></script>
 			<script type="module" src="#(meta.sharedURL)/static/js/catalog/cover-upload.js"></script>
 			<script type="module" src="#(meta.sharedURL)/static/js/catalog/samples-upload.js"></script>
-			<style>
-			[data-entity-picker]:not([data-script-state]) .chip-add-trigger,
-			[data-entity-picker]:not([data-script-state]) .chip-remove,
-			[data-tags-picker]:not([data-script-state]) .chip-add-trigger,
-			[data-tags-picker]:not([data-script-state]) .chip-remove,
-			[data-credits-dialog]:not([data-script-state]) .chip-add-trigger,
-			[data-credits-dialog]:not([data-script-state]) .chip-remove,
-			[data-properties-editor]:not([data-script-state]) .chip-remove,
-			[data-properties-editor]:not([data-script-state]) .property-add-row,
-			[data-properties-editor]:not([data-script-state]) .property-add-name,
-			[data-cover-upload]:not([data-script-state]) .cover-edit-trigger,
-			[data-cover-upload]:not([data-script-state]) .cover-remove-trigger,
-			[data-samples-upload]:not([data-script-state]) .sample-upload-label,
-			[data-samples-upload]:not([data-script-state]) .chip-remove {
-			  display: none;
-			}
-			</style>
+			#extend("partials/hosted-inert-styles")
 		#endif
 
 		#if(canCreateEntities):

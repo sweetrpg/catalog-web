@@ -263,6 +263,7 @@
   "volume_new.unknown_license": "Unknown license",
   "volume_new.picker_cancel": "Cancel",
   "volume_new.picker_remove": "Remove",
+  "volume_new.err_duplicate_credit": "That person already has this credit.",
   "volume_new.discard_confirm": "Discard this draft? This can't be undone.",
   "volume_new.discard_action": "Discard",
   "volume_new.keep_editing": "Keep editing",

@@ -351,6 +351,21 @@ struct NewVolumeSubmissionTests {
     }
   }
 
+  @Test("the credits dialog carries its duplicate message")
+  func creditsDialogHasDuplicateMessage() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-credits-duplicate") { req async throws -> View in
+        try await req.view.render("volumes/new", await uploadContext(req: req, staged: false))
+      }
+      try await app.testing().test(.GET, "test-new-credits-duplicate") { res in
+        let body = res.body.string
+        #expect(body.contains("data-credits-dialog"))
+        #expect(body.contains("data-err-duplicate=\"That person already has this credit.\""))
+      }
+    }
+  }
+
   @Test("the new-volume page confirms discarding the draft and removing a cover or sample")
   func newPageConfirmsDestructiveControls() async throws {
     try await withApp { app in

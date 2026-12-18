@@ -173,6 +173,8 @@ struct LeafVolumeEditForm: Content {
   /// One config per creatable entity type, empty when `canCreateEntities` is false - see
   /// `LeafEntityCreatePopupConfig`.
   let entityCreatePopups: [LeafEntityCreatePopupConfig]
+  /// The system, publisher and studio pickers, in the shape `entity-picker.js` needs.
+  let entityPickers: [LeafEntityPicker]
   /// The full person candidate list for the contributor dialog's person picker (task 8.1) -
   /// same client-side-filtering rationale as publishers/studios, though unlike those this one
   /// does offer a "Create new" action for editor/admin (see `canCreateEntities`).
@@ -387,6 +389,31 @@ struct LeafVolumeEditForm: Content {
       LeafStagedAsset(id: $0, path: "asset/sample-staged/\($0)")
     }
     self.hasStagedSamples = !self.stagedSamples.isEmpty
+
+    let table = I18n.table(for: req)
+    func text(_ key: String, _ fallback: String) -> String { table[key] ?? fallback }
+    func picker(
+      _ kind: String, _ heading: String, _ selected: [LeafNamedOption], _ optionsJSON: String,
+      creatable: Bool
+    ) -> LeafEntityPicker {
+      LeafEntityPicker(
+        kind: kind, fieldKey: "\(kind)Ids", heading: heading,
+        addTitle: text("volume_new.\(kind)_add", kind),
+        placeholder: text("volume_new.\(kind)_search", kind), optionsJSON: optionsJSON,
+        selected: selected, canCreate: creatable && canCreateEntities,
+        createLabel: creatable ? text("volume_edit.create_new_\(kind)", "") : "")
+    }
+    self.entityPickers = [
+      picker(
+        "system", text("volume_edit.game_systems", "Game Systems"), self.selectedSystems,
+        self.systemOptionsJSON, creatable: false),
+      picker(
+        "publisher", text("volume_edit.publishers", "Publishers"), self.selectedPublishers,
+        self.publisherOptionsJSON, creatable: true),
+      picker(
+        "studio", text("volume_edit.studios", "Studios"), self.selectedStudios,
+        self.studioOptionsJSON, creatable: true),
+    ]
   }
 
   private static func encodeOptions(_ options: [LeafNamedOption]) -> String {

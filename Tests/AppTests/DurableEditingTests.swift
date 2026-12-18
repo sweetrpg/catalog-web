@@ -727,4 +727,46 @@ struct DurableEditingTests {
       }
     }
   }
+
+  @Test("the edit page's entity pickers and tags field use the hosted scripts, not inline ones")
+  func editPagePickersUseHostedScripts() async throws {
+    let volume = VolumeViewModel(
+      id: "1", title: "Rusthaven", description: "", notes: "",
+      tags: ["horror"], systemNames: [], publisherNames: ["Existing Co"],
+      publisherIds: ["pub-1"], studioNames: [], licenseNames: [])
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-edit-hosted") { req async throws -> View in
+        try await req.view.render(
+          "volumes/edit",
+          EditContext(
+            volume: try LeafVolumeEditForm(
+              volume: volume, session: testEditSession(for: volume), userSub: "auth0-tester",
+              req: req, publisherOptions: [("pub-1", "Existing Co")], canCreateEntities: true),
+            canUploadCover: false, submitError: nil, user: nil,
+            meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-edit-hosted") { res in
+        let body = res.body.string
+        #expect(body.contains("entity-picker.js"))
+        #expect(body.contains("tags-picker.js"))
+        // One picker per type, each posting its own field key to this volume's session route.
+        for key in ["systemIds", "publisherIds", "studioIds"] {
+          #expect(body.contains("data-field-key=\"\(key)\""), "picker for \(key)")
+        }
+        #expect(body.contains("data-session-url=\"/volumes/1/edit/session/associations\""))
+        #expect(body.contains("data-tags-picker"))
+        #expect(body.contains("data-session-fields-url=\"/volumes/1/edit/session/fields\""))
+        #expect(body.contains("data-vocabulary-url=\"/volumes/1/edit/vocabulary/tag\""))
+        #expect(body.contains("data-tags-input"))
+        #expect(body.contains("<template data-chip-template>"))
+        #expect(body.contains("data-name=\"horror\""))
+        #expect(body.contains("data-id=\"pub-1\""))
+        // The inline copies are gone.
+        #expect(!body.contains("Type-to-filter publisher/studio picker"))
+        #expect(!body.contains("// Tags picker: free-text labels"))
+        #expect(!body.contains("querySelectorAll('.picker-field')"))
+      }
+    }
+  }
 }
