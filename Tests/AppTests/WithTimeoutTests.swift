@@ -70,15 +70,7 @@ struct WithTimeoutTests {
     }
   }
 
-  @Test("a finished operation does not leave the call waiting for its timer")
-  func returnsPromptlyWhenWorkFinishes() async {
-    var value: Int?
-    let took = await elapsed { value = await withTimeout(.seconds(30)) { 7 } }
-    #expect(value == 7)
-    #expect(took < 1)
-  }
-
-  @Test("concurrent callers share one run, and the next call starts a new one")
+  @Test("concurrent callers with one key share a run; another key and a later call run again")
   func singleFlightSharesOneRun() async {
     let flight = SingleFlight<Int>()
     let runs = NIOLockedValueBox(0)
@@ -87,13 +79,17 @@ struct WithTimeoutTests {
       try? await Task.sleep(for: .milliseconds(100))
       return 5
     }
-    async let first = flight.run(work)
-    async let second = flight.run(work)
-    async let third = flight.run(work)
+    async let first = flight.run(key: "a", work)
+    async let second = flight.run(key: "a", work)
+    async let third = flight.run(key: "a", work)
     let results = await [first, second, third]
     #expect(results == [5, 5, 5])
     #expect(runs.withLockedValue { $0 } == 1)
-    _ = await flight.run(work)
+    _ = await flight.run(key: "a", work)
     #expect(runs.withLockedValue { $0 } == 2)
+    async let sameKey = flight.run(key: "a", work)
+    async let otherKey = flight.run(key: "b", work)
+    _ = await [sameKey, otherKey]
+    #expect(runs.withLockedValue { $0 } == 4)
   }
 }

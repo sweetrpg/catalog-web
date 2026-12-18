@@ -36,17 +36,19 @@ func withTimeout<T: Sendable>(
   }
 }
 
-/// Lets concurrent callers share one in-flight run: while one is running, others await its result
-/// instead of starting another. The next call after it finishes starts a new run.
+/// Lets concurrent callers with the same key share one run: while one is running, others await its
+/// result instead of starting another. The next call after it finishes starts a new run. Callers
+/// whose work depends on who they are (a token) use a key per identity, so one caller's outcome is
+/// never attributed to another.
 actor SingleFlight<T: Sendable> {
-  private var current: Task<T, Never>?
+  private var running: [String: Task<T, Never>] = [:]
 
-  func run(_ work: @escaping @Sendable () async -> T) async -> T {
-    if let current { return await current.value }
+  func run(key: String, _ work: @escaping @Sendable () async -> T) async -> T {
+    if let existing = running[key] { return await existing.value }
     let task = Task { await work() }
-    current = task
+    running[key] = task
     let value = await task.value
-    current = nil
+    running[key] = nil
     return value
   }
 }

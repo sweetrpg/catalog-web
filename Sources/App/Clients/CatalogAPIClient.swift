@@ -12,7 +12,7 @@ import Vapor
 struct CatalogAPIClientService {
   let sdk: CatalogAPIClient
   let cache: CacheService
-  /// One shared lookup of the review totals across concurrent page views.
+  /// One shared lookup of the review totals per reviewer across concurrent page views.
   private static let totalsFlight = SingleFlight<[String: Int]?>()
   private let req: Request
 
@@ -778,7 +778,7 @@ struct CatalogAPIClientService {
   /// a header badge, so it must never hold a page up: the answer is cached for 60s, a slow or failed
   /// lookup gives up after `limit` and returns `nil` (no badge), and that failure is cached for 30s
   /// for this `reviewer` only, so one reviewer's rejected token doesn't hide the badge for others.
-  /// Concurrent lookups share one request.
+  /// Concurrent lookups by one reviewer share one request.
   func fetchReviewQueueTotals(reviewer: String, token: String, limit: Duration = .seconds(1)) async
     -> [String: Int]?
   {
@@ -787,7 +787,7 @@ struct CatalogAPIClientService {
     if let cached: [String: Int] = await cache.get(totalsKey) { return cached }
     if let _: Bool = await cache.get(failedKey) { return nil }
 
-    let totals = await Self.totalsFlight.run {
+    let totals = await Self.totalsFlight.run(key: reviewer) {
       await withTimeout(limit) { try await self.fetchReviewQueueTotalsUncached(token: token) }
     }
     if let totals {
