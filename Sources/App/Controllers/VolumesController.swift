@@ -700,7 +700,7 @@ struct VolumesController: RouteCollection {
             user: LeafUser(user),
             meta: await PageMeta.make(req)
           )
-        ).encodeResponse(status: .badRequest, for: req)
+        ).encodeResponse(status: formErrorStatus, for: req)
       }
     }
   }
@@ -1237,7 +1237,7 @@ struct VolumesController: RouteCollection {
           ? "That name is already in use."
           : "Unable to create that record. Try again."
         return try await CreateEntityInlineError(message: message)
-          .encodeResponse(status: error.status, for: req)
+          .encodeResponse(status: formErrorStatus, for: req)
       }
     }
   }
