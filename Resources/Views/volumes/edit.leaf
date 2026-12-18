@@ -12,44 +12,43 @@
 
 		<div class="detail-layout" data-confirm-host>
 			<div class="detail-cover-column">
-			<div class="card-cover detail-cover">
-				<div class="cover-image-wrap">
-					<img class="card-cover-img" id="cover-preview-img" src="#(meta.assetsURL)/#(volume.coverAssetPath)" alt="#(volume.title)" loading="lazy" onerror="this.onerror=null;this.src='#(meta.sharedURL)/static/img/catalog/cover-placeholder-detail.png'">
-					#if(canUploadCover):
-						<div class="cover-overlay-controls" data-assets-url="#(meta.assetsURL)" data-staged-cover-path="asset/cover-staged/#(volume.userSub)" data-session-cover-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/cover" data-live-cover-path="#(volume.liveCoverPath)" data-err-upload="#(meta.l10n.volume_edit.cover_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-record="#(meta.l10n.volume_edit.cover_err_record)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)">
-							<label class="icon-btn cover-edit-trigger" for="cover-upload-input" title="#(meta.l10n.volume_edit.change_cover)">
-								<img src="#(meta.sharedURL)/static/img/icons/edit.svg" alt="#(meta.l10n.volume_edit.change_cover)">
-							</label>
-							#if(volume.hasStagedCover):
-								<button type="button" class="icon-btn cover-remove-trigger" id="cover-remove-trigger" data-confirm-dialog="remove-cover-dialog" title="Remove staged cover">&times;</button>
-							#else:
-								<button type="button" class="icon-btn cover-remove-trigger" id="cover-remove-trigger" data-confirm-dialog="remove-cover-dialog" title="Remove staged cover" hidden>&times;</button>
-							#endif
-							<input type="file" id="cover-upload-input" accept="image/png,image/jpeg,image/webp" hidden>
-						</div>
-					#endif
+			<div class="cover-block" #if(canUploadCover): data-cover-upload data-assets-url="#(meta.assetsURL)" data-user-sub="#(volume.userSub)" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/cover" data-staged-id="#(volume.stagedCoverId)" data-live-cover-path="#(volume.liveCoverPath)" data-placeholder-url="#(meta.sharedURL)/static/img/catalog/cover-placeholder-detail.png" data-discard-form-id="discard-form" data-err-type="#(meta.l10n.volume_new.cover_err_type)" data-err-size="#(meta.l10n.volume_new.cover_err_size)" data-err-upload="#(meta.l10n.volume_edit.cover_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.cover_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.cover_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-record="#(meta.l10n.volume_edit.cover_err_record)" data-err-remove="#(meta.l10n.volume_new.cover_err_remove)" #endif>
+				<div class="card-cover detail-cover">
+					<div class="cover-image-wrap">
+						<img class="card-cover-img" data-cover="image" src="#(meta.assetsURL)/#(volume.coverAssetPath)" alt="#(volume.title)" loading="lazy" onerror="this.onerror=null;this.src='#(meta.sharedURL)/static/img/catalog/cover-placeholder-detail.png'">
+						#if(canUploadCover):
+							<div class="cover-overlay-controls">
+								<label class="icon-btn cover-edit-trigger" for="cover-upload-input" title="#(meta.l10n.volume_edit.change_cover)">
+									<img src="#(meta.sharedURL)/static/img/icons/edit.svg" alt="#(meta.l10n.volume_edit.change_cover)">
+								</label>
+								<button type="button" class="icon-btn cover-remove-trigger" data-cover="remove" data-confirm-dialog="remove-cover-dialog" title="#(meta.l10n.volume_new.cover_remove)" aria-label="#(meta.l10n.volume_new.cover_remove)">&times;</button>
+								<input type="file" id="cover-upload-input" data-cover="input" accept="image/png,image/jpeg,image/webp" hidden>
+							</div>
+						#endif
+					</div>
 				</div>
 				#if(canUploadCover):
-					<p class="form-error cover-upload-error" hidden></p>
+					<p class="form-error cover-upload-error" data-cover="error" role="alert" hidden></p>
 				#endif
 			</div>
 
-			<div class="samples-field" id="samples-field" data-assets-url="#(meta.assetsURL)" data-user-sub="#(volume.userSub)" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/samples">
-				<div class="sample-thumbnails-row" id="sample-thumbnails-row">
+			<div class="samples-field" id="samples-field" data-samples-upload data-assets-url="#(meta.assetsURL)" data-user-sub="#(volume.userSub)" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/samples" data-text-alt="#(meta.l10n.volume_new.sample_alt)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)" data-err-cap="#(meta.l10n.volume_new.sample_err_cap)" data-err-type="#(meta.l10n.volume_new.sample_err_type)" data-err-size="#(meta.l10n.volume_new.sample_err_size)" data-err-upload="#(meta.l10n.volume_new.sample_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.sample_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.sample_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-save="#(meta.l10n.volume_new.sample_err_save)">
+				<div class="sample-thumbnails-row">
 					#if(volume.hasLivingSamples):
 						#for(path in volume.livingSamplePaths):
 							<img class="sample-thumbnail-small" src="#(meta.assetsURL)/#(path)" alt="Sample page" loading="lazy">
 						#endfor
 					#endif
-					<div class="chip-list chip-list-thumbnails" id="staged-sample-list" data-chip-list>
+					<div class="chip-list chip-list-thumbnails" data-samples="list" data-chip-list>
 						#for(sample in volume.stagedSamples):
-							<span class="chip chip-thumbnail-chip" data-id="#(sample.id)"><img class="chip-thumbnail" src="#(meta.assetsURL)/#(sample.path)" alt="Staged sample"><button type="button" class="chip-remove" data-confirm-dialog="remove-sample-dialog" title="Remove this sample">&times;</button></span>
+							<span class="chip chip-thumbnail-chip" data-id="#(sample.id)"><img class="chip-thumbnail" src="#(meta.assetsURL)/#(sample.path)" alt="#(meta.l10n.volume_new.sample_alt)"><button type="button" class="chip-remove" data-confirm-dialog="remove-sample-dialog" title="#(meta.l10n.volume_new.picker_remove) #(meta.l10n.volume_new.sample_alt)" aria-label="#(meta.l10n.volume_new.picker_remove) #(meta.l10n.volume_new.sample_alt)">&times;</button></span>
 						#endfor
 					</div>
 				</div>
-				<label class="btn btn-ghost sample-upload-label" for="sample-upload-input" id="sample-upload-trigger">#(meta.l10n.volume_edit.add_sample)</label>
-				<input type="file" id="sample-upload-input" accept="image/png,image/jpeg,image/webp" hidden>
-				<p class="form-error" id="sample-upload-error" hidden></p>
+				<label class="btn btn-ghost sample-upload-label" for="sample-upload-input" data-samples="trigger">#(meta.l10n.volume_edit.add_sample)</label>
+				<input type="file" id="sample-upload-input" data-samples="input" accept="image/png,image/jpeg,image/webp" hidden>
+				<p class="form-error" data-samples="error" role="alert" hidden></p>
+				<template data-sample-chip-template><span class="chip chip-thumbnail-chip"><img class="chip-thumbnail" alt=""><button type="button" class="chip-remove" data-confirm-dialog="remove-sample-dialog">&times;</button></span></template>
 			</div>
 			</div>
 
@@ -265,6 +264,8 @@
 		<script type="module" src="#(meta.sharedURL)/static/js/catalog/tags-picker.js"></script>
 		#extend("partials/hosted-inert-styles")
 		<script type="module" src="#(meta.sharedURL)/static/js/catalog/confirm-dialog.js"></script>
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/cover-upload.js"></script>
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/samples-upload.js"></script>
 
 		<script>
 		(function () {
@@ -874,260 +875,6 @@
 		  }
 		})();
 		</script>
-
-		<script>
-		(function () {
-		  // Sample-image staging (task 11.2/11.3) - each new file uploads immediately to
-		  // assets-web as `sample-staged/<userSub>-<n>`, same staged-then-promoted pattern as the
-		  // cover upload above. Capped at 5 staged samples client-side; catalog-api enforces the
-		  // same cap server-side at finalize (task 4.4), so a crafted request past this UI can't
-		  // exceed it either.
-		  var MAX_SAMPLES = 5;
-		  var MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-		  var ALLOWED_CONTENT_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
-
-		  var field = document.getElementById('samples-field');
-		  if (!field) return;
-
-		  var assetsURL = field.dataset.assetsUrl;
-		  var userSub = field.dataset.userSub;
-		  var sessionURL = field.dataset.sessionUrl;
-		  var list = document.getElementById('staged-sample-list');
-		  var input = document.getElementById('sample-upload-input');
-		  var uploadTrigger = document.getElementById('sample-upload-trigger');
-		  var errorEl = document.getElementById('sample-upload-error');
-
-		  function showError(message) {
-		    errorEl.textContent = message;
-		    errorEl.hidden = false;
-		  }
-
-		  function clearError() {
-		    errorEl.hidden = true;
-		    errorEl.textContent = '';
-		  }
-
-		  function stagedIds() {
-		    return Array.prototype.map.call(
-		      list.querySelectorAll('.chip'), function (chip) { return chip.dataset.id; });
-		  }
-
-		  function autosave() {
-		    fetch(sessionURL, {
-		      method: 'POST',
-		      headers: { 'Content-Type': 'application/json' },
-		      body: JSON.stringify({ sampleAssetIds: stagedIds() }),
-		      credentials: 'include'
-		    });
-		  }
-
-		  function updateUploadEnabled() {
-		    var atCap = stagedIds().length >= MAX_SAMPLES;
-		    uploadTrigger.setAttribute('aria-disabled', atCap ? 'true' : 'false');
-		    input.disabled = atCap;
-		  }
-		  updateUploadEnabled();
-
-		  function addChip(id, path) {
-		    var chip = document.createElement('span');
-		    chip.className = 'chip';
-		    chip.dataset.id = id;
-		    var thumb = document.createElement('img');
-		    thumb.className = 'chip-thumbnail';
-		    thumb.src = assetsURL + '/' + path;
-		    thumb.alt = 'Staged sample';
-		    chip.appendChild(thumb);
-		    var removeBtn = document.createElement('button');
-		    removeBtn.type = 'button';
-		    removeBtn.className = 'chip-remove';
-		    removeBtn.title = 'Remove this sample';
-		    removeBtn.dataset.confirmDialog = 'remove-sample-dialog';
-		    removeBtn.textContent = '×';
-		    removeBtn.addEventListener('click', function () {
-		      chip.remove();
-		      autosave();
-		      updateUploadEnabled();
-		    });
-		    chip.appendChild(removeBtn);
-		    list.appendChild(chip);
-		  }
-
-		  list.querySelectorAll('.chip-remove').forEach(function (btn) {
-		    btn.addEventListener('click', function () {
-		      btn.closest('.chip').remove();
-		      autosave();
-		      updateUploadEnabled();
-		    });
-		  });
-
-		  input.addEventListener('change', function () {
-		    var file = input.files[0];
-		    if (!file) return;
-		    clearError();
-
-		    if (stagedIds().length >= MAX_SAMPLES) {
-		      showError('A volume may have at most ' + MAX_SAMPLES + ' samples.');
-		      input.value = '';
-		      return;
-		    }
-		    if (ALLOWED_CONTENT_TYPES.indexOf(file.type) === -1) {
-		      showError('Samples must be PNG, JPEG, or WEBP images.');
-		      input.value = '';
-		      return;
-		    }
-		    if (file.size > MAX_UPLOAD_BYTES) {
-		      showError('Samples must be 5 MB or smaller.');
-		      input.value = '';
-		      return;
-		    }
-
-		    var id = userSub + '-' + Date.now();
-		    var path = 'asset/sample-staged/' + id;
-		    var formData = new FormData();
-		    formData.append('file', file);
-
-		    fetch(assetsURL + '/' + path, { method: 'POST', body: formData, credentials: 'include' })
-		      .then(function (resp) {
-		        if (!resp.ok) throw new Error('Sample upload failed');
-		        addChip(id, path);
-		        autosave();
-		        updateUploadEnabled();
-		        input.value = '';
-		      })
-		      .catch(function () {
-		        showError('Sample upload failed. Try again.');
-		        input.value = '';
-		      });
-		  });
-		})();
-		</script>
-
-		<script>
-		(function () {
-		  // Best-effort reclaim of a staged cover before discarding - assets-web only accepts
-		  // browser-originated requests (its auth comes from the ingress, not this app's own
-		  // server-to-server calls), so this has to run client-side. The periodic reclaim job
-		  // (assets-web) is the durable backstop if this never fires (JS disabled, tab closed
-		  // mid-request, etc.) - see durable-volume-editing task 2.4 in sweetrpg/platform.
-		  var form = document.getElementById('discard-form');
-		  if (!form) return;
-
-		  form.addEventListener('submit', function () {
-		    if (form.dataset.coverStaged !== 'true') return;
-		    var url = form.dataset.assetsUrl + '/' + form.dataset.stagedCoverPath;
-		    fetch(url, { method: 'DELETE', credentials: 'include', keepalive: true }).catch(function () {});
-		  });
-		})();
-		</script>
-
-		#if(canUploadCover):
-			<script>
-			(function () {
-			  var MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-			  var ALLOWED_CONTENT_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
-
-			  var container = document.querySelector('.cover-overlay-controls');
-			  if (!container) return;
-
-			  var input = document.getElementById('cover-upload-input');
-			  var removeBtn = document.getElementById('cover-remove-trigger');
-			  var errorEl = document.querySelector('.cover-upload-error');
-			  var coverImg = document.getElementById('cover-preview-img');
-			  var uploadURL = container.dataset.assetsUrl + '/' + container.dataset.stagedCoverPath;
-			  var livePath = container.dataset.liveCoverPath;
-			  var liveURL = container.dataset.assetsUrl + '/' + livePath;
-			  var sessionCoverURL = container.dataset.sessionCoverUrl;
-			  var discardForm = document.getElementById('discard-form');
-
-			  function showError(message) {
-			    errorEl.textContent = message;
-			    errorEl.hidden = false;
-			  }
-
-			  function clearError() {
-			    errorEl.hidden = true;
-			    errorEl.textContent = '';
-			  }
-
-			  // Unlike the old client-side-only preview, selecting a file uploads it to
-			  // assets-web immediately (as a *staged* copy, cover-staged/<userSub> - not the
-			  // volume's live cover) and records the staging in the edit session. Finalize (or a
-			  // reviewer's accept) promotes it to live; discarding or letting the session expire
-			  // reclaims it. See durable-volume-editing's volume-cover-staging spec.
-			  input.addEventListener('change', function () {
-			    var file = input.files[0];
-			    if (!file) return;
-			    clearError();
-
-			    if (ALLOWED_CONTENT_TYPES.indexOf(file.type) === -1) {
-			      showError('Cover must be a PNG, JPEG, or WEBP image.');
-			      input.value = '';
-			      return;
-			    }
-			    if (file.size > MAX_UPLOAD_BYTES) {
-			      showError('Cover must be 5 MB or smaller.');
-			      input.value = '';
-			      return;
-			    }
-
-			    var formData = new FormData();
-			    formData.append('file', file);
-
-			    fetch(uploadURL, { method: 'POST', body: formData, credentials: 'include' })
-			      .then(function (resp) {
-			        if (!resp.ok) throw { step: resp.status === 401 ? 'auth' : 'upload', status: resp.status };
-			        return fetch(sessionCoverURL, {
-			          method: 'POST',
-			          headers: { 'Content-Type': 'application/json' },
-			          body: JSON.stringify({ assetId: container.dataset.stagedCoverPath.split('/').pop() }),
-			          credentials: 'include'
-			        });
-			      })
-			      .then(function (resp) {
-			        if (!resp.ok) throw { step: 'record', status: resp.status };
-			        if (coverImg) {
-			          coverImg.style.display = '';
-			          coverImg.src = uploadURL + '?t=' + Date.now();
-			        }
-			        removeBtn.hidden = false;
-			        discardForm.dataset.coverStaged = 'true';
-			      })
-			      .catch(function (err) {
-			        var d = container.dataset;
-			        var msg = !err || !err.step ? d.errNetwork
-			          : err.step === 'auth' ? d.errAuth
-			          : err.step === 'record' ? d.errRecord
-			          : d.errUpload;
-			        showError(err && err.status ? msg + ' (HTTP ' + err.status + ')' : msg);
-			        input.value = '';
-			      });
-			  });
-
-			  // Only a *staged* (not-yet-saved) cover can be removed here - there's no way today
-			  // to clear an already-live cover to none, only to replace it with a new upload.
-			  removeBtn.addEventListener('click', function () {
-			    clearError();
-			    fetch(uploadURL, { method: 'DELETE', credentials: 'include' }).catch(function () {});
-			    fetch(sessionCoverURL, {
-			      method: 'POST',
-			      headers: { 'Content-Type': 'application/json' },
-			      body: JSON.stringify({ assetId: '' }),
-			      credentials: 'include'
-			    })
-			      .then(function (resp) {
-			        if (!resp.ok) throw new Error('Failed to clear staged cover');
-			        if (coverImg) coverImg.src = liveURL + '?t=' + Date.now();
-			        removeBtn.hidden = true;
-			        discardForm.dataset.coverStaged = 'false';
-			        input.value = '';
-			      })
-			      .catch(function () {
-			        showError('Unable to remove the staged cover. Try again.');
-			      });
-			  });
-			})();
-			</script>
-		#endif
 
 		#if(volume.canCreateEntities):
 			#extend("partials/entity-create-popup-styles")

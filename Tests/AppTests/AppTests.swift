@@ -688,9 +688,10 @@ struct AppTests {
         for n in 0..<5 {
           #expect(res.body.string.contains(#"data-id="auth0-tester-\#(n)""#))
         }
-        // The client-side cap is enforced by JS reading this constant, not by omitting markup -
-        // this asserts the cap value actually reaches the page's script.
-        #expect(res.body.string.contains("MAX_SAMPLES = 5"))
+        // The 5-sample cap is the hosted script's default (it matches catalog-api's), so the page
+        // only has to load it and render the staged chips it counts.
+        #expect(res.body.string.contains("data-samples-upload"))
+        #expect(res.body.string.contains("samples-upload.js"))
       }
     }
   }
