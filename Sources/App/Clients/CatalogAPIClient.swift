@@ -14,7 +14,7 @@ struct CatalogAPIClientService {
   let cache: CacheService
   /// One shared lookup of the review totals per reviewer across concurrent page views.
   private static let totalsFlight = SingleFlight<[String: Int]?>()
-  private let req: Request
+  let req: Request
 
   init(request: Request) {
     self.sdk = CatalogAPIClient(baseURL: request.backendConfig.catalogAPIURL)

@@ -13,6 +13,7 @@ func routes(_ app: Application) throws {
   try app.register(collection: NewVolumeController())
   try app.register(collection: VolumesController())
   try app.register(collection: ReviewQueueController())
+  try app.register(collection: VolumeReviewController())
   try app.register(collection: PublishersController())
   try app.register(collection: StudiosController())
   try app.register(collection: PersonsController())
