@@ -19,31 +19,73 @@ struct VolumeReviewTests {
     #expect(entryDecisionChoices(forState: "published").isEmpty)
   }
 
+  private func form(
+    _ choices: [String: String], markers: [String] = ["publisher_pub-1", "person_per-2"]
+  )
+    -> [String: String]
+  {
+    var result = choices
+    for marker in markers { result["entry_\(marker)"] = "1" }
+    return result
+  }
+
   @Test("a complete form gives one decision per entry that has a choice, trimmed comments only")
   func parsesCompleteForm() {
-    let decisions = parseEntryDecisions(
+    let parsed = parseEntryDecisions(
       entries: entries,
-      form: [
-        "decision_0": "publish", "comment_0": "  ",
-        "decision_1": "reject_remove", "comment_1": " duplicate ",
-      ])
+      form: form([
+        "decision_publisher_pub-1": "publish", "comment_publisher_pub-1": "  ",
+        "decision_person_per-2": "reject_remove", "comment_person_per-2": " duplicate ",
+      ]))
     #expect(
-      decisions == [
-        EntryDecision(type: "publisher", id: "pub-1", decision: "publish", comment: nil),
-        EntryDecision(type: "person", id: "per-2", decision: "reject_remove", comment: "duplicate"),
-      ])
+      parsed
+        == .decisions([
+          EntryDecision(type: "publisher", id: "pub-1", decision: "publish", comment: nil),
+          EntryDecision(
+            type: "person", id: "per-2", decision: "reject_remove", comment: "duplicate"),
+        ]))
   }
 
   @Test(
-    "a missing, unknown, or not-allowed choice fails the whole form",
+    "a missing, unknown, or not-allowed choice leaves the form incomplete",
     arguments: [
-      ["decision_1": "reject_remove"],
-      ["decision_0": "publish"],
-      ["decision_0": "approve", "decision_1": "leave_out"],
-      ["decision_0": "publish", "decision_1": "publish"],
+      ["decision_person_per-2": "reject_remove"],
+      ["decision_publisher_pub-1": "publish"],
+      ["decision_publisher_pub-1": "approve", "decision_person_per-2": "leave_out"],
+      ["decision_publisher_pub-1": "publish", "decision_person_per-2": "publish"],
     ])
-  func rejectsIncompleteForm(form: [String: String]) {
-    #expect(parseEntryDecisions(entries: entries, form: form) == nil)
+  func rejectsIncompleteForm(choices: [String: String]) {
+    #expect(parseEntryDecisions(entries: entries, form: form(choices)) == .incomplete)
+  }
+
+  @Test("a choice follows its entry when the reference list changes between render and submit")
+  func staleWhenEntriesChange() {
+    // Rendered with pub-1 and per-2; by submit pub-1 was published elsewhere and a new license
+    // appeared, so the same positions now hold different entries.
+    let now = [
+      PendingReference(type: "person", id: "per-2", state: "returned"),
+      PendingReference(type: "license", id: "lic-9", state: "submitted"),
+    ]
+    let submitted = form([
+      "decision_publisher_pub-1": "reject_remove", "decision_person_per-2": "leave_out",
+    ])
+    #expect(parseEntryDecisions(entries: now, form: submitted) == .stale)
+  }
+
+  @Test("a form from a client that sent no entry markers is stale, not applied by position")
+  func staleWithoutMarkers() {
+    #expect(
+      parseEntryDecisions(entries: entries, form: ["decision_publisher_pub-1": "publish"])
+        == .stale)
+  }
+
+  @Test("each failure has its own HTTP status")
+  func failureStatuses() {
+    #expect(ReviewFailure.forbidden.httpStatus == .forbidden)
+    #expect(ReviewFailure.notFound.httpStatus == .notFound)
+    #expect(ReviewFailure.staleReview.httpStatus == .conflict)
+    #expect(ReviewFailure.decisionsRequired.httpStatus == .unprocessableEntity)
+    #expect(ReviewFailure.unavailable.httpStatus == .badGateway)
   }
 
   @Test(
@@ -86,21 +128,26 @@ struct VolumeReviewTests {
     }
   }
 
-  private func renderScreen(error: ReviewFailure? = nil) async throws -> String {
+  private func renderScreen(error: ReviewFailure? = nil, selected: String? = nil) async throws
+    -> String
+  {
     var body = ""
     try await withApp { app in
       app.views.use(.leaf)
       app.get("test-review") { req async throws -> View in
         let table = I18n.table(for: req)
-        let rows = entries.enumerated().map { index, ref in
+        let rows = entries.map { ref in
           let choices = entryDecisionChoices(forState: ref.state)
           return LeafReviewEntry(
-            index: index, type: ref.type, typeLabel: ref.type, id: ref.id, state: ref.state,
-            hasChoices: !choices.isEmpty,
+            key: entryFieldKey(ref), type: ref.type, typeLabel: ref.type, id: ref.id,
+            state: ref.state, hasChoices: !choices.isEmpty,
             choices: choices.map {
-              LeafEntryChoice(value: $0, label: table["volume_review.choice_\($0)"] ?? $0)
+              LeafEntryChoice(
+                value: $0, label: table["volume_review.choice_\($0)"] ?? $0,
+                isSelected: ref.type == "person" && $0 == selected)
             },
-            usedBy: [], hasUsedBy: false)
+            comment: ref.type == "person" && selected != nil ? "keep it" : "", usedBy: [],
+            hasUsedBy: false)
         }
         return try await req.view.render(
           "review-queue/volume",
@@ -121,16 +168,16 @@ struct VolumeReviewTests {
   @Test("no choice is preselected and every choice is required")
   func nothingPreselected() async throws {
     let body = try await renderScreen()
-    #expect(body.contains(#"name="decision_0" value="publish" required"#))
-    #expect(body.contains(#"name="decision_1" value="reject_remove" required"#))
+    #expect(body.contains(#"name="decision_publisher_pub-1" value="publish" required"#))
+    #expect(body.contains(#"name="decision_person_per-2" value="reject_remove" required"#))
     #expect(!body.contains("checked"))
   }
 
   @Test("a returned entry has two choices and a published one is shown without any")
   func choicesFollowState() async throws {
     let body = try await renderScreen()
-    #expect(body.components(separatedBy: #"name="decision_1""#).count - 1 == 2)
-    #expect(!body.contains(#"name="decision_2""#))
+    #expect(body.components(separatedBy: #"name="decision_person_per-2""#).count - 1 == 2)
+    #expect(!body.contains(#"name="decision_studio_stu-3""#))
   }
 
   @Test("a refused review shows its message in an alert")
@@ -138,5 +185,12 @@ struct VolumeReviewTests {
     let body = try await renderScreen(error: .staleReview)
     #expect(body.contains(#"role="alert""#))
     #expect(body.contains("changed since this page loaded"))
+  }
+
+  @Test("a failed submit re-renders the reviewer's choice and comment")
+  func keepsChoicesOnFailure() async throws {
+    let body = try await renderScreen(error: .decisionsRequired, selected: "leave_out")
+    #expect(body.contains(#"value="leave_out" required checked"#))
+    #expect(body.contains(#"value="keep it""#))
   }
 }

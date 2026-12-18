@@ -36,6 +36,19 @@ enum ReviewFailure: String, Equatable, CaseIterable {
   /// The request may have reached catalog-api: the plan may be stored and needs a resume.
   case outcomeUnknown
 
+  /// The HTTP status the page is re-rendered with.
+  var httpStatus: HTTPStatus {
+    switch self {
+    case .decisionsRequired: .unprocessableEntity
+    case .staleReview, .reviewInProgress: .conflict
+    case .forbidden: .forbidden
+    case .notFound: .notFound
+    case .invalidRequest: .badRequest
+    case .unavailable: .badGateway
+    case .outcomeUnknown: .gatewayTimeout
+    }
+  }
+
   var messageKey: String {
     switch self {
     case .decisionsRequired: "volume_review.err_decisions_required"
@@ -92,37 +105,55 @@ func entryDecisionChoices(forState state: String) -> [String] {
   }
 }
 
-/// Builds the request's decisions from the submitted form. Every entry that has a choice needs
-/// one of its allowed values; nothing is preselected, so a missing or unknown value fails the
-/// whole form (`nil`) rather than guessing.
-func parseEntryDecisions(entries: [PendingReference], form: [String: String]) -> [EntryDecision]? {
+/// The form-field suffix that identifies an entry: its type and ID, never its position, so a
+/// reference list that changes between render and submit cannot move a choice to another entry.
+func entryFieldKey(_ entry: PendingReference) -> String { "\(entry.type)_\(entry.id)" }
+
+/// What a submitted review form amounts to against the entries that need a choice now.
+enum ParsedDecisions: Equatable {
+  case decisions([EntryDecision])
+  /// The form covers a different set of entries than the ones with a choice now: nothing is sent.
+  case stale
+  /// The same entries, but one has no choice or an unknown one. Nothing is preselected.
+  case incomplete
+}
+
+/// Builds the request's decisions from the submitted form. Each rendered entry posts an
+/// `entry_<type>_<id>` marker; the set of markers must equal the entries that have a choice now.
+func parseEntryDecisions(entries: [PendingReference], form: [String: String]) -> ParsedDecisions {
+  let decidable = entries.filter { !entryDecisionChoices(forState: $0.state).isEmpty }
+  let submitted = Set(form.keys.filter { $0.hasPrefix("entry_") }.map { String($0.dropFirst(6)) })
+  guard submitted == Set(decidable.map(entryFieldKey)) else { return .stale }
   var decisions: [EntryDecision] = []
-  for (index, entry) in entries.enumerated() {
-    let allowed = entryDecisionChoices(forState: entry.state)
-    if allowed.isEmpty { continue }
-    guard let choice = form["decision_\(index)"], allowed.contains(choice) else { return nil }
-    let comment = form["comment_\(index)"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+  for entry in decidable {
+    let key = entryFieldKey(entry)
+    guard let choice = form["decision_\(key)"],
+      entryDecisionChoices(forState: entry.state).contains(choice)
+    else { return .incomplete }
+    let comment = form["comment_\(key)"]?.trimmingCharacters(in: .whitespacesAndNewlines)
     decisions.append(
       EntryDecision(
         type: entry.type, id: entry.id, decision: choice,
         comment: (comment ?? "").isEmpty ? nil : comment))
   }
-  return decisions
+  return .decisions(decisions)
 }
 
 struct LeafEntryChoice: Content {
   let value: String
   let label: String
+  let isSelected: Bool
 }
 
 struct LeafReviewEntry: Content {
-  let index: Int
+  let key: String
   let type: String
   let typeLabel: String
   let id: String
   let state: String
   let hasChoices: Bool
   let choices: [LeafEntryChoice]
+  let comment: String
   let usedBy: [LeafPendingUse]
   let hasUsedBy: Bool
 }

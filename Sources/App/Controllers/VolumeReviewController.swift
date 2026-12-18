@@ -62,11 +62,15 @@ struct VolumeReviewController: RouteCollection {
           volumeID: target.volumeID, token: token)
       else { throw Abort(.notFound) }
       let form = (try? req.content.decode([String: String].self)) ?? [:]
-      guard
-        let decisions = parseEntryDecisions(entries: item.references ?? [], form: form)
-      else {
+      let decisions: [EntryDecision]
+      switch parseEntryDecisions(entries: item.references ?? [], form: form) {
+      case .decisions(let parsed): decisions = parsed
+      case .stale:
         return try await render(
-          req, target: target, meta: meta, error: .decisionsRequired, status: .unprocessableEntity)
+          req, target: target, meta: meta, error: .staleReview, form: form)
+      case .incomplete:
+        return try await render(
+          req, target: target, meta: meta, error: .decisionsRequired, form: form)
       }
       let outcome: ReviewOutcome
       do {
@@ -80,15 +84,14 @@ struct VolumeReviewController: RouteCollection {
       case .done:
         return req.redirect(to: "\(req.basePath)/review-queue?type=volume")
       case .failed(let failure):
-        return try await render(
-          req, target: target, meta: meta, error: failure, status: .conflict)
+        return try await render(req, target: target, meta: meta, error: failure, form: form)
       }
     }
   }
 
   private func render(
     _ req: Request, target: Target, meta: PageMeta, error: ReviewFailure?,
-    status: HTTPStatus = .ok
+    form: [String: String] = [:]
   ) async throws -> Response {
     let token = target.user.accessToken
     let attributes: VolumeVersionAttributes
@@ -101,16 +104,18 @@ struct VolumeReviewController: RouteCollection {
     let item = try await req.catalogAPI.fetchPendingVolumeItem(
       volumeID: target.volumeID, token: token)
     let table = I18n.table(for: req)
-    let entries = (item?.references ?? []).enumerated().map { index, ref in
-      let choices = entryDecisionChoices(forState: ref.state)
+    let entries = (item?.references ?? []).map { ref in
+      let key = entryFieldKey(ref)
       return LeafReviewEntry(
-        index: index, type: ref.type,
-        typeLabel: table["volume_review.type_\(ref.type)"] ?? ref.type,
-        id: ref.id, state: ref.state, hasChoices: !choices.isEmpty,
-        choices: choices.map {
-          LeafEntryChoice(value: $0, label: table["volume_review.choice_\($0)"] ?? $0)
+        key: key, type: ref.type,
+        typeLabel: table["volume_review.type_\(ref.type)"] ?? ref.type, id: ref.id,
+        state: ref.state, hasChoices: !entryDecisionChoices(forState: ref.state).isEmpty,
+        choices: entryDecisionChoices(forState: ref.state).map {
+          LeafEntryChoice(
+            value: $0, label: table["volume_review.choice_\($0)"] ?? $0,
+            isSelected: form["decision_\(key)"] == $0)
         },
-        usedBy: [], hasUsedBy: false)
+        comment: form["comment_\(key)"] ?? "", usedBy: [], hasUsedBy: false)
     }
     let base = "\(req.basePath)/review-queue/volumes/\(target.volumeID)/versions/\(target.version)"
     let context = VolumeReviewContext(
@@ -121,7 +126,7 @@ struct VolumeReviewController: RouteCollection {
       user: LeafUser(target.user), meta: meta)
     let view = try await req.view.render("review-queue/volume", context)
     let response = try await view.encodeResponse(for: req)
-    response.status = status
+    response.status = error?.httpStatus ?? .ok
     return response
   }
 }

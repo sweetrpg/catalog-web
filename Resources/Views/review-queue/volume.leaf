@@ -37,11 +37,12 @@
 						#if(entry.hasChoices):
 							<div role="radiogroup" aria-label="#(meta.l10n.volume_review.choices_aria)">
 								#for(choice in entry.choices):
-									<label><input type="radio" name="decision_#(entry.index)" value="#(choice.value)" required> #(choice.label)</label><br>
+									<label><input type="radio" name="decision_#(entry.key)" value="#(choice.value)" required#if(choice.isSelected): checked#endif> #(choice.label)</label><br>
 								#endfor
 							</div>
 							<label>#(meta.l10n.volume_review.comment)
-								<input type="text" name="comment_#(entry.index)" maxlength="500">
+								<input type="text" name="comment_#(entry.key)" maxlength="500" value="#(entry.comment)">
+								<input type="hidden" name="entry_#(entry.key)" value="1">
 							</label>
 						#else:
 							<p>#(meta.l10n.volume_review.no_choice)</p>
