@@ -772,22 +772,40 @@ struct CatalogAPIClientService {
     }
   }
 
-  /// How many records await review, per type: each type's `total` from a one-row page. Cached for
-  /// the 60s every other list uses, and `nil` when catalog-api can't answer, so a page that only
-  /// wants the header badge never fails on it.
-  func fetchReviewQueueTotals(token: String) async -> [String: Int]? {
-    try? await getCached("catalog:review-queue-totals") {
-      async let volume = self.fetchPendingQueue(type: "volume", start: 0, limit: 1, token: token)
-      async let publisher = self.fetchPendingQueue(
-        type: "publisher", start: 0, limit: 1, token: token)
-      async let studio = self.fetchPendingQueue(type: "studio", start: 0, limit: 1, token: token)
-      async let person = self.fetchPendingQueue(type: "person", start: 0, limit: 1, token: token)
-      async let license = self.fetchPendingQueue(type: "license", start: 0, limit: 1, token: token)
-      return try await [
-        "volume": volume.total, "publisher": publisher.total, "studio": studio.total,
-        "person": person.total, "license": license.total,
-      ]
+  /// How many records await review, per type: each type's `total` from a one-row page. This feeds
+  /// a header badge, so it must never hold a page up: the answer is cached for 60s, a slow or failed
+  /// lookup gives up after `limit` and returns `nil` (no badge), and that failure is itself
+  /// cached for 30s so a slow catalog-api is not asked again on every page view.
+  func fetchReviewQueueTotals(token: String, limit: Duration = .seconds(1)) async
+    -> [String: Int]?
+  {
+    let totalsKey = "catalog:review-queue-totals"
+    let failedKey = "catalog:review-queue-totals-failed"
+    if let cached: [String: Int] = await cache.get(totalsKey) { return cached }
+    if let _: Bool = await cache.get(failedKey) { return nil }
+
+    let totals = await withTimeout(limit) {
+      try await self.fetchReviewQueueTotalsUncached(token: token)
     }
+    if let totals {
+      await cache.set(totalsKey, value: totals, ttlSeconds: 60)
+    } else {
+      req.logger.warning("review-queue: totals unavailable within \(limit); badge hidden for 30s")
+      await cache.set(failedKey, value: true, ttlSeconds: 30)
+    }
+    return totals
+  }
+
+  private func fetchReviewQueueTotalsUncached(token: String) async throws -> [String: Int] {
+    async let volume = fetchPendingQueue(type: "volume", start: 0, limit: 1, token: token)
+    async let publisher = fetchPendingQueue(type: "publisher", start: 0, limit: 1, token: token)
+    async let studio = fetchPendingQueue(type: "studio", start: 0, limit: 1, token: token)
+    async let person = fetchPendingQueue(type: "person", start: 0, limit: 1, token: token)
+    async let license = fetchPendingQueue(type: "license", start: 0, limit: 1, token: token)
+    return try await [
+      "volume": volume.total, "publisher": publisher.total, "studio": studio.total,
+      "person": person.total, "license": license.total,
+    ]
   }
 
   /// One entry's outcome in a bulk-create response - success/id for a created record, or an
