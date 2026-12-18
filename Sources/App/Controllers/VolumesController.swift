@@ -1031,7 +1031,9 @@ struct VolumesController: RouteCollection {
     let target =
       volumeID == newVolumeRecordID
       ? "\(req.basePath)/volumes/new" : "\(req.basePath)/volumes/\(volumeID)/edit"
-    return req.redirect(to: target)
+    // The id is the decoded path segment, so it can carry anything; only a same-site path may
+    // reach the Location header.
+    return req.redirect(to: sameSitePath(target, fallback: "\(req.basePath)/browse"))
   }
 
   /// Discards the caller's in-flight volume edit session, wherever it points - used both by

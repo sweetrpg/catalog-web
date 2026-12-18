@@ -92,4 +92,18 @@ struct DiscardRouteTests {
       }
     }
   }
+
+  @Test(
+    "a discard GET never puts an id with control characters or a backslash in the redirect",
+    arguments: ["ab%0D%0Ac", "ab%0Ac", "a%5Cb"])
+  func getRedirectIsSameSiteForOddIDs(id: String) async throws {
+    try await withRoutes { app in
+      try await app.testing().test(.GET, "volumes/\(id)/edit/session/discard") { res in
+        let location = res.headers.first(name: .location) ?? ""
+        #expect(res.status == .seeOther)
+        #expect(location == "/browse")
+        #expect(!location.contains("\r") && !location.contains("\n"))
+      }
+    }
+  }
 }
