@@ -1,4 +1,17 @@
 
+## 0.56.0 - 2026-12-18
+
+### Added
+- Confirm before discarding a draft or removing an upload
+
+
+### Fixed
+- Keep the discard redirect on this site
+- Show the duplicate-credit message in the credits dialog
+- Roll out without dropping traffic
+
+
+
 ## 0.55.2 - 2026-12-16
 
 ### Fixed
