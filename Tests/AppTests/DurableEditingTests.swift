@@ -347,7 +347,7 @@ struct DurableEditingTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        #expect(res.body.string.contains("add-contributor-trigger"))
+        #expect(res.body.string.contains(#"data-credits="open""#))
         #expect(res.body.string.contains("Gary Gygax"))
         #expect(res.body.string.contains("Author"))
         #expect(res.body.string.contains("Illustrator"))
@@ -376,7 +376,7 @@ struct DurableEditingTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        #expect(res.body.string.contains("contributor-new-type"))
+        #expect(res.body.string.contains(#"data-credits="new-type""#))
         #expect(res.body.string.contains("Add type"))
         #expect(res.body.string.contains("/volumes/1/edit/vocabulary/contribution-type"))
       }
@@ -403,10 +403,9 @@ struct DurableEditingTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        // The JS still references `contributor-new-type` by id (harmlessly - `getElementById`
-        // returns nil and every use is guarded), so this checks for the actual markup element,
-        // not the bare id string which also appears in the always-present script block.
-        #expect(!res.body.string.contains(#"id="contributor-new-type""#))
+        // The hosted script only offers adding a value when this hook exists, so its absence is
+        // what keeps the control away from a submitter.
+        #expect(!res.body.string.contains(#"data-credits="new-type""#))
         #expect(!res.body.string.contains(">Add type<"))
       }
     }
@@ -517,7 +516,7 @@ struct DurableEditingTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        #expect(res.body.string.contains("property-new-name"))
+        #expect(res.body.string.contains(#"data-property="new-name""#))
         #expect(res.body.string.contains("/volumes/1/edit/vocabulary/property-name"))
       }
     }
@@ -543,10 +542,9 @@ struct DurableEditingTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        // The JS still references `property-new-name` by id (harmlessly - `getElementById`
-        // returns nil and every use is guarded), so this checks for the actual markup element,
-        // not the bare id string which also appears in the always-present script block.
-        #expect(!res.body.string.contains(#"id="property-new-name""#))
+        // The hosted script only offers adding a value when this hook exists, so its absence is
+        // what keeps the control away from a submitter.
+        #expect(!res.body.string.contains(#"data-property="new-name""#))
         #expect(!res.body.string.contains(">Add name<"))
       }
     }
@@ -768,6 +766,62 @@ struct DurableEditingTests {
         #expect(!body.contains("Type-to-filter publisher/studio picker"))
         #expect(!body.contains("// Tags picker: free-text labels"))
         #expect(!body.contains("querySelectorAll('.picker-field')"))
+      }
+    }
+  }
+
+  @Test("the edit page's contributor dialog and property editor use the hosted scripts")
+  func editPageCreditsAndPropertiesUseHostedScripts() async throws {
+    var volume = VolumeViewModel(
+      id: "1", title: "Rusthaven", description: "", notes: "",
+      tags: [], systemNames: [], publisherNames: [], studioNames: [], licenseNames: [])
+    volume.credits = [(personId: "person-1", role: "writer", person: "Ryan Chaddock")]
+    volume.properties = [(name: "page-count", value: "64", kind: "string")]
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-edit-hosted2") { req async throws -> View in
+        try await req.view.render(
+          "volumes/edit",
+          EditContext(
+            volume: try LeafVolumeEditForm(
+              volume: volume, session: testEditSession(for: volume), userSub: "auth0-tester",
+              req: req, personOptions: [("person-1", "Ryan Chaddock")],
+              contributionTypeOptions: ["writer"], canAddContributionType: true,
+              propertyNameOptions: ["page-count"], canAddPropertyName: true,
+              canCreateEntities: true),
+            canUploadCover: false, submitError: nil, user: nil,
+            meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-edit-hosted2") { res in
+        let body = res.body.string
+        #expect(body.contains("credits-dialog.js"))
+        #expect(body.contains("properties-editor.js"))
+        #expect(body.contains("data-credits-dialog"))
+        #expect(body.contains("data-properties-editor"))
+        #expect(body.contains("data-session-url=\"/volumes/1/edit/session/credits\""))
+        #expect(body.contains("data-session-url=\"/volumes/1/edit/session/properties\""))
+        #expect(
+          body.contains("data-vocabulary-url=\"/volumes/1/edit/vocabulary/contribution-type\""))
+        #expect(body.contains("data-vocabulary-url=\"/volumes/1/edit/vocabulary/property-name\""))
+        #expect(body.contains("data-err-duplicate=\"That person already has this credit.\""))
+        for hook in [
+          "open", "dialog", "person-filter", "person-results", "type-select", "confirm", "cancel",
+          "pending", "save-error", "person-options", "type-options", "new-type", "add-type",
+          "add-type-error",
+        ] {
+          #expect(body.contains("data-credits=\"\(hook)\""), "credits hook \(hook)")
+        }
+        for hook in [
+          "name-select", "value-input", "add", "name-options", "new-name", "add-name",
+          "add-name-error",
+        ] {
+          #expect(body.contains("data-property=\"\(hook)\""), "property hook \(hook)")
+        }
+        #expect(body.contains("data-person-id=\"person-1\""))
+        #expect(body.contains("data-value=\"64\""))
+        #expect(!body.contains("Contributor dialog (task 8.1/8.2)"))
+        #expect(!body.contains("Free-form property editing (task 9.2)"))
+        #expect(!body.contains("id=\"contributor-dialog\""))
       }
     }
   }

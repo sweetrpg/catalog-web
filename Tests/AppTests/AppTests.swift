@@ -343,7 +343,7 @@ struct AppTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        #expect(res.body.string.contains("add-contributor-trigger"))
+        #expect(res.body.string.contains(#"data-credits="open""#))
         #expect(res.body.string.contains("Gary Gygax"))
         #expect(res.body.string.contains("Author"))
         #expect(res.body.string.contains("Illustrator"))
@@ -372,11 +372,11 @@ struct AppTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         let html = res.body.string
-        let role = html.range(of: "id=\"contributor-type-select\"")
-        let person = html.range(of: "id=\"contributor-person-filter\"")
+        let role = html.range(of: "data-credits=\"type-select\"")
+        let person = html.range(of: "data-credits=\"person-filter\"")
         #expect(role != nil && person != nil && role!.lowerBound < person!.lowerBound)
-        #expect(html.contains("id=\"contributor-pending\""))
-        #expect(html.contains("id=\"contributor-save-error\""))
+        #expect(html.contains("data-credits=\"pending\""))
+        #expect(html.contains("data-credits=\"save-error\""))
         #expect(html.contains("Add {n} people"))
         #expect(html.contains("Nothing was changed"))
       }
@@ -403,7 +403,7 @@ struct AppTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        #expect(res.body.string.contains("contributor-new-type"))
+        #expect(res.body.string.contains(#"data-credits="new-type""#))
         #expect(res.body.string.contains("Add type"))
         #expect(res.body.string.contains("/volumes/1/edit/vocabulary/contribution-type"))
       }
@@ -430,10 +430,9 @@ struct AppTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        // The JS still references `contributor-new-type` by id (harmlessly - `getElementById`
-        // returns nil and every use is guarded), so this checks for the actual markup element,
-        // not the bare id string which also appears in the always-present script block.
-        #expect(!res.body.string.contains(#"id="contributor-new-type""#))
+        // The hosted script only offers adding a value when this hook exists, so its absence is
+        // what keeps the control away from a submitter.
+        #expect(!res.body.string.contains(#"data-credits="new-type""#))
         #expect(!res.body.string.contains(">Add type<"))
       }
     }
@@ -544,7 +543,7 @@ struct AppTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        #expect(res.body.string.contains("property-new-name"))
+        #expect(res.body.string.contains(#"data-property="new-name""#))
         #expect(res.body.string.contains("/volumes/1/edit/vocabulary/property-name"))
       }
     }
@@ -570,10 +569,9 @@ struct AppTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        // The JS still references `property-new-name` by id (harmlessly - `getElementById`
-        // returns nil and every use is guarded), so this checks for the actual markup element,
-        // not the bare id string which also appears in the always-present script block.
-        #expect(!res.body.string.contains(#"id="property-new-name""#))
+        // The hosted script only offers adding a value when this hook exists, so its absence is
+        // what keeps the control away from a submitter.
+        #expect(!res.body.string.contains(#"data-property="new-name""#))
         #expect(!res.body.string.contains(">Add name<"))
       }
     }
