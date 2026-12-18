@@ -79,13 +79,29 @@ struct VolumeReviewTests {
         == .stale)
   }
 
-  @Test("each failure has its own HTTP status")
-  func failureStatuses() {
-    #expect(ReviewFailure.forbidden.httpStatus == .forbidden)
-    #expect(ReviewFailure.notFound.httpStatus == .notFound)
-    #expect(ReviewFailure.staleReview.httpStatus == .conflict)
-    #expect(ReviewFailure.decisionsRequired.httpStatus == .unprocessableEntity)
-    #expect(ReviewFailure.unavailable.httpStatus == .badGateway)
+  /// Statuses the ingress's errors middleware replaces with the generic error page.
+  private static let interceptedStatuses: Set<UInt> = [
+    400, 401, 403, 404, 409, 413, 500, 502, 503, 504,
+  ]
+
+  @Test(
+    "no failure re-renders with a status the ingress would replace",
+    arguments: ReviewFailure.allCases)
+  func failureStatusesPassTheIngress(failure: ReviewFailure) {
+    #expect(!Self.interceptedStatuses.contains(failure.httpStatus.code))
+  }
+
+  @Test("entries with unusual IDs still key their own choices")
+  func unusualEntryIDs() {
+    let odd = [PendingReference(type: "publisher", id: "a b/c&d=e_f", state: "submitted")]
+    let parsed = parseEntryDecisions(
+      entries: odd,
+      form: ["entry_publisher_a b/c&d=e_f": "1", "decision_publisher_a b/c&d=e_f": "publish"])
+    #expect(
+      parsed
+        == .decisions([
+          EntryDecision(type: "publisher", id: "a b/c&d=e_f", decision: "publish", comment: nil)
+        ]))
   }
 
   @Test(

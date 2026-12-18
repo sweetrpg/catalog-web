@@ -66,8 +66,8 @@ struct VolumeReviewController: RouteCollection {
       switch parseEntryDecisions(entries: item.references ?? [], form: form) {
       case .decisions(let parsed): decisions = parsed
       case .stale:
-        return try await render(
-          req, target: target, meta: meta, error: .staleReview, form: form)
+        // The entries changed, so earlier choices no longer map to what is on screen.
+        return try await render(req, target: target, meta: meta, error: .staleReview, form: [:])
       case .incomplete:
         return try await render(
           req, target: target, meta: meta, error: .decisionsRequired, form: form)

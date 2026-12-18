@@ -36,18 +36,10 @@ enum ReviewFailure: String, Equatable, CaseIterable {
   /// The request may have reached catalog-api: the plan may be stored and needs a resume.
   case outcomeUnknown
 
-  /// The HTTP status the page is re-rendered with.
-  var httpStatus: HTTPStatus {
-    switch self {
-    case .decisionsRequired: .unprocessableEntity
-    case .staleReview, .reviewInProgress: .conflict
-    case .forbidden: .forbidden
-    case .notFound: .notFound
-    case .invalidRequest: .badRequest
-    case .unavailable: .badGateway
-    case .outcomeUnknown: .gatewayTimeout
-    }
-  }
+  /// The status the form is re-rendered with. The ingress replaces 400, 401, 403, 404, 409, 413,
+  /// 500, 502, 503, and 504 with the generic error page, which would hide the message and the
+  /// reviewer's choices, so every re-render uses 422.
+  var httpStatus: HTTPStatus { .unprocessableEntity }
 
   var messageKey: String {
     switch self {
