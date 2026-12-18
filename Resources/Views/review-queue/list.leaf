@@ -33,6 +33,9 @@
 									#else:
 										#(item.title)
 									#endif
+									#if(item.hasEntriesReviewURL):
+										<br><a class="btn btn-secondary" href="#(item.entriesReviewURL)">#(meta.l10n.review_queue.review_entries)</a>
+									#endif
 								</td>
 								<td>#if(item.hasSubmitter): #(item.submitter) #else: &ndash; #endif</td>
 								<td>#(item.submittedOn)</td>

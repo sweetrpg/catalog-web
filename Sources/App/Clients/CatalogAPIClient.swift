@@ -12,7 +12,7 @@ import Vapor
 struct CatalogAPIClientService {
   let sdk: CatalogAPIClient
   let cache: CacheService
-  private let req: Request
+  let req: Request
 
   init(request: Request) {
     self.sdk = CatalogAPIClient(baseURL: request.backendConfig.catalogAPIURL)
