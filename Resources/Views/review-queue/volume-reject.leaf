@@ -1,0 +1,51 @@
+#extend("base"):
+	#export("body"):
+		<a class="back-link" href="#(backURL)">&larr; #(meta.l10n.volume_reject.back)</a>
+
+		<section class="page-header">
+			<span class="section-label">#(meta.l10n.volume_reject.section)</span>
+			<h2>#(version.title)</h2>
+			<span class="tag tag-neutral">#(version.state)</span>
+		</section>
+
+		#if(hasError):
+			<p class="form-error" role="alert">#(errorMessage)</p>
+		#endif
+
+		<form method="post" action="#(actionURL)">
+			<fieldset class="detail-block">
+				<legend>#(meta.l10n.volume_reject.mode_legend)</legend>
+				#for(mode in modes):
+					<label><input type="radio" name="mode" value="#(mode.value)" required#if(mode.isSelected): checked#endif> #(mode.label)</label><br>
+				#endfor
+				<label>#(meta.l10n.volume_reject.note)
+					<textarea name="note" maxlength="2000">#(note)</textarea>
+				</label>
+			</fieldset>
+
+			#if(hasEntries):
+				<h3>#(meta.l10n.volume_reject.entries_heading)</h3>
+				<p>#(meta.l10n.volume_reject.entries_help)</p>
+				#for(entry in entries):
+					<fieldset class="detail-block">
+						<legend>#(entry.typeLabel) &middot; #(meta.l10n.volume_review.entry_state): #(entry.state)</legend>
+						#if(entry.hasChoices):
+							<div role="radiogroup" aria-label="#(meta.l10n.volume_review.choices_aria)">
+								#for(choice in entry.choices):
+									<label><input type="radio" name="decision_#(entry.key)" value="#(choice.value)" required#if(choice.isSelected): checked#endif> #(choice.label)</label><br>
+								#endfor
+							</div>
+							<label>#(meta.l10n.volume_review.comment)
+								<input type="text" name="comment_#(entry.key)" maxlength="500" value="#(entry.comment)">
+								<input type="hidden" name="entry_#(entry.key)" value="1">
+							</label>
+						#else:
+							<p>#(meta.l10n.volume_review.no_choice)</p>
+						#endif
+					</fieldset>
+				#endfor
+			#endif
+			<button type="submit" class="btn btn-primary">#(meta.l10n.volume_reject.submit)</button>
+		</form>
+	#endexport
+#endextend

@@ -156,6 +156,7 @@ struct VolumeReviewContext: Content {
   let entries: [LeafReviewEntry]
   let hasEntries: Bool
   let actionURL: String
+  let rejectURL: String
   let backURL: String
   let errorMessage: String
   let hasError: Bool

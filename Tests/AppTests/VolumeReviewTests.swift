@@ -172,6 +172,7 @@ struct VolumeReviewTests {
             version: LeafVersionDetail(testVersion(version: 1, state: "submitted")),
             entries: rows, hasEntries: true,
             actionURL: "/review-queue/volumes/vol-9/versions/1/accept",
+            rejectURL: "/review-queue/volumes/vol-9/versions/1/reject",
             backURL: "/review-queue?type=volume",
             errorMessage: error.flatMap { table[$0.messageKey] } ?? "", hasError: error != nil,
             user: nil, meta: await PageMeta.make(req)))
