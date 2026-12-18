@@ -8,6 +8,11 @@
 	</div>
 	<a href="#(meta.basePath)/">#(meta.l10n.nav.front_page)</a>
 	<a href="#(meta.basePath)/browse">#(meta.l10n.nav.browse)</a>
+	#if(user):
+		#if(user.isReviewer):
+			<a href="#(meta.basePath)/review-queue" #if(meta.reviewPending > 0): aria-label="#(meta.l10n.nav.review_queue), #(meta.reviewPending) #(meta.l10n.nav.review_pending)" #endif>#(meta.l10n.nav.review_queue)#if(meta.reviewPending > 0): <span class="nav-badge" aria-hidden="true">#(meta.reviewPending)</span>#endif</a>
+		#endif
+	#endif
 	<a href="/game-room">#(meta.l10n.nav.app_game_room)</a>
 	<div class="nav-spacer"></div>
 	<form class="nav-search" action="#(meta.basePath)/browse" method="get">

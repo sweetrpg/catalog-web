@@ -19,6 +19,8 @@ struct LeafUser: Content {
   /// avatar menu's "Admin" item, mirroring `admin-web`'s own `AuthRequiredMiddleware` role
   /// check.
   let isAdmin: Bool
+  /// `true` for `editor` and `admin`: shows the header's "Review queue" link.
+  let isReviewer: Bool
 
   init(_ user: SessionUser) {
     self.name = user.name
@@ -32,5 +34,6 @@ struct LeafUser: Content {
       return "https://www.gravatar.com/avatar/\(hash)?s=64&d=404"
     }
     self.isAdmin = user.roles.contains("admin")
+    self.isReviewer = canReview(user.roles)
   }
 }
