@@ -150,6 +150,8 @@ struct LeafVolumeEditForm: Content {
   /// without finalizing) - shows the "remove staged cover" control immediately rather than only
   /// after a fresh upload this same page view.
   let hasStagedCover: Bool
+  /// The staged cover's name in the session (`<owner>-<n>`), or empty; `cover-upload.js` reads it.
+  let stagedCoverId: String
   /// The signed-in user's Auth0 subject - the id staged assets are filed under
   /// (`cover-staged/<sub>`, see docs/frontend-conventions.md's staging convention in
   /// sweetrpg/platform) and this page's JS needs it to build the upload URL.
@@ -245,6 +247,7 @@ struct LeafVolumeEditForm: Content {
     }
     self.liveCoverPath = volume.coverAssetPath
     self.hasStagedCover = session.stagedCoverAssetId != nil
+    self.stagedCoverId = session.stagedCoverAssetId ?? ""
 
     let systemByID = Dictionary(uniqueKeysWithValues: systemOptions)
     let deletedSystemByID = Dictionary(

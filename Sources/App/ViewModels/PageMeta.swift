@@ -51,7 +51,8 @@ struct PageMeta: Content {
     ).map(LeafBanner.init)
     var reviewPending = 0
     if let user = await req.currentUser, canReview(user.roles),
-      let totals = await req.catalogAPI.fetchReviewQueueTotals(token: user.accessToken)
+      let totals = await req.catalogAPI.fetchReviewQueueTotals(
+        reviewer: user.sub, token: user.accessToken)
     {
       reviewPending = reviewQueueTotal(totals)
     }

@@ -1,4 +1,5 @@
 import Foundation
+import NIOConcurrencyHelpers
 import Testing
 import VaporTesting
 
@@ -59,7 +60,7 @@ struct WithTimeoutTests {
       app.get("probe-totals") { req async throws -> String in
         let start = Date()
         let totals = await req.catalogAPI.fetchReviewQueueTotals(
-          token: "t", limit: .milliseconds(300))
+          reviewer: "r", token: "t", limit: .milliseconds(300))
         let took = Date().timeIntervalSince(start)
         return "\(totals == nil) \(took < 1.5)"
       }
@@ -67,5 +68,28 @@ struct WithTimeoutTests {
         #expect(res.body.string == "true true")
       }
     }
+  }
+
+  @Test("concurrent callers with one key share a run; another key and a later call run again")
+  func singleFlightSharesOneRun() async {
+    let flight = SingleFlight<Int>()
+    let runs = NIOLockedValueBox(0)
+    let work: @Sendable () async -> Int = {
+      runs.withLockedValue { $0 += 1 }
+      try? await Task.sleep(for: .milliseconds(100))
+      return 5
+    }
+    async let first = flight.run(key: "a", work)
+    async let second = flight.run(key: "a", work)
+    async let third = flight.run(key: "a", work)
+    let results = await [first, second, third]
+    #expect(results == [5, 5, 5])
+    #expect(runs.withLockedValue { $0 } == 1)
+    _ = await flight.run(key: "a", work)
+    #expect(runs.withLockedValue { $0 } == 2)
+    async let sameKey = flight.run(key: "a", work)
+    async let otherKey = flight.run(key: "b", work)
+    _ = await [sameKey, otherKey]
+    #expect(runs.withLockedValue { $0 } == 4)
   }
 }
