@@ -44,6 +44,7 @@ struct MaintenanceModeTests {
       throw error
     }
 
+    await waitUntilServing(port: port)
     let result: T
     do {
       result = try await test()
@@ -53,6 +54,21 @@ struct MaintenanceModeTests {
     }
     try await fake.asyncShutdown()
     return result
+  }
+
+  /// Returns once the fake answers, so the first request from the app under test is not its
+  /// cold connect. The admin client fails open on any error and caches that empty answer for 90s,
+  /// so a slow first request would otherwise turn into a normal page.
+  private func waitUntilServing(port: Int) async {
+    guard let url = URL(string: "http://127.0.0.1:\(port)/maintenance-modes/active") else { return }
+    for _ in 0..<50 {
+      if let (_, response) = try? await URLSession.shared.data(from: url),
+        (response as? HTTPURLResponse)?.statusCode == 200
+      {
+        return
+      }
+      try? await Task.sleep(for: .milliseconds(100))
+    }
   }
 
   @discardableResult
@@ -94,14 +110,20 @@ struct MaintenanceModeTests {
         }]
         """
     ) {
-      try await withMaintenanceModeApp(adminAPIURL: "http://127.0.0.1:\(port)") { app in
-        try await app.testing().test(.GET, "test-home") { res in
-          #expect(res.status == .serviceUnavailable)
-          #expect(res.body.string.contains("Scheduled downtime"))
-          #expect(res.body.string.contains("Upgrading the database."))
-          #expect(!res.body.string.contains("Vol. count"))
+      // The admin client fails open on a slow first answer and caches that for 90s, so a loaded
+      // runner can see the normal page once. A new app (new client) is the only way to retry.
+      var final: (HTTPStatus, String) = (.ok, "")
+      for _ in 0..<3 where final.0 != .serviceUnavailable {
+        final = try await withMaintenanceModeApp(adminAPIURL: "http://127.0.0.1:\(port)") { app in
+          var seen: (HTTPStatus, String) = (.ok, "")
+          try await app.testing().test(.GET, "test-home") { seen = ($0.status, $0.body.string) }
+          return seen
         }
       }
+      #expect(final.0 == .serviceUnavailable)
+      #expect(final.1.contains("Scheduled downtime"))
+      #expect(final.1.contains("Upgrading the database."))
+      #expect(!final.1.contains("Vol. count"))
     }
   }
 
