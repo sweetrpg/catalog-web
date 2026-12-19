@@ -1,0 +1,90 @@
+import Foundation
+import Tracing
+import Vapor
+
+/// "My submissions" (add-web-volume-submission, task 3.4): the caller's slots in use against their
+/// limits, their open and decided submissions of one type, and their volume drafts. Each section
+/// loads on its own, so one failed call leaves the rest of the page usable; the page is never
+/// answered with an error status the ingress would replace.
+struct MySubmissionsController: RouteCollection {
+  private static let pageSize = 50
+
+  func boot(routes: RoutesBuilder) throws {
+    routes.get("my-submissions", use: show)
+  }
+
+  @Sendable
+  func show(req: Request) async throws -> Response {
+    try await withSpan("my-submissions") { _ in
+      let meta = await PageMeta.make(req)
+      guard let user = await req.currentUser else { return req.redirect(to: meta.loginURL) }
+      guard canEdit(user.roles) else { throw Abort(.forbidden) }
+
+      let requested = req.query[String.self, at: "type"] ?? "volume"
+      let type = reviewQueueTypes.contains(requested) ? requested : "volume"
+      let token = user.accessToken
+      let client = req.catalogAPI
+      async let caps = try? await client.fetchMySubmissionCaps(token: token)
+      async let open = try? await client.fetchPendingQueue(
+        type: type, start: 0, limit: Self.pageSize, token: token)
+      async let decided = try? await client.fetchMyDecided(
+        type: type, start: 0, limit: Self.pageSize, token: token)
+      async let drafts = try? await client.fetchMyVolumeDrafts(token: token)
+
+      let table = I18n.table(for: req)
+      let context = Self.context(
+        type: type, table: table, basePath: req.basePath, caps: await caps, open: await open,
+        decided: await decided, drafts: await drafts, user: user, meta: meta)
+      let view = try await req.view.render("my-submissions", context)
+      return try await view.encodeResponse(for: req)
+    }
+  }
+
+  static func context(
+    type: String, table: [String: String], basePath: String, caps: [CapUsage]?,
+    open: PendingQueuePage?, decided: DecidedPage?, drafts: [VolumeDraft]?, user: SessionUser,
+    meta: PageMeta
+  ) -> MySubmissionsContext {
+    func label(_ key: String) -> String { table[key] ?? key }
+    let capRows = (caps ?? []).map {
+      LeafCap(
+        typeLabel: label("review_queue.type_\($0.type)"), inUse: $0.inUse, limit: $0.limit,
+        isFull: $0.inUse >= $0.limit)
+    }
+    let openRows = (open?.items ?? []).map {
+      leafOwnSubmission(
+        recordId: $0.record.recordId, version: $0.record.version, title: $0.record.displayName,
+        state: "submitted", submittedAt: $0.record.submittedAt, note: nil, type: type,
+        basePath: basePath, stateLabel: label("my_submissions.state_submitted"))
+    }
+    let decidedRows = (decided?.items ?? []).map {
+      leafOwnSubmission(
+        recordId: $0.recordId, version: $0.version, title: $0.displayName, state: $0.state,
+        submittedAt: $0.submittedAt, note: $0.reviewNote, type: type, basePath: basePath,
+        stateLabel: table["my_submissions.state_\($0.state)"] ?? $0.state)
+    }
+    let draftRows = (drafts ?? []).map {
+      LeafDraft(
+        url: "\(basePath)/volumes/\($0.recordId == "new" ? "new" : $0.recordId)",
+        title: $0.recordId == "new"
+          ? label("my_submissions.draft_new") : label("my_submissions.draft_edit"),
+        expiresOn: dateOnly($0.expiresAt), expired: $0.expired)
+    }
+    return MySubmissionsContext(
+      type: type, typeLabel: label("review_queue.type_\(type)"),
+      tabs: reviewQueueTypes.map {
+        LeafQueueTab(
+          type: $0, label: label("review_queue.type_\($0)"), count: 0, hasCount: false,
+          isActive: $0 == type, url: "\(basePath)/my-submissions?type=\($0)")
+      },
+      caps: capRows, hasCaps: !capRows.isEmpty, capsFailed: caps == nil,
+      open: LeafSubmissionSection(
+        items: openRows, hasItems: !openRows.isEmpty, loadFailed: open == nil,
+        total: open?.total ?? 0),
+      decided: LeafSubmissionSection(
+        items: decidedRows, hasItems: !decidedRows.isEmpty, loadFailed: decided == nil,
+        total: decided?.total ?? 0),
+      drafts: draftRows, hasDrafts: !draftRows.isEmpty, draftsFailed: drafts == nil,
+      newVolumeURL: "\(basePath)/volumes/new", user: LeafUser(user), meta: meta)
+  }
+}
