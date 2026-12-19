@@ -38,3 +38,23 @@ extension CatalogAPIClientService {
     }
   }
 }
+
+extension CatalogAPIClientService {
+  /// Rejects a submitted volume with a mode and a decision per new entry. Repeating the same
+  /// request resumes a stored plan. A transport error propagates: the plan may be stored.
+  func rejectVolume(
+    volumeID: String, version: Int, body: RejectVolumeBody, token: String
+  ) async throws -> ReviewOutcome {
+    try await withSpan("reject-volume-with-decisions") { _ in
+      let uri = URI(
+        string: "\(req.backendConfig.catalogAPIURL)/volumes/\(volumeID)/versions/\(version)/reject")
+      let response = try await req.client.post(uri) { clientReq in
+        clientReq.headers.bearerAuthorization = BearerAuthorization(token: token)
+        try clientReq.content.encode(body, as: .json)
+      }
+      var buffer = response.body ?? ByteBuffer()
+      let data = buffer.readData(length: buffer.readableBytes) ?? Data()
+      return ReviewOutcome.classify(status: response.status, body: data)
+    }
+  }
+}
