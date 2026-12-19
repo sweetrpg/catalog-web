@@ -112,6 +112,7 @@ struct VolumeReviewTests {
       (.conflict, "{\"error\":\"stale_review\"}", .failed(.staleReview)),
       (.conflict, "{\"error\":\"review_in_progress\"}", .failed(.reviewInProgress)),
       (.badRequest, "{\"error\":\"whole_version_only\"}", .failed(.invalidRequest)),
+      (.badRequest, "{\"error\":\"not_enabled\"}", .failed(.returnNotEnabled)),
       (.forbidden, "", .failed(.forbidden)),
       (.notFound, "", .failed(.notFound)),
       (.gatewayTimeout, "", .failed(.outcomeUnknown)),
@@ -172,6 +173,7 @@ struct VolumeReviewTests {
             version: LeafVersionDetail(testVersion(version: 1, state: "submitted")),
             entries: rows, hasEntries: true,
             actionURL: "/review-queue/volumes/vol-9/versions/1/accept",
+            rejectURL: "/review-queue/volumes/vol-9/versions/1/reject",
             backURL: "/review-queue?type=volume",
             errorMessage: error.flatMap { table[$0.messageKey] } ?? "", hasError: error != nil,
             user: nil, meta: await PageMeta.make(req)))

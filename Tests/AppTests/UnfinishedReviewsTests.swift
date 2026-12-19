@@ -62,6 +62,10 @@ struct UnfinishedReviewsTests {
       (.notFound, "", .failed(.notFound)),
       (.conflict, "{\"error\":\"cannot_cancel\"}", .failed(.cannotCancel)),
       (.conflict, "{\"error\":\"review_in_progress\"}", .failed(.inProgress)),
+      (.conflict, "{\"error\":\"stale_review\"}", .failed(.staleReview)),
+      (.conflict, "{\"error\":\"decisions_required\"}", .failed(.decisionsRequired)),
+      (.conflict, "{\"error\":\"something_new\"}", .failed(.refused)),
+      (.badRequest, "{\"error\":\"reject_mode_required\"}", .failed(.refused)),
       (.forbidden, "", .failed(.forbidden)),
       (.gatewayTimeout, "", .failed(.outcomeUnknown)),
       (.internalServerError, "", .failed(.unavailable)),
@@ -142,5 +146,21 @@ struct UnfinishedReviewsTests {
     #expect(body.contains(#"data-confirm-dialog="cancel-plan-dialog""#))
     #expect(body.contains(#"<dialog id="cancel-plan-dialog""#))
     #expect(body.contains("data-confirm-host"))
+  }
+
+  @Test("a rejection's stored leave_out is sent as keep, an accept's is left alone")
+  func leaveOutBecomesKeepOnRejection() throws {
+    let rejection = UnfinishedPlan(
+      recordId: "v", version: 1, state: "submitted", action: "reject", mode: "remove", note: nil,
+      startedBy: "a",
+      decisions: [
+        StoredDecision(entryType: "studio", entryId: "s", decision: "leave_out", comment: nil)
+      ],
+      canCancel: true)
+    #expect(ResumeBody(rejection).decisions.map(\.decision) == ["keep"])
+    let accept = UnfinishedPlan(
+      recordId: "v", version: 1, state: "submitted", action: "accept", mode: nil, note: nil,
+      startedBy: "a", decisions: rejection.decisions, canCancel: true)
+    #expect(ResumeBody(accept).decisions.map(\.decision) == ["leave_out"])
   }
 }

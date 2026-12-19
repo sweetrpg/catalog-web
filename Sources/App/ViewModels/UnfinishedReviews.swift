@@ -54,9 +54,13 @@ struct ResumeBody: Codable, Equatable, Sendable {
   init(_ plan: UnfinishedPlan) {
     mode = plan.isRejection ? plan.mode : nil
     note = plan.isRejection ? plan.note.flatMap { $0.isEmpty ? nil : $0 } : nil
+    // A rejection's stored plan says `leave_out` where its request says `keep`, and catalog-api
+    // refuses `leave_out` on a rejection.
+    let rejection = plan.isRejection
     decisions = plan.decisions.map {
       EntryDecision(
-        type: $0.entryType, id: $0.entryId, decision: $0.decision,
+        type: $0.entryType, id: $0.entryId,
+        decision: rejection && $0.decision == "leave_out" ? "keep" : $0.decision,
         comment: ($0.comment ?? "").isEmpty ? nil : $0.comment)
     }
   }
@@ -69,6 +73,12 @@ enum UnfinishedFailure: String, Equatable, CaseIterable {
   /// Past the commit point; it can only be completed.
   case cannotCancel
   case inProgress
+  /// An entry changed since the plan was stored (`409 stale_review`).
+  case staleReview
+  /// The stored plan lacks a decision catalog-api needs (`409 decisions_required`).
+  case decisionsRequired
+  /// Any other refusal.
+  case refused
   case forbidden
   case unavailable
   /// The request may have reached catalog-api: look at the list again before repeating it.
@@ -79,6 +89,9 @@ enum UnfinishedFailure: String, Equatable, CaseIterable {
     case .notFound: "unfinished.err_not_found"
     case .cannotCancel: "unfinished.err_cannot_cancel"
     case .inProgress: "unfinished.err_in_progress"
+    case .staleReview: "unfinished.err_stale"
+    case .decisionsRequired: "unfinished.err_decisions_required"
+    case .refused: "unfinished.err_refused"
     case .forbidden: "unfinished.err_forbidden"
     case .unavailable: "unfinished.err_unavailable"
     case .outcomeUnknown: "unfinished.err_unknown_outcome"
@@ -101,10 +114,13 @@ enum UnfinishedOutcome: Equatable {
     case .ok, .noContent: return .done
     case .unauthorized, .forbidden: return .failed(.forbidden)
     case .notFound: return .failed(.notFound)
-    case .conflict:
+    case .conflict, .badRequest:
       switch json?["error"] as? String {
       case "cannot_cancel": return .failed(.cannotCancel)
-      default: return .failed(.inProgress)
+      case "review_in_progress": return .failed(.inProgress)
+      case "stale_review": return .failed(.staleReview)
+      case "decisions_required": return .failed(.decisionsRequired)
+      default: return .failed(.refused)
       }
     case .gatewayTimeout: return .failed(.outcomeUnknown)
     default: return .failed(.unavailable)
