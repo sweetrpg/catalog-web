@@ -82,7 +82,9 @@ struct MySubmissionsTests {
     }
   }
 
-  @Test("a new-volume draft links to the new-volume page and an expired one says so")
+  @Test(
+    "a new-volume draft links to the new-volume page, an existing one resumes at its edit page, and an expired one says so"
+  )
   func draftRows() async throws {
     try await withApp { app in
       app.get("t") { req async throws -> String in
@@ -91,7 +93,7 @@ struct MySubmissionsTests {
         return "\(c.drafts[0].url) \(c.drafts[0].expired) \(c.drafts[1].url) \(c.drafts[1].expired)"
       }
       try await app.testing().test(.GET, "t") {
-        #expect($0.body.string == "/catalog/volumes/new false /catalog/volumes/vol-9 true")
+        #expect($0.body.string == "/catalog/volumes/new false /catalog/volumes/vol-9/edit true")
       }
     }
   }
@@ -134,5 +136,22 @@ struct MySubmissionsTests {
     for state in ["returned", "rejected", "withdrawn", "live", "partially_accepted"] {
       #expect(table["my_submissions.state_\(state)"] != nil, "\(state)")
     }
+  }
+
+  @Test("a reviewer's open list holds only their own records, whatever other submitters have")
+  func reviewerSeesOnlyOwnPending() throws {
+    let page = try decode(
+      PendingQueuePage.self,
+      """
+      {"items":[
+      {"record":{"id":"a","recordId":"vol-1","version":1,"title":"Mine","submittedBy":"abc"}},
+      {"record":{"id":"b","recordId":"vol-2","version":1,"title":"Theirs","submittedBy":"other"}},
+      {"record":{"id":"c","recordId":"vol-3","version":2,"title":"Mine too","submittedBy":"abc"}},
+      {"record":{"id":"d","recordId":"vol-4","version":1,"title":"No owner"}}
+      ],"total":41}
+      """)
+    let own = ownPending(page.items, subject: "abc")
+    #expect(own.map(\.record.recordId) == ["vol-1", "vol-3"])
+    #expect(ownPending(page.items, subject: "nobody").isEmpty)
   }
 }

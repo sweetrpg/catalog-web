@@ -25,8 +25,8 @@ struct MySubmissionsController: RouteCollection {
       let token = user.accessToken
       let client = req.catalogAPI
       async let caps = try? await client.fetchMySubmissionCaps(token: token)
-      async let open = try? await client.fetchPendingQueue(
-        type: type, start: 0, limit: Self.pageSize, token: token)
+      async let open = try? await client.fetchOwnPending(
+        type: type, subject: user.sub, token: token, limit: Self.pageSize)
       async let decided = try? await client.fetchMyDecided(
         type: type, start: 0, limit: Self.pageSize, token: token)
       async let drafts = try? await client.fetchMyVolumeDrafts(token: token)
@@ -65,7 +65,8 @@ struct MySubmissionsController: RouteCollection {
     }
     let draftRows = (drafts ?? []).map {
       LeafDraft(
-        url: "\(basePath)/volumes/\($0.recordId == "new" ? "new" : $0.recordId)",
+        url: $0.recordId == "new"
+          ? "\(basePath)/volumes/new" : "\(basePath)/volumes/\($0.recordId)/edit",
         title: $0.recordId == "new"
           ? label("my_submissions.draft_new") : label("my_submissions.draft_edit"),
         expiresOn: dateOnly($0.expiresAt), expired: $0.expired)
