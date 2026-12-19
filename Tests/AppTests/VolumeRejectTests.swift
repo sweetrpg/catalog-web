@@ -151,4 +151,13 @@ struct VolumeRejectTests {
     let body = try await render()
     #expect(!body.contains(#"name="decision_studio_stu-3""#))
   }
+
+  @Test("the submit button asks first through the hosted confirm dialog")
+  func submitIsConfirmed() async throws {
+    let body = try await render()
+    #expect(body.contains(#"data-confirm-dialog="reject-volume-dialog""#))
+    #expect(body.contains(#"<dialog id="reject-volume-dialog""#))
+    #expect(body.contains("data-confirm-host"))
+    #expect(body.contains("confirm-dialog.js"))
+  }
 }

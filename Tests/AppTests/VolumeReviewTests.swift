@@ -112,6 +112,7 @@ struct VolumeReviewTests {
       (.conflict, "{\"error\":\"stale_review\"}", .failed(.staleReview)),
       (.conflict, "{\"error\":\"review_in_progress\"}", .failed(.reviewInProgress)),
       (.badRequest, "{\"error\":\"whole_version_only\"}", .failed(.invalidRequest)),
+      (.badRequest, "{\"error\":\"not_enabled\"}", .failed(.returnNotEnabled)),
       (.forbidden, "", .failed(.forbidden)),
       (.notFound, "", .failed(.notFound)),
       (.gatewayTimeout, "", .failed(.outcomeUnknown)),

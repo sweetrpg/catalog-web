@@ -12,7 +12,7 @@
 			<p class="form-error" role="alert">#(errorMessage)</p>
 		#endif
 
-		<form method="post" action="#(actionURL)">
+		<form method="post" action="#(actionURL)" data-confirm-host>
 			<fieldset class="detail-block">
 				<legend>#(meta.l10n.volume_reject.mode_legend)</legend>
 				#for(mode in modes):
@@ -45,7 +45,15 @@
 					</fieldset>
 				#endfor
 			#endif
-			<button type="submit" class="btn btn-primary">#(meta.l10n.volume_reject.submit)</button>
+			<button type="submit" class="btn btn-primary" data-confirm-dialog="reject-volume-dialog">#(meta.l10n.volume_reject.submit)</button>
+			<dialog id="reject-volume-dialog" class="confirm-dialog" aria-labelledby="reject-volume-text">
+				<p id="reject-volume-text">#(meta.l10n.volume_reject.confirm)</p>
+				<div class="confirm-dialog-actions">
+					<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.volume_reject.confirm_cancel)</button>
+					<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.volume_reject.confirm_accept)</button>
+				</div>
+			</dialog>
 		</form>
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/confirm-dialog.js"></script>
 	#endexport
 #endextend
