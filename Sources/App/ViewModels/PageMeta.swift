@@ -33,6 +33,9 @@ struct PageMeta: Content {
   /// template.
   let adminURL: String
   let userSettingsURL: String
+  /// Records awaiting review, for an editor or admin's header badge; zero (hidden) for everyone
+  /// else and whenever catalog-api can't say.
+  var reviewPending: Int
   /// Localized strings for the request's resolved locale (see I18n.swift), regrouped as
   /// `page -> name` so Leaf's dot-path resolution can reach them: `#(meta.l10n.page.name)`.
   let l10n: [String: [String: String]]
@@ -46,6 +49,13 @@ struct PageMeta: Content {
     let banners = await req.adminClient.fetchBanners(
       scopes: ["platform", "service:catalog", pageScope]
     ).map(LeafBanner.init)
+    var reviewPending = 0
+    if let user = await req.currentUser, canReview(user.roles),
+      let totals = await req.catalogAPI.fetchReviewQueueTotals(
+        reviewer: user.sub, token: user.accessToken)
+    {
+      reviewPending = reviewQueueTotal(totals)
+    }
     let returnTo = "\(req.basePath)\(req.url.path)"
     let encodedReturnTo =
       returnTo.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "/"
@@ -65,6 +75,7 @@ struct PageMeta: Content {
       logoutURL: "/auth/logout?return_to=\(encodedReturnTo)",
       adminURL: "/admin",
       userSettingsURL: "/users/profile",
+      reviewPending: reviewPending,
       l10n: I18n.nested(I18n.table(for: req))
     )
   }

@@ -347,7 +347,7 @@ struct DurableEditingTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        #expect(res.body.string.contains("add-contributor-trigger"))
+        #expect(res.body.string.contains(#"data-credits="open""#))
         #expect(res.body.string.contains("Gary Gygax"))
         #expect(res.body.string.contains("Author"))
         #expect(res.body.string.contains("Illustrator"))
@@ -376,7 +376,7 @@ struct DurableEditingTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        #expect(res.body.string.contains("contributor-new-type"))
+        #expect(res.body.string.contains(#"data-credits="new-type""#))
         #expect(res.body.string.contains("Add type"))
         #expect(res.body.string.contains("/volumes/1/edit/vocabulary/contribution-type"))
       }
@@ -403,10 +403,9 @@ struct DurableEditingTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        // The JS still references `contributor-new-type` by id (harmlessly - `getElementById`
-        // returns nil and every use is guarded), so this checks for the actual markup element,
-        // not the bare id string which also appears in the always-present script block.
-        #expect(!res.body.string.contains(#"id="contributor-new-type""#))
+        // The hosted script only offers adding a value when this hook exists, so its absence is
+        // what keeps the control away from a submitter.
+        #expect(!res.body.string.contains(#"data-credits="new-type""#))
         #expect(!res.body.string.contains(">Add type<"))
       }
     }
@@ -517,7 +516,7 @@ struct DurableEditingTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        #expect(res.body.string.contains("property-new-name"))
+        #expect(res.body.string.contains(#"data-property="new-name""#))
         #expect(res.body.string.contains("/volumes/1/edit/vocabulary/property-name"))
       }
     }
@@ -543,10 +542,9 @@ struct DurableEditingTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        // The JS still references `property-new-name` by id (harmlessly - `getElementById`
-        // returns nil and every use is guarded), so this checks for the actual markup element,
-        // not the bare id string which also appears in the always-present script block.
-        #expect(!res.body.string.contains(#"id="property-new-name""#))
+        // The hosted script only offers adding a value when this hook exists, so its absence is
+        // what keeps the control away from a submitter.
+        #expect(!res.body.string.contains(#"data-property="new-name""#))
         #expect(!res.body.string.contains(">Add name<"))
       }
     }
@@ -661,9 +659,10 @@ struct DurableEditingTests {
         for n in 0..<5 {
           #expect(res.body.string.contains(#"data-id="auth0-tester-\#(n)""#))
         }
-        // The client-side cap is enforced by JS reading this constant, not by omitting markup -
-        // this asserts the cap value actually reaches the page's script.
-        #expect(res.body.string.contains("MAX_SAMPLES = 5"))
+        // The 5-sample cap is the hosted script's default (it matches catalog-api's), so the page
+        // only has to load it and render the staged chips it counts.
+        #expect(res.body.string.contains("data-samples-upload"))
+        #expect(res.body.string.contains("samples-upload.js"))
       }
     }
   }
@@ -718,12 +717,111 @@ struct DurableEditingTests {
         for dialog in ["discard-changes-dialog", "remove-cover-dialog", "remove-sample-dialog"] {
           #expect(body.contains("<dialog id=\"\(dialog)\""), "dialog \(dialog)")
         }
-        // Sample chips are built by the page script when one is added.
         for dialog in ["discard-changes-dialog", "remove-cover-dialog"] {
           #expect(body.contains("data-confirm-dialog=\"\(dialog)\""), "trigger for \(dialog)")
         }
-        #expect(body.contains("removeBtn.dataset.confirmDialog = 'remove-sample-dialog'"))
+        // Sample chips the script adds come from the page's template, which carries the hook.
+        #expect(body.contains("<template data-sample-chip-template>"))
+        #expect(body.contains("data-confirm-dialog=\"remove-sample-dialog\""))
         #expect(body.contains("form=\"discard-form\""))
+      }
+    }
+  }
+
+  @Test("the edit page's entity pickers and tags field use the hosted scripts, not inline ones")
+  func editPagePickersUseHostedScripts() async throws {
+    let volume = VolumeViewModel(
+      id: "1", title: "Rusthaven", description: "", notes: "",
+      tags: ["horror"], systemNames: [], publisherNames: ["Existing Co"],
+      publisherIds: ["pub-1"], studioNames: [], licenseNames: [])
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-edit-hosted") { req async throws -> View in
+        try await req.view.render(
+          "volumes/edit",
+          EditContext(
+            volume: try LeafVolumeEditForm(
+              volume: volume, session: testEditSession(for: volume), userSub: "auth0-tester",
+              req: req, publisherOptions: [("pub-1", "Existing Co")], canCreateEntities: true),
+            canUploadCover: false, submitError: nil, user: nil,
+            meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-edit-hosted") { res in
+        let body = res.body.string
+        #expect(body.contains("entity-picker.js"))
+        #expect(body.contains("tags-picker.js"))
+        // One picker per type, each posting its own field key to this volume's session route.
+        for key in ["systemIds", "publisherIds", "studioIds"] {
+          #expect(body.contains("data-field-key=\"\(key)\""), "picker for \(key)")
+        }
+        #expect(body.contains("data-session-url=\"/volumes/1/edit/session/associations\""))
+        #expect(body.contains("data-tags-picker"))
+        #expect(body.contains("data-session-fields-url=\"/volumes/1/edit/session/fields\""))
+        #expect(body.contains("data-vocabulary-url=\"/volumes/1/edit/vocabulary/tag\""))
+        #expect(body.contains("data-tags-input"))
+        #expect(body.contains("<template data-chip-template>"))
+        #expect(body.contains("data-name=\"horror\""))
+        #expect(body.contains("data-id=\"pub-1\""))
+        // The inline copies are gone.
+        #expect(!body.contains("Type-to-filter publisher/studio picker"))
+        #expect(!body.contains("// Tags picker: free-text labels"))
+        #expect(!body.contains("querySelectorAll('.picker-field')"))
+      }
+    }
+  }
+
+  @Test("the edit page's contributor dialog and property editor use the hosted scripts")
+  func editPageCreditsAndPropertiesUseHostedScripts() async throws {
+    var volume = VolumeViewModel(
+      id: "1", title: "Rusthaven", description: "", notes: "",
+      tags: [], systemNames: [], publisherNames: [], studioNames: [], licenseNames: [])
+    volume.credits = [(personId: "person-1", role: "writer", person: "Ryan Chaddock")]
+    volume.properties = [(name: "page-count", value: "64", kind: "string")]
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-edit-hosted2") { req async throws -> View in
+        try await req.view.render(
+          "volumes/edit",
+          EditContext(
+            volume: try LeafVolumeEditForm(
+              volume: volume, session: testEditSession(for: volume), userSub: "auth0-tester",
+              req: req, personOptions: [("person-1", "Ryan Chaddock")],
+              contributionTypeOptions: ["writer"], canAddContributionType: true,
+              propertyNameOptions: ["page-count"], canAddPropertyName: true,
+              canCreateEntities: true),
+            canUploadCover: false, submitError: nil, user: nil,
+            meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-edit-hosted2") { res in
+        let body = res.body.string
+        #expect(body.contains("credits-dialog.js"))
+        #expect(body.contains("properties-editor.js"))
+        #expect(body.contains("data-credits-dialog"))
+        #expect(body.contains("data-properties-editor"))
+        #expect(body.contains("data-session-url=\"/volumes/1/edit/session/credits\""))
+        #expect(body.contains("data-session-url=\"/volumes/1/edit/session/properties\""))
+        #expect(
+          body.contains("data-vocabulary-url=\"/volumes/1/edit/vocabulary/contribution-type\""))
+        #expect(body.contains("data-vocabulary-url=\"/volumes/1/edit/vocabulary/property-name\""))
+        #expect(body.contains("data-err-duplicate=\"That person already has this credit.\""))
+        for hook in [
+          "open", "dialog", "person-filter", "person-results", "type-select", "confirm", "cancel",
+          "pending", "save-error", "person-options", "type-options", "new-type", "add-type",
+          "add-type-error",
+        ] {
+          #expect(body.contains("data-credits=\"\(hook)\""), "credits hook \(hook)")
+        }
+        for hook in [
+          "name-select", "value-input", "add", "name-options", "new-name", "add-name",
+          "add-name-error",
+        ] {
+          #expect(body.contains("data-property=\"\(hook)\""), "property hook \(hook)")
+        }
+        #expect(body.contains("data-person-id=\"person-1\""))
+        #expect(body.contains("data-value=\"64\""))
+        #expect(!body.contains("Contributor dialog (task 8.1/8.2)"))
+        #expect(!body.contains("Free-form property editing (task 9.2)"))
+        #expect(!body.contains("id=\"contributor-dialog\""))
       }
     }
   }

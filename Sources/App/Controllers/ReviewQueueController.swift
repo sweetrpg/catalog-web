@@ -1,0 +1,59 @@
+import Foundation
+import Tracing
+import Vapor
+
+/// The reviewer queue (add-web-volume-submission, task 3.4): everything awaiting review, by type.
+/// Editor and admin only. The page lists; deciding happens on the review screens.
+struct ReviewQueueController: RouteCollection {
+  func boot(routes: RoutesBuilder) throws {
+    routes.get("review-queue", use: queue)
+  }
+
+  @Sendable
+  func queue(req: Request) async throws -> Response {
+    try await withSpan("review-queue") { _ in
+      let meta = await PageMeta.make(req)
+      guard let user = await req.currentUser else {
+        return req.redirect(to: meta.loginURL)
+      }
+      guard canReview(user.roles) else { throw Abort(.forbidden) }
+
+      let requested = req.query[String.self, at: "type"] ?? "volume"
+      let type = reviewQueueTypes.contains(requested) ? requested : "volume"
+      let requestedPage = req.query[Int.self, at: "page"] ?? 1
+      let table = I18n.table(for: req)
+
+      async let totals = req.catalogAPI.fetchReviewQueueTotals(
+        reviewer: user.sub, token: user.accessToken)
+      var page: PendingQueuePage?
+      do {
+        page = try await req.catalogAPI.fetchPendingQueue(
+          type: type, start: pageStartOffset(requestedPage), limit: browsePageSize,
+          token: user.accessToken)
+      } catch {
+        req.logger.warning("review-queue: pending list failed for \(type): \(error)")
+      }
+      let counts = await totals
+
+      let context = ReviewQueueContext(
+        type: type, typeLabel: table["review_queue.type_\(type)"] ?? type,
+        tabs: reviewQueueTypes.map { tab in
+          LeafQueueTab(
+            type: tab, label: table["review_queue.type_\(tab)"] ?? tab,
+            count: counts?[tab] ?? 0, hasCount: counts?[tab] != nil, isActive: tab == type,
+            url: "\(req.basePath)/review-queue?type=\(tab)")
+        },
+        items: (page?.items ?? []).map {
+          LeafPendingItem($0, type: type, basePath: req.basePath)
+        },
+        hasItems: !(page?.items ?? []).isEmpty, loadFailed: page == nil,
+        retryURL: "\(req.basePath)/review-queue?type=\(type)",
+        pagination: makePagination(
+          totalCount: page?.total ?? 0, page: requestedPage, basePath: req.basePath,
+          path: "/review-queue", query: ["type": type]),
+        user: LeafUser(user), meta: meta)
+      let view = try await req.view.render("review-queue/list", context)
+      return try await view.encodeResponse(for: req)
+    }
+  }
+}

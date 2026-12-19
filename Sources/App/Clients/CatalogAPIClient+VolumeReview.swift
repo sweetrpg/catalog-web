@@ -1,0 +1,40 @@
+import Tracing
+import Vapor
+
+/// Pages of the pending volume list read while looking for one record, and rows per page. The
+/// queue is small; catalog-api has no lookup by ID yet.
+private let pendingLookupPages = 5
+private let pendingLookupPageSize = 100
+
+extension CatalogAPIClientService {
+  /// The queue item for one pending volume (its unpublished entries and the pending volumes
+  /// using them), or `nil` when it is not in the queue.
+  func fetchPendingVolumeItem(volumeID: String, token: String) async throws -> PendingItem? {
+    for page in 0..<pendingLookupPages {
+      let result = try await fetchPendingQueue(
+        type: "volume", start: page * pendingLookupPageSize, limit: pendingLookupPageSize,
+        token: token)
+      if let item = result.items.first(where: { $0.record.recordId == volumeID }) { return item }
+      if (page + 1) * pendingLookupPageSize >= result.total { return nil }
+    }
+    return nil
+  }
+
+  /// Accepts a submitted volume with one decision per entry that has a choice. Repeating the
+  /// same request resumes a stored plan. A transport error propagates: the plan may be stored.
+  func acceptVolume(
+    volumeID: String, version: Int, decisions: [EntryDecision], token: String
+  ) async throws -> ReviewOutcome {
+    try await withSpan("accept-volume-with-decisions") { _ in
+      let uri = URI(
+        string: "\(req.backendConfig.catalogAPIURL)/volumes/\(volumeID)/versions/\(version)/accept")
+      let response = try await req.client.post(uri) { clientReq in
+        clientReq.headers.bearerAuthorization = BearerAuthorization(token: token)
+        try clientReq.content.encode(AcceptWithDecisionsBody(decisions: decisions), as: .json)
+      }
+      var buffer = response.body ?? ByteBuffer()
+      let data = buffer.readData(length: buffer.readableBytes) ?? Data()
+      return ReviewOutcome.classify(status: response.status, body: data)
+    }
+  }
+}

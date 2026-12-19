@@ -1,0 +1,70 @@
+#extend("base"):
+	#export("body"):
+		<section class="page-header">
+			<span class="section-label">#(meta.l10n.review_queue.section)</span>
+			<h2>#(meta.l10n.review_queue.title)</h2>
+			<div class="tag-cloud" role="navigation" aria-label="#(meta.l10n.review_queue.types_aria)">
+				#for(tab in tabs):
+					<a class="tag #if(tab.isActive): tag-accent #else: tag-outline #endif" href="#(tab.url)" #if(tab.isActive): aria-current="page" #endif>#(tab.label)#if(tab.hasCount): (#(tab.count))#endif</a>
+				#endfor
+			</div>
+		</section>
+
+		#if(loadFailed):
+			<p class="form-error" role="alert">#(meta.l10n.review_queue.load_failed)</p>
+			<p><a class="btn btn-secondary" href="#(retryURL)">#(meta.l10n.review_queue.retry)</a></p>
+		#else:
+			#if(hasItems):
+				<table class="table">
+					<thead>
+						<tr>
+							<th scope="col">#(typeLabel)</th>
+							<th scope="col">#(meta.l10n.review_queue.submitted_by)</th>
+							<th scope="col">#(meta.l10n.review_queue.submitted_on)</th>
+							<th scope="col">#(meta.l10n.review_queue.details)</th>
+						</tr>
+					</thead>
+					<tbody>
+						#for(item in items):
+							<tr>
+								<td>
+									#if(item.hasReviewURL):
+										<a href="#(item.reviewURL)">#(item.title)</a>
+									#else:
+										#(item.title)
+									#endif
+									#if(item.hasEntriesReviewURL):
+										<br><a class="btn btn-secondary" href="#(item.entriesReviewURL)">#(meta.l10n.review_queue.review_entries)</a>
+									#endif
+								</td>
+								<td>#if(item.hasSubmitter): #(item.submitter) #else: &ndash; #endif</td>
+								<td>#(item.submittedOn)</td>
+								<td>
+									#if(item.hasReferences):
+										<p>#(meta.l10n.review_queue.new_entries):
+											#for(ref in item.references):#(ref.type) (#(ref.state)) #endfor
+										</p>
+									#endif
+									#if(item.hasUsedBy):
+										<p>#(meta.l10n.review_queue.used_by):
+											#for(use in item.usedBy):<a href="#(use.url)">#(use.title)</a> #endfor
+											#if(item.usedByMore > 0):+#(item.usedByMore) #endif
+										</p>
+									#endif
+									#if(item.hasDuplicates):
+										<p>#(meta.l10n.review_queue.same_name):
+											#for(dup in item.duplicates):#(dup.name)#if(dup.hasState): (#(dup.state))#endif #endfor
+										</p>
+									#endif
+								</td>
+							</tr>
+						#endfor
+					</tbody>
+				</table>
+				#extend("partials/pagination")
+			#else:
+				<p class="empty-state">#(meta.l10n.review_queue.empty)</p>
+			#endif
+		#endif
+	#endexport
+#endextend

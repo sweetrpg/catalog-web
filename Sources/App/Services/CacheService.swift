@@ -29,6 +29,20 @@ struct CacheService {
     }
   }
 
+  /// The cached value for `key`, or `nil` on a miss or when Redis isn't configured.
+  func get<T: Codable & Sendable>(_ key: String) async -> T? {
+    guard request.application.redisConfigured else { return nil }
+    return try? await request.redis.get(RedisKey(key), asJSON: T.self).get()
+  }
+
+  /// Stores `value` for `ttlSeconds`. Best-effort, like every cache write here.
+  func set<T: Codable & Sendable>(_ key: String, value: T, ttlSeconds: Int) async {
+    guard request.application.redisConfigured else { return }
+    try? await request.redis.setex(
+      RedisKey(key), toJSON: value, expirationInSeconds: ttlSeconds
+    ).get()
+  }
+
   /// Evicts one or more cache keys immediately - used after a delete/restore so the affected
   /// entity disappears from (or reappears in) browse/pickers right away, not after the normal
   /// 60s TTL (task 3.4). A no-op if Redis isn't configured, matching `getOrSet`'s own fallback.
