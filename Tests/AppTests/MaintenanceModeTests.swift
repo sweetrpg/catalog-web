@@ -7,6 +7,10 @@ import VaporTesting
 
 @testable import App
 
+#if canImport(FoundationNetworking)
+  import FoundationNetworking
+#endif
+
 @Suite("MaintenanceMode")
 struct MaintenanceModeTests {
   // MARK: - MaintenanceModeMiddleware
