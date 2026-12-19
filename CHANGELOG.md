@@ -1,4 +1,27 @@
 
+## 0.57.0 - 2026-12-19
+
+### Added
+- Add the review queue page and a header link with a pending count
+- Add volume review screen with per-entry decisions
+
+
+### Changed
+- Run the edit page's pickers and tags on the hosted scripts
+- Run the edit page's contributors and properties on the hosted scripts
+- Move edit page cover and samples onto hosted scripts
+
+
+### Fixed
+- Never let the header badge hold a page up
+- Cancel the badge timer, key the failure marker per reviewer, share one lookup
+- Single-flight per reviewer, drop the unpinned timer test
+- Answer form and popup errors with 422 so the ingress keeps them
+- Key entry decisions by entry, keep choices on failure
+- Re-render failures with 422 so the ingress keeps the form
+
+
+
 ## 0.56.0 - 2026-12-18
 
 ### Added
