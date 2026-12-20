@@ -14,6 +14,7 @@ func routes(_ app: Application) throws {
   try app.register(collection: VolumesController())
   try app.register(collection: ReviewQueueController())
   try app.register(collection: VolumeReviewController())
+  try app.register(collection: UnfinishedReviewsController())
   try app.register(collection: MySubmissionsController())
   try app.register(collection: VolumeRejectController())
   try app.register(collection: PublishersController())
