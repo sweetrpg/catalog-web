@@ -71,7 +71,6 @@ struct LeafSubmissionSection: Content {
   let items: [LeafOwnSubmission]
   let hasItems: Bool
   let loadFailed: Bool
-  let total: Int
 }
 
 struct MySubmissionsContext: Content {
