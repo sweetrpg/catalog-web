@@ -25,11 +25,10 @@ struct MySubmissionsController: RouteCollection {
       let token = user.accessToken
       let client = req.catalogAPI
       async let caps = try? await client.fetchMySubmissionCaps(token: token)
-      // Reads up to five pages to find the caller's own records, so it is bounded; a timeout
-      // shows as a failed section like any other error.
+      // Bounded like the other sections: a slow answer shows as a failed section.
       async let open = withTimeout(.seconds(3)) {
-        try await client.fetchOwnPending(
-          type: type, subject: user.sub, token: token, limit: Self.pageSize)
+        try await client.fetchPendingQueue(
+          type: type, start: 0, limit: Self.pageSize, token: token, ownOnly: true)
       }
       async let decided = try? await client.fetchMyDecided(
         type: type, start: 0, limit: Self.pageSize, token: token)

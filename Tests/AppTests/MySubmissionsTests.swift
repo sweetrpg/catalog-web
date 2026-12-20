@@ -138,20 +138,13 @@ struct MySubmissionsTests {
     }
   }
 
-  @Test("a reviewer's open list holds only their own records, whatever other submitters have")
-  func reviewerSeesOnlyOwnPending() throws {
-    let page = try decode(
-      PendingQueuePage.self,
-      """
-      {"items":[
-      {"record":{"id":"a","recordId":"vol-1","version":1,"title":"Mine","submittedBy":"abc"}},
-      {"record":{"id":"b","recordId":"vol-2","version":1,"title":"Theirs","submittedBy":"other"}},
-      {"record":{"id":"c","recordId":"vol-3","version":2,"title":"Mine too","submittedBy":"abc"}},
-      {"record":{"id":"d","recordId":"vol-4","version":1,"title":"No owner"}}
-      ],"total":41}
-      """)
-    let own = ownPending(page.items, subject: "abc")
-    #expect(own.map(\.record.recordId) == ["vol-1", "vol-3"])
-    #expect(ownPending(page.items, subject: "nobody").isEmpty)
+  @Test("the open list asks catalog-api for the caller's own records only when told to")
+  func pendingURLOwnerFilter() {
+    #expect(
+      pendingQueueURL(base: "http://api", type: "volume", start: 0, limit: 50, ownOnly: true)
+        == "http://api/review-queue/pending?type=volume&start=0&limit=50&owner=me")
+    #expect(
+      pendingQueueURL(base: "http://api", type: "person", start: 100, limit: 30, ownOnly: false)
+        == "http://api/review-queue/pending?type=person&start=100&limit=30")
   }
 }

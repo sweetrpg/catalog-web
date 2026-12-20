@@ -35,28 +35,4 @@ extension CatalogAPIClientService {
       try await getJSON("/volume-drafts", as: [VolumeDraft].self, token: token)
     }
   }
-
-  /// The caller's own pending submissions of one type. `GET /review-queue/pending` lists every
-  /// submitter's records for an editor or admin, so the caller's are picked out by `submittedBy`
-  /// (a submitter's reply is already their own). Reads at most `pages` pages of `pageSize`, so the
-  /// result's `total` counts only what was scanned and must not be shown as exact.
-  func fetchOwnPending(
-    type: String, subject: String, token: String, limit: Int, pageSize: Int = 100, pages: Int = 5
-  ) async throws -> PendingQueuePage {
-    try await withSpan("fetch-own-pending") { _ in
-      var own: [PendingItem] = []
-      for page in 0..<pages {
-        let result = try await fetchPendingQueue(
-          type: type, start: page * pageSize, limit: pageSize, token: token)
-        own += ownPending(result.items, subject: subject)
-        if own.count >= limit || (page + 1) * pageSize >= result.total { break }
-      }
-      return PendingQueuePage(items: Array(own.prefix(limit)), total: own.count)
-    }
-  }
-}
-
-/// The items submitted by `subject`.
-func ownPending(_ items: [PendingItem], subject: String) -> [PendingItem] {
-  items.filter { $0.record.submittedBy == subject }
 }
