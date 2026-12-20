@@ -38,7 +38,8 @@ extension CatalogAPIClientService {
 
   /// The caller's own pending submissions of one type. `GET /review-queue/pending` lists every
   /// submitter's records for an editor or admin, so the caller's are picked out by `submittedBy`
-  /// (a submitter's reply is already their own). Reads at most `pages` pages of `pageSize`.
+  /// (a submitter's reply is already their own). Reads at most `pages` pages of `pageSize`, so the
+  /// result's `total` counts only what was scanned and must not be shown as exact.
   func fetchOwnPending(
     type: String, subject: String, token: String, limit: Int, pageSize: Int = 100, pages: Int = 5
   ) async throws -> PendingQueuePage {
