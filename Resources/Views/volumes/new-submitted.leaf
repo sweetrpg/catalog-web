@@ -7,6 +7,6 @@
 
 		<p class="notice" role="status">#(meta.l10n.volume_new.submitted_message)</p>
 
-		<p><a class="btn btn-ghost" href="#(meta.basePath)/browse">#(meta.l10n.volume_new.submitted_back)</a></p>
+		<p><a class="btn btn-primary" href="#(meta.basePath)/my-submissions">#(meta.l10n.volume_new.submitted_my_submissions)</a> <a class="btn btn-ghost" href="#(meta.basePath)/browse">#(meta.l10n.volume_new.submitted_back)</a></p>
 	#endexport
 #endextend

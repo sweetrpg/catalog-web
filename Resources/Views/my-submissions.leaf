@@ -1,0 +1,108 @@
+#extend("base"):
+	#export("body"):
+		<section class="page-header">
+			<span class="section-label">#(meta.l10n.my_submissions.section)</span>
+			<h2>#(meta.l10n.my_submissions.title)</h2>
+			<div class="tag-cloud" role="navigation" aria-label="#(meta.l10n.review_queue.types_aria)">
+				#for(tab in tabs):
+					<a class="tag #if(tab.isActive): tag-accent #else: tag-outline #endif" href="#(tab.url)" #if(tab.isActive): aria-current="page" #endif>#(tab.label)</a>
+				#endfor
+			</div>
+		</section>
+
+		<section class="detail-block">
+			<h3>#(meta.l10n.my_submissions.slots)</h3>
+			#if(capsFailed):
+				<p class="form-error" role="alert">#(meta.l10n.my_submissions.load_failed)</p>
+			#else:
+				#if(hasCaps):
+					<ul>
+						#for(cap in caps):
+							<li>#(cap.typeLabel): #(cap.inUse) #(meta.l10n.my_submissions.of) #(cap.limit)#if(cap.isFull): &ndash; #(meta.l10n.my_submissions.slots_full)#endif</li>
+						#endfor
+					</ul>
+				#endif
+			#endif
+		</section>
+
+		<section class="detail-block">
+			<h3>#(meta.l10n.my_submissions.open) (#(typeLabel))</h3>
+			#if(open.loadFailed):
+				<p class="form-error" role="alert">#(meta.l10n.my_submissions.load_failed)</p>
+			#else:
+				#if(open.hasItems):
+					<table class="table">
+						<thead>
+							<tr>
+								<th scope="col">#(typeLabel)</th>
+								<th scope="col">#(meta.l10n.my_submissions.state)</th>
+								<th scope="col">#(meta.l10n.review_queue.submitted_on)</th>
+							</tr>
+						</thead>
+						<tbody>
+							#for(row in open.items):
+								<tr>
+									<td>#if(row.hasURL):<a href="#(row.url)">#(row.title)</a>#else:#(row.title)#endif</td>
+									<td>#(row.stateLabel)</td>
+									<td>#(row.submittedOn)</td>
+								</tr>
+							#endfor
+						</tbody>
+					</table>
+				#else:
+					<p class="empty-state">#(meta.l10n.my_submissions.open_empty)</p>
+				#endif
+			#endif
+		</section>
+
+		<section class="detail-block">
+			<h3>#(meta.l10n.my_submissions.decided) (#(typeLabel))</h3>
+			#if(decided.loadFailed):
+				<p class="form-error" role="alert">#(meta.l10n.my_submissions.load_failed)</p>
+			#else:
+				#if(decided.hasItems):
+					<table class="table">
+						<thead>
+							<tr>
+								<th scope="col">#(typeLabel)</th>
+								<th scope="col">#(meta.l10n.my_submissions.state)</th>
+								<th scope="col">#(meta.l10n.review_queue.submitted_on)</th>
+								<th scope="col">#(meta.l10n.my_submissions.reviewer_note)</th>
+							</tr>
+						</thead>
+						<tbody>
+							#for(row in decided.items):
+								<tr>
+									<td>#if(row.hasURL):<a href="#(row.url)">#(row.title)</a>#else:#(row.title)#endif</td>
+									<td>#(row.stateLabel)</td>
+									<td>#(row.submittedOn)</td>
+									<td>#if(row.hasNote):#(row.note)#else:&ndash;#endif</td>
+								</tr>
+							#endfor
+						</tbody>
+					</table>
+				#else:
+					<p class="empty-state">#(meta.l10n.my_submissions.decided_empty)</p>
+				#endif
+			#endif
+		</section>
+
+		<section class="detail-block">
+			<h3>#(meta.l10n.my_submissions.drafts)</h3>
+			#if(draftsFailed):
+				<p class="form-error" role="alert">#(meta.l10n.my_submissions.load_failed)</p>
+			#else:
+				#if(hasDrafts):
+					<ul>
+						#for(draft in drafts):
+							<li><a href="#(draft.url)">#(draft.title)</a> &ndash; #if(draft.expired):#(meta.l10n.my_submissions.draft_expired)#else:#(meta.l10n.my_submissions.draft_expires)#endif #(draft.expiresOn)</li>
+						#endfor
+					</ul>
+				#else:
+					<p class="empty-state">#(meta.l10n.my_submissions.drafts_empty)</p>
+				#endif
+			#endif
+			<p><a class="btn btn-secondary" href="#(newVolumeURL)">#(meta.l10n.my_submissions.new_volume)</a></p>
+		</section>
+	#endexport
+#endextend
