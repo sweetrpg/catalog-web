@@ -25,8 +25,12 @@ struct MySubmissionsController: RouteCollection {
       let token = user.accessToken
       let client = req.catalogAPI
       async let caps = try? await client.fetchMySubmissionCaps(token: token)
-      async let open = try? await client.fetchOwnPending(
-        type: type, subject: user.sub, token: token, limit: Self.pageSize)
+      // Reads up to five pages to find the caller's own records, so it is bounded; a timeout
+      // shows as a failed section like any other error.
+      async let open = withTimeout(.seconds(3)) {
+        try await client.fetchOwnPending(
+          type: type, subject: user.sub, token: token, limit: Self.pageSize)
+      }
       async let decided = try? await client.fetchMyDecided(
         type: type, start: 0, limit: Self.pageSize, token: token)
       async let drafts = try? await client.fetchMyVolumeDrafts(token: token)
@@ -80,11 +84,9 @@ struct MySubmissionsController: RouteCollection {
       },
       caps: capRows, hasCaps: !capRows.isEmpty, capsFailed: caps == nil,
       open: LeafSubmissionSection(
-        items: openRows, hasItems: !openRows.isEmpty, loadFailed: open == nil,
-        total: open?.total ?? 0),
+        items: openRows, hasItems: !openRows.isEmpty, loadFailed: open == nil),
       decided: LeafSubmissionSection(
-        items: decidedRows, hasItems: !decidedRows.isEmpty, loadFailed: decided == nil,
-        total: decided?.total ?? 0),
+        items: decidedRows, hasItems: !decidedRows.isEmpty, loadFailed: decided == nil),
       drafts: draftRows, hasDrafts: !draftRows.isEmpty, draftsFailed: drafts == nil,
       newVolumeURL: "\(basePath)/volumes/new", user: LeafUser(user), meta: meta)
   }
