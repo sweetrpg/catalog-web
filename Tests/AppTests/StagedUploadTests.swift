@@ -47,6 +47,10 @@ struct StagedUploadTests {
   func coverWiring(stagedCover: String?, expectedID: String) async throws {
     let body = try await editPage(stagedCover: stagedCover)
     #expect(body.contains("data-cover-upload"))
+    #expect(body.contains(#"data-text-uploading="Uploading cover...""#))
+    #expect(body.contains(#"data-text-uploaded="Sample uploaded""#))
+    #expect(body.contains(#"data-cover="status" aria-live="polite""#))
+    #expect(body.contains(#"<progress data-samples="progress" hidden>"#))
     #expect(body.contains(#"data-staged-id="\#(expectedID)""#))
     #expect(body.contains(#"data-session-url="/volumes/1/edit/session/cover""#))
     #expect(body.contains(#"data-discard-form-id="discard-form""#))
