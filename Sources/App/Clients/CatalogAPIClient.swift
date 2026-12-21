@@ -755,15 +755,15 @@ struct CatalogAPIClientService {
 
   /// One page of the review queue for `type` (`GET /review-queue/pending`). Editor and admin see
   /// every pending record. `type` must be one of `reviewQueueTypes`.
-  func fetchPendingQueue(type: String, start: Int, limit: Int, token: String) async throws
-    -> PendingQueuePage
-  {
+  func fetchPendingQueue(
+    type: String, start: Int, limit: Int, token: String, ownOnly: Bool = false
+  ) async throws -> PendingQueuePage {
     try await withSpan("fetch-pending-queue") { _ in
       guard reviewQueueTypes.contains(type) else { throw Abort(.badRequest) }
       let uri = URI(
-        string:
-          "\(req.backendConfig.catalogAPIURL)/review-queue/pending?type=\(type)&start=\(start)&limit=\(limit)"
-      )
+        string: pendingQueueURL(
+          base: req.backendConfig.catalogAPIURL, type: type, start: start, limit: limit,
+          ownOnly: ownOnly))
       let response = try await req.client.get(uri) { clientReq in
         clientReq.headers.bearerAuthorization = BearerAuthorization(token: token)
       }
@@ -1114,4 +1114,11 @@ struct CatalogAPIClientService {
 
 extension Request {
   var catalogAPI: CatalogAPIClientService { CatalogAPIClientService(request: self) }
+}
+
+/// The pending-queue request URL. `owner=me` limits an editor's or admin's list (and its total) to
+/// their own submissions; a submitter's list is already their own.
+func pendingQueueURL(base: String, type: String, start: Int, limit: Int, ownOnly: Bool) -> String {
+  "\(base)/review-queue/pending?type=\(type)&start=\(start)&limit=\(limit)"
+    + (ownOnly ? "&owner=me" : "")
 }
