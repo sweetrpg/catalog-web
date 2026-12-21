@@ -270,6 +270,10 @@ struct NewVolumeSubmissionTests {
         let body = res.body.string
         #expect(body.contains("data-cover-upload"))
         #expect(body.contains("data-samples-upload"))
+        #expect(body.contains(#"data-text-uploading="Uploading cover...""#))
+        #expect(body.contains(#"data-text-uploaded="Sample uploaded""#))
+        #expect(body.contains(#"data-cover="status" aria-live="polite""#))
+        #expect(body.contains(#"<progress data-samples="progress" hidden>"#))
         #expect(body.contains("data-user-sub=\"auth0-abc\""))
         #expect(body.contains("data-discard-form-id=\"new-volume-discard\""))
         #expect(body.contains("id=\"new-volume-discard\""))

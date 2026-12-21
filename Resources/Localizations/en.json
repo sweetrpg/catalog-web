@@ -520,5 +520,10 @@
   "my_submissions.draft_expired": "expired",
   "my_submissions.new_volume": "Add a volume",
   "my_submissions.load_failed": "This part could not be loaded. Nothing has changed; try again.",
-  "volume_new.submitted_my_submissions": "See my submissions"
+  "volume_new.submitted_my_submissions": "See my submissions",
+  "volume_new.cover_uploading": "Uploading cover...",
+  "volume_new.cover_uploaded": "Cover uploaded",
+  "volume_new.sample_uploading": "Uploading sample...",
+  "volume_new.sample_uploaded": "Sample uploaded",
+  "volume_new.upload_saving": "Saving..."
 }
