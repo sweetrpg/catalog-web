@@ -1,4 +1,27 @@
 
+## 0.58.0 - 2026-12-22
+
+### Added
+- List unfinished reviews with resume and cancel
+- Add volume rejection screen with mode and entry choices
+- Add My submissions page
+- Add upload progress markup for cover and samples
+
+
+### Changed
+- Ask catalog-api for the caller's own pending records
+
+
+### Fixed
+- Explain "return" when gating is off and confirm the rejection
+- List only the caller's own pending records
+- Bound the own-pending read and drop the inexact total
+- Open every pending volume in its review screen with Approve and Reject
+- Show the pending badge from cache and refresh in the background
+- Only a 404 means a volume was never published
+
+
+
 ## 0.57.0 - 2026-12-19
 
 ### Added
