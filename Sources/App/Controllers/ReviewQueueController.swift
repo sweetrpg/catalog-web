@@ -24,7 +24,7 @@ struct ReviewQueueController: RouteCollection {
       let table = I18n.table(for: req)
 
       async let totals = req.catalogAPI.fetchReviewQueueTotals(
-        reviewer: user.sub, token: user.accessToken)
+        reviewer: user.sub, token: user.accessToken, limit: .seconds(3))
       var page: PendingQueuePage?
       do {
         page = try await req.catalogAPI.fetchPendingQueue(

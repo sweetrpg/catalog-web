@@ -8,6 +8,7 @@
 					<a class="tag #if(tab.isActive): tag-accent #else: tag-outline #endif" href="#(tab.url)" #if(tab.isActive): aria-current="page" #endif>#(tab.label)#if(tab.hasCount): (#(tab.count))#endif</a>
 				#endfor
 			</div>
+			<p><a href="#(meta.basePath)/review-queue/unfinished">#(meta.l10n.review_queue.unfinished_link)</a></p>
 		</section>
 
 		#if(loadFailed):
@@ -22,6 +23,7 @@
 							<th scope="col">#(meta.l10n.review_queue.submitted_by)</th>
 							<th scope="col">#(meta.l10n.review_queue.submitted_on)</th>
 							<th scope="col">#(meta.l10n.review_queue.details)</th>
+							<th scope="col">#(meta.l10n.review_queue.actions)</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -33,11 +35,8 @@
 									#else:
 										#(item.title)
 									#endif
-									#if(item.hasEntriesReviewURL):
-										<br><a class="btn btn-secondary" href="#(item.entriesReviewURL)">#(meta.l10n.review_queue.review_entries)</a>
-									#endif
 								</td>
-								<td>#if(item.hasSubmitter): #(item.submitter) #else: &ndash; #endif</td>
+								<td>#if(item.hasSubmitter): <span title="#(item.submitterTitle)">#(item.submitter)</span> #else: &ndash; #endif</td>
 								<td>#(item.submittedOn)</td>
 								<td>
 									#if(item.hasReferences):
@@ -57,6 +56,7 @@
 										</p>
 									#endif
 								</td>
+								<td>#if(item.hasReviewURL):<a class="btn btn-primary" href="#(item.reviewURL)">#(meta.l10n.review_queue.review)</a>#endif</td>
 							</tr>
 						#endfor
 					</tbody>

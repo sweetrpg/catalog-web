@@ -755,15 +755,15 @@ struct CatalogAPIClientService {
 
   /// One page of the review queue for `type` (`GET /review-queue/pending`). Editor and admin see
   /// every pending record. `type` must be one of `reviewQueueTypes`.
-  func fetchPendingQueue(type: String, start: Int, limit: Int, token: String) async throws
-    -> PendingQueuePage
-  {
+  func fetchPendingQueue(
+    type: String, start: Int, limit: Int, token: String, ownOnly: Bool = false
+  ) async throws -> PendingQueuePage {
     try await withSpan("fetch-pending-queue") { _ in
       guard reviewQueueTypes.contains(type) else { throw Abort(.badRequest) }
       let uri = URI(
-        string:
-          "\(req.backendConfig.catalogAPIURL)/review-queue/pending?type=\(type)&start=\(start)&limit=\(limit)"
-      )
+        string: pendingQueueURL(
+          base: req.backendConfig.catalogAPIURL, type: type, start: start, limit: limit,
+          ownOnly: ownOnly))
       let response = try await req.client.get(uri) { clientReq in
         clientReq.headers.bearerAuthorization = BearerAuthorization(token: token)
       }
@@ -774,15 +774,27 @@ struct CatalogAPIClientService {
     }
   }
 
-  /// How many records await review, per type: each type's `total` from a one-row page. This feeds
-  /// a header badge, so it must never hold a page up: the answer is cached for 60s, a slow or failed
-  /// lookup gives up after `limit` and returns `nil` (no badge), and that failure is cached for 30s
-  /// for this `reviewer` only, so one reviewer's rejected token doesn't hide the badge for others.
-  /// Concurrent lookups by one reviewer share one request.
+  /// The review totals for the header badge, without waiting: the cached answer if there is one,
+  /// else `nil` now and a refresh started in the background for the next page view. catalog-api
+  /// takes 0.7 to 1.8 s per pending list, longer than a page may wait, so waiting here meant the
+  /// badge never appeared.
+  func cachedReviewQueueTotals(reviewer: String, token: String) async -> [String: Int]? {
+    if let cached: [String: Int] = await cache.get(Self.totalsKey) { return cached }
+    Task { _ = await fetchReviewQueueTotals(reviewer: reviewer, token: token, limit: .seconds(10)) }
+    return nil
+  }
+
+  private static let totalsKey = "catalog:review-queue-totals"
+
+  /// How many records await review, per type: each type's `total` from a one-row page. The answer
+  /// is cached for 60s, a slow or failed lookup gives up after `limit` and returns `nil`, and that
+  /// failure is cached for 30s for this `reviewer` only, so one reviewer's rejected token doesn't
+  /// hide the badge for others. Concurrent lookups by one reviewer share one request. Page chrome
+  /// uses `cachedReviewQueueTotals`, which never waits.
   func fetchReviewQueueTotals(reviewer: String, token: String, limit: Duration = .seconds(1)) async
     -> [String: Int]?
   {
-    let totalsKey = "catalog:review-queue-totals"
+    let totalsKey = Self.totalsKey
     let failedKey = "catalog:review-queue-totals-failed:\(reviewer)"
     if let cached: [String: Int] = await cache.get(totalsKey) { return cached }
     if let _: Bool = await cache.get(failedKey) { return nil }
@@ -1102,4 +1114,11 @@ struct CatalogAPIClientService {
 
 extension Request {
   var catalogAPI: CatalogAPIClientService { CatalogAPIClientService(request: self) }
+}
+
+/// The pending-queue request URL. `owner=me` limits an editor's or admin's list (and its total) to
+/// their own submissions; a submitter's list is already their own.
+func pendingQueueURL(base: String, type: String, start: Int, limit: Int, ownOnly: Bool) -> String {
+  "\(base)/review-queue/pending?type=\(type)&start=\(start)&limit=\(limit)"
+    + (ownOnly ? "&owner=me" : "")
 }

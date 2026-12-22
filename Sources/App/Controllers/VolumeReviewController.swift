@@ -12,19 +12,19 @@ struct VolumeReviewController: RouteCollection {
     path.post("accept", use: accept)
   }
 
-  private struct Target {
+  struct Target {
     let volumeID: String
     let version: Int
     let user: SessionUser
   }
 
-  private enum Resolved {
+  enum Resolved {
     case found(Target)
     case redirect(Response)
   }
 
   /// The route's IDs and a reviewer, or the response that sends the visitor elsewhere.
-  private func resolve(_ req: Request, meta: PageMeta) async throws -> Resolved {
+  static func resolve(_ req: Request, meta: PageMeta) async throws -> Resolved {
     guard let volumeID = req.parameters.get("volumeID"),
       let version = req.parameters.get("version", as: Int.self)
     else { throw Abort(.badRequest) }
@@ -39,7 +39,7 @@ struct VolumeReviewController: RouteCollection {
   func show(req: Request) async throws -> Response {
     try await withSpan("volume-review") { _ in
       let meta = await PageMeta.make(req)
-      switch try await resolve(req, meta: meta) {
+      switch try await Self.resolve(req, meta: meta) {
       case .redirect(let redirect): return redirect
       case .found(let target):
         return try await render(req, target: target, meta: meta, error: nil)
@@ -52,7 +52,7 @@ struct VolumeReviewController: RouteCollection {
     try await withSpan("volume-review-accept") { _ in
       let meta = await PageMeta.make(req)
       let target: Target
-      switch try await resolve(req, meta: meta) {
+      switch try await Self.resolve(req, meta: meta) {
       case .redirect(let redirect): return redirect
       case .found(let found): target = found
       }
@@ -118,10 +118,13 @@ struct VolumeReviewController: RouteCollection {
         comment: form["comment_\(key)"] ?? "", usedBy: [], hasUsedBy: false)
     }
     let base = "\(req.basePath)/review-queue/volumes/\(target.volumeID)/versions/\(target.version)"
+    let who = submitterDisplay(
+      name: item?.record.submittedByName, id: item?.record.submittedBy ?? attributes.submittedBy)
     let context = VolumeReviewContext(
       volumeID: target.volumeID, version: LeafVersionDetail(attributes), entries: entries,
-      hasEntries: !entries.isEmpty, actionURL: "\(base)/accept",
-      backURL: "\(req.basePath)/review-queue?type=volume",
+      hasEntries: !entries.isEmpty, actionURL: "\(base)/accept", rejectURL: "\(base)/reject",
+      backURL: "\(req.basePath)/review-queue?type=volume", submitter: who.label,
+      submitterTitle: who.title, hasSubmitter: !who.label.isEmpty,
       errorMessage: error.flatMap { table[$0.messageKey] } ?? "", hasError: error != nil,
       user: LeafUser(target.user), meta: meta)
     let view = try await req.view.render("review-queue/volume", context)

@@ -12,7 +12,7 @@
 
 		<div class="detail-layout" data-confirm-host>
 			<div class="detail-cover-column">
-			<div class="cover-block" #if(canUploadCover): data-cover-upload data-assets-url="#(meta.assetsURL)" data-user-sub="#(volume.userSub)" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/cover" data-staged-id="#(volume.stagedCoverId)" data-live-cover-path="#(volume.liveCoverPath)" data-placeholder-url="#(meta.sharedURL)/static/img/catalog/cover-placeholder-detail.png" data-discard-form-id="discard-form" data-err-type="#(meta.l10n.volume_new.cover_err_type)" data-err-size="#(meta.l10n.volume_new.cover_err_size)" data-err-upload="#(meta.l10n.volume_edit.cover_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.cover_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.cover_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-record="#(meta.l10n.volume_edit.cover_err_record)" data-err-remove="#(meta.l10n.volume_new.cover_err_remove)" #endif>
+			<div class="cover-block" #if(canUploadCover): data-cover-upload data-text-uploading="#(meta.l10n.volume_new.cover_uploading)" data-text-saving="#(meta.l10n.volume_new.upload_saving)" data-text-uploaded="#(meta.l10n.volume_new.cover_uploaded)" data-assets-url="#(meta.assetsURL)" data-user-sub="#(volume.userSub)" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/cover" data-staged-id="#(volume.stagedCoverId)" data-live-cover-path="#(volume.liveCoverPath)" data-placeholder-url="#(meta.sharedURL)/static/img/catalog/cover-placeholder-detail.png" data-discard-form-id="discard-form" data-err-type="#(meta.l10n.volume_new.cover_err_type)" data-err-size="#(meta.l10n.volume_new.cover_err_size)" data-err-upload="#(meta.l10n.volume_edit.cover_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.cover_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.cover_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-record="#(meta.l10n.volume_edit.cover_err_record)" data-err-remove="#(meta.l10n.volume_new.cover_err_remove)" #endif>
 				<div class="card-cover detail-cover">
 					<div class="cover-image-wrap">
 						<img class="card-cover-img" data-cover="image" src="#(meta.assetsURL)/#(volume.coverAssetPath)" alt="#(volume.title)" loading="lazy" onerror="this.onerror=null;this.src='#(meta.sharedURL)/static/img/catalog/cover-placeholder-detail.png'">
@@ -29,10 +29,11 @@
 				</div>
 				#if(canUploadCover):
 					<p class="form-error cover-upload-error" data-cover="error" role="alert" hidden></p>
+					<p data-cover="status" aria-live="polite"></p><progress data-cover="progress" hidden></progress>
 				#endif
 			</div>
 
-			<div class="samples-field" id="samples-field" data-samples-upload data-assets-url="#(meta.assetsURL)" data-user-sub="#(volume.userSub)" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/samples" data-text-alt="#(meta.l10n.volume_new.sample_alt)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)" data-err-cap="#(meta.l10n.volume_new.sample_err_cap)" data-err-type="#(meta.l10n.volume_new.sample_err_type)" data-err-size="#(meta.l10n.volume_new.sample_err_size)" data-err-upload="#(meta.l10n.volume_new.sample_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.sample_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.sample_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-save="#(meta.l10n.volume_new.sample_err_save)">
+			<div class="samples-field" id="samples-field" data-samples-upload data-text-uploading="#(meta.l10n.volume_new.sample_uploading)" data-text-saving="#(meta.l10n.volume_new.upload_saving)" data-text-uploaded="#(meta.l10n.volume_new.sample_uploaded)" data-assets-url="#(meta.assetsURL)" data-user-sub="#(volume.userSub)" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/samples" data-text-alt="#(meta.l10n.volume_new.sample_alt)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)" data-err-cap="#(meta.l10n.volume_new.sample_err_cap)" data-err-type="#(meta.l10n.volume_new.sample_err_type)" data-err-size="#(meta.l10n.volume_new.sample_err_size)" data-err-upload="#(meta.l10n.volume_new.sample_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.sample_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.sample_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-save="#(meta.l10n.volume_new.sample_err_save)">
 				<div class="sample-thumbnails-row">
 					#if(volume.hasLivingSamples):
 						#for(path in volume.livingSamplePaths):
@@ -48,6 +49,7 @@
 				<label class="btn btn-ghost sample-upload-label" for="sample-upload-input" data-samples="trigger">#(meta.l10n.volume_edit.add_sample)</label>
 				<input type="file" id="sample-upload-input" data-samples="input" accept="image/png,image/jpeg,image/webp" hidden>
 				<p class="form-error" data-samples="error" role="alert" hidden></p>
+				<p data-samples="status" aria-live="polite"></p><progress data-samples="progress" hidden></progress>
 				<template data-sample-chip-template><span class="chip chip-thumbnail-chip"><img class="chip-thumbnail" alt=""><button type="button" class="chip-remove" data-confirm-dialog="remove-sample-dialog">&times;</button></span></template>
 			</div>
 			</div>

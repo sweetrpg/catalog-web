@@ -215,6 +215,9 @@ struct VersionDetailContext: Content {
   let volumeID: String
   let version: LeafVersionDetail
   let canRollback: Bool
+  /// Where the back link goes: `history` (the volume is published and has a history page),
+  /// `queue` (a reviewer on a never-published volume), or `mine` (its submitter).
+  var backKind: String = "history"
   let user: LeafUser?
   let meta: PageMeta
 }
@@ -224,6 +227,7 @@ struct LeafVersionSummary: Content {
   let version: Int
   let state: String
   let isLive: Bool
+  let isArchived: Bool
   let submittedBy: String
   let hasSubmittedBy: Bool
   let submittedAtLabel: String
@@ -236,6 +240,7 @@ struct LeafVersionSummary: Content {
     self.version = attributes.version
     self.state = attributes.state
     self.isLive = attributes.state == "live"
+    self.isArchived = attributes.state == "archived"
     self.submittedBy = submitterLabel(attributes.submittedBy)
     self.hasSubmittedBy = !self.submittedBy.isEmpty
     self.submittedAtLabel = LeafVersionSummary.format(attributes.submittedAt)
@@ -258,6 +263,7 @@ struct LeafVersionDetail: Content {
   let version: Int
   let state: String
   let isLive: Bool
+  let isArchived: Bool
   let title: String
   let description: String
   let hasDescription: Bool
@@ -276,6 +282,7 @@ struct LeafVersionDetail: Content {
     self.version = attributes.version
     self.state = attributes.state
     self.isLive = attributes.state == "live"
+    self.isArchived = attributes.state == "archived"
     self.title = attributes.title
     self.description = attributes.description
     self.hasDescription = !attributes.description.isEmpty
@@ -478,4 +485,11 @@ struct LeafEntityVersionReview: Content {
 /// non-numeric values are zero, and a huge one is capped so the notice stays readable.
 func noticeCount(_ raw: Int?) -> Int {
   min(max(raw ?? 0, 0), 99)
+}
+
+/// Where a version page's back link goes. `published` is nil when catalog-api could not say, which
+/// keeps the history link: it is right for a published volume, and an outage is the rarer case.
+func versionBackKind(published: Bool?, isReviewer: Bool) -> String {
+  if published != false { return "history" }
+  return isReviewer ? "queue" : "mine"
 }

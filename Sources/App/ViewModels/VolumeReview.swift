@@ -20,7 +20,10 @@ struct EntryDecision: Codable, Equatable, Sendable {
 }
 
 struct AcceptWithDecisionsBody: Codable, Sendable {
-  let decisions: [EntryDecision]
+  /// Left out when there are none: a volume with no new entries is a plain accept.
+  let decisions: [EntryDecision]?
+
+  init(decisions: [EntryDecision]) { self.decisions = decisions.isEmpty ? nil : decisions }
 }
 
 /// Why a review action did not complete. Each case has a `volume_review.err_*` string; none
@@ -29,6 +32,8 @@ enum ReviewFailure: String, Equatable, CaseIterable {
   case decisionsRequired
   case staleReview
   case reviewInProgress
+  /// "Return for changes" while submission gating is off (`400 not_enabled`).
+  case returnNotEnabled
   case forbidden
   case notFound
   case invalidRequest
@@ -46,6 +51,7 @@ enum ReviewFailure: String, Equatable, CaseIterable {
     case .decisionsRequired: "volume_review.err_decisions_required"
     case .staleReview: "volume_review.err_stale"
     case .reviewInProgress: "volume_review.err_in_progress"
+    case .returnNotEnabled: "volume_review.err_return_not_enabled"
     case .forbidden: "volume_review.err_forbidden"
     case .notFound: "volume_review.err_not_found"
     case .invalidRequest: "volume_review.err_invalid"
@@ -83,6 +89,7 @@ enum ReviewOutcome: Equatable {
     case "decisions_required": .decisionsRequired
     case "stale_review": .staleReview
     case "review_in_progress": .reviewInProgress
+    case "not_enabled": .returnNotEnabled
     default: .invalidRequest
     }
   }
@@ -156,7 +163,11 @@ struct VolumeReviewContext: Content {
   let entries: [LeafReviewEntry]
   let hasEntries: Bool
   let actionURL: String
+  let rejectURL: String
   let backURL: String
+  let submitter: String
+  let submitterTitle: String
+  let hasSubmitter: Bool
   let errorMessage: String
   let hasError: Bool
   let user: LeafUser?
