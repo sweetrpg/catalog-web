@@ -20,7 +20,10 @@ struct EntryDecision: Codable, Equatable, Sendable {
 }
 
 struct AcceptWithDecisionsBody: Codable, Sendable {
-  let decisions: [EntryDecision]
+  /// Left out when there are none: a volume with no new entries is a plain accept.
+  let decisions: [EntryDecision]?
+
+  init(decisions: [EntryDecision]) { self.decisions = decisions.isEmpty ? nil : decisions }
 }
 
 /// Why a review action did not complete. Each case has a `volume_review.err_*` string; none
@@ -162,6 +165,9 @@ struct VolumeReviewContext: Content {
   let actionURL: String
   let rejectURL: String
   let backURL: String
+  let submitter: String
+  let submitterTitle: String
+  let hasSubmitter: Bool
   let errorMessage: String
   let hasError: Bool
   let user: LeafUser?

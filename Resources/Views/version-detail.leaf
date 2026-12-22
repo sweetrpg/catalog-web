@@ -1,6 +1,12 @@
 #extend("base"):
 	#export("body"):
-		<a class="back-link" href="#(meta.basePath)/volumes/#(volumeID)/versions">&larr; #(meta.l10n.version_detail.back)</a>
+		#if(backKind == "history"):
+			<a class="back-link" href="#(meta.basePath)/volumes/#(volumeID)/versions">&larr; #(meta.l10n.version_detail.back)</a>
+		#elseif(backKind == "queue"):
+			<a class="back-link" href="#(meta.basePath)/review-queue/volumes/#(volumeID)/versions/#(version.version)">&larr; #(meta.l10n.version_detail.back_queue)</a>
+		#else:
+			<a class="back-link" href="#(meta.basePath)/my-submissions">&larr; #(meta.l10n.version_detail.back_mine)</a>
+		#endif
 
 		<section class="page-header">
 			<span class="section-label">#(meta.l10n.version_detail.section_prefix)#(version.version)</span>
@@ -18,7 +24,7 @@
 		</section>
 
 		#if(canRollback):
-			#if(!version.isLive):
+			#if(version.isArchived):
 				<form method="post" action="#(meta.basePath)/volumes/#(volumeID)/versions/#(version.version)/restore">
 					<button type="submit" class="btn btn-primary">#(meta.l10n.version_detail.restore)</button>
 				</form>

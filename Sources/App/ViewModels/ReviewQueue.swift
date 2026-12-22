@@ -12,6 +12,8 @@ struct PendingRecord: Codable, Sendable {
   let title: String?
   let name: String?
   let submittedBy: String?
+  /// The submitter's name, for reviewers (catalog-api adds it to pending items).
+  let submittedByName: String?
   let submittedAt: String?
 
   var displayName: String { title ?? name ?? recordId }
@@ -86,14 +88,13 @@ struct LeafPendingItem: Content {
   let title: String
   let version: Int
   let submitter: String
+  /// The full submitter ID, for a tooltip.
+  let submitterTitle: String
   let hasSubmitter: Bool
   let submittedOn: String
   /// Where a reviewer opens it today; empty when there is no page for it yet.
   let reviewURL: String
   let hasReviewURL: Bool
-  /// The screen that decides a volume's new entries with it; empty when it has none.
-  let entriesReviewURL: String
-  let hasEntriesReviewURL: Bool
   let references: [LeafPendingRef]
   let hasReferences: Bool
   let usedBy: [LeafPendingUse]
@@ -106,19 +107,18 @@ struct LeafPendingItem: Content {
     let record = item.record
     title = record.displayName
     version = record.version
-    submitter = submitterLabel(record.submittedBy)
+    let who = submitterDisplay(name: record.submittedByName, id: record.submittedBy)
+    submitter = who.label
+    submitterTitle = who.title
     hasSubmitter = !submitter.isEmpty
     // An RFC 3339 timestamp; the date part is enough here.
     submittedOn = String((record.submittedAt ?? "").prefix(10))
-    // A pending new volume has no public page; its version page is the existing reviewer view.
+    // Every pending volume opens its review screen; the entity types have none yet, and none
+    // links to the version-history page, which does not exist for a never-published record.
     reviewURL =
       type == "volume"
-      ? "\(basePath)/volumes/\(record.recordId)/versions/\(record.version)" : ""
-    hasReviewURL = !reviewURL.isEmpty
-    entriesReviewURL =
-      type == "volume" && !(item.references ?? []).isEmpty
       ? "\(basePath)/review-queue/volumes/\(record.recordId)/versions/\(record.version)" : ""
-    hasEntriesReviewURL = !entriesReviewURL.isEmpty
+    hasReviewURL = !reviewURL.isEmpty
     references = (item.references ?? []).map { LeafPendingRef(type: $0.type, state: $0.state) }
     hasReferences = !references.isEmpty
     usedBy = (item.usedBy ?? []).map {

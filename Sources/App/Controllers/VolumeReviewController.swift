@@ -118,10 +118,13 @@ struct VolumeReviewController: RouteCollection {
         comment: form["comment_\(key)"] ?? "", usedBy: [], hasUsedBy: false)
     }
     let base = "\(req.basePath)/review-queue/volumes/\(target.volumeID)/versions/\(target.version)"
+    let who = submitterDisplay(
+      name: item?.record.submittedByName, id: item?.record.submittedBy ?? attributes.submittedBy)
     let context = VolumeReviewContext(
       volumeID: target.volumeID, version: LeafVersionDetail(attributes), entries: entries,
       hasEntries: !entries.isEmpty, actionURL: "\(base)/accept", rejectURL: "\(base)/reject",
-      backURL: "\(req.basePath)/review-queue?type=volume",
+      backURL: "\(req.basePath)/review-queue?type=volume", submitter: who.label,
+      submitterTitle: who.title, hasSubmitter: !who.label.isEmpty,
       errorMessage: error.flatMap { table[$0.messageKey] } ?? "", hasError: error != nil,
       user: LeafUser(target.user), meta: meta)
     let view = try await req.view.render("review-queue/volume", context)

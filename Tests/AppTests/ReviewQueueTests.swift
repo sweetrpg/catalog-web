@@ -41,14 +41,42 @@ struct ReviewQueueTests {
     #expect(item.duplicates?.first?.id == "pub-1")
   }
 
-  @Test("a volume row links to its version page; the date and submitter are readable")
+  @Test("a volume row opens its review screen, with or without new entries")
   func volumeRowMapping() throws {
     let item = LeafPendingItem(
       try #require(try decode(volumeJSON).items.first), type: "volume", basePath: "/catalog")
-    #expect(item.reviewURL == "/catalog/volumes/vol-9/versions/1")
+    #expect(item.reviewURL == "/catalog/review-queue/volumes/vol-9/versions/1")
     #expect(item.submittedOn == "2026-12-16")
     #expect(item.hasReferences)
     #expect(item.references.first?.type == "publisher")
+  }
+
+  @Test("a volume with no new entries still opens its review screen")
+  func volumeWithoutEntriesLinks() throws {
+    let json = """
+      {"items":[{"record":{"id":"v","recordId":"vol-2","version":3,"title":"Edit","submittedBy":"auth0|x"}}],"total":1}
+      """
+    let item = LeafPendingItem(
+      try #require(try decode(json).items.first), type: "volume", basePath: "")
+    #expect(item.reviewURL == "/review-queue/volumes/vol-2/versions/3")
+    #expect(!item.hasReferences)
+    #expect(
+      !item.reviewURL.contains("/volumes/vol-2/versions/3/")
+        && item.reviewURL.hasPrefix("/review-queue"))
+  }
+
+  @Test(
+    "the submitter shows as a name when the API gives one, else a short id with the full id as title"
+  )
+  func submitterDisplayRules() {
+    let named = submitterDisplay(name: " Pat Lee ", id: "google-oauth2|109566654079865459923")
+    #expect(named.label == "Pat Lee")
+    #expect(named.title == "google-oauth2|109566654079865459923")
+    let unnamed = submitterDisplay(name: nil, id: "google-oauth2|109566654079865459923")
+    #expect(unnamed.label == "10956665")
+    #expect(unnamed.title == "google-oauth2|109566654079865459923")
+    #expect(submitterDisplay(name: "", id: "abc").label == "abc")
+    #expect(submitterDisplay(name: nil, id: nil).label.isEmpty)
   }
 
   @Test("an entity row has no review link yet and says how many more volumes use it")
@@ -125,7 +153,9 @@ struct ReviewQueueTests {
       try await app.testing().test(.GET, "test-queue") { res in
         let body = res.body.string
         #expect(body.contains("Rusthaven"))
-        #expect(body.contains("href=\"/volumes/vol-9/versions/1\""))
+        #expect(body.contains("href=\"/review-queue/volumes/vol-9/versions/1\""))
+        #expect(body.contains(">Review</a>"))
+        #expect(!body.contains("href=\"/volumes/vol-9/versions/1\""))
         #expect(body.contains("2026-12-16"))
         #expect(body.contains("Volumes (3)"))
         #expect(body.contains("aria-current=\"page\""))
