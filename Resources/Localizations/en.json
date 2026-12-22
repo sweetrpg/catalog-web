@@ -524,5 +524,10 @@
   "review_queue.review": "Review",
   "volume_review.approve_help": "Approve publishes this volume with the entry choices below. Reject closes it instead.",
   "version_detail.back_queue": "Back to the review queue",
-  "version_detail.back_mine": "Back to my submissions"
+  "version_detail.back_mine": "Back to my submissions",
+  "volume_new.cover_uploading": "Uploading cover...",
+  "volume_new.cover_uploaded": "Cover uploaded",
+  "volume_new.sample_uploading": "Uploading sample...",
+  "volume_new.sample_uploaded": "Sample uploaded",
+  "volume_new.upload_saving": "Saving..."
 }
