@@ -486,3 +486,10 @@ struct LeafEntityVersionReview: Content {
 func noticeCount(_ raw: Int?) -> Int {
   min(max(raw ?? 0, 0), 99)
 }
+
+/// Where a version page's back link goes. `published` is nil when catalog-api could not say, which
+/// keeps the history link: it is right for a published volume, and an outage is the rarer case.
+func versionBackKind(published: Bool?, isReviewer: Bool) -> String {
+  if published != false { return "history" }
+  return isReviewer ? "queue" : "mine"
+}

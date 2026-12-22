@@ -325,4 +325,15 @@ struct VersionPageLinkTests {
     #expect(mine.contains(#"href="/my-submissions""#))
     #expect(!mine.contains(#"href="/volumes/1/versions""#))
   }
+
+  @Test(
+    "only a 404 means a volume was never published; an unknown answer keeps the history link",
+    arguments: [
+      (Bool?.some(true), true, "history"), (Bool?.some(true), false, "history"),
+      (Bool?.some(false), true, "queue"), (Bool?.some(false), false, "mine"),
+      (Bool?.none, true, "history"), (Bool?.none, false, "history"),
+    ])
+  func backKindRules(published: Bool?, isReviewer: Bool, expected: String) {
+    #expect(versionBackKind(published: published, isReviewer: isReviewer) == expected)
+  }
 }

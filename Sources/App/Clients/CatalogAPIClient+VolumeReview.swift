@@ -111,3 +111,17 @@ extension CatalogAPIClientService {
     }
   }
 }
+
+extension CatalogAPIClientService {
+  /// Whether the volume has a public record: `true` on 200, `false` on 404, `nil` when the answer
+  /// is unknown (any other status, or no answer). Only a 404 means "never published".
+  func volumeIsPublished(id: String) async -> Bool? {
+    let uri = URI(string: req.backendConfig.catalogAPIURL + "/volumes/\(id)")
+    guard let response = try? await req.client.get(uri) else { return nil }
+    switch response.status {
+    case .ok: return true
+    case .notFound: return false
+    default: return nil
+    }
+  }
+}

@@ -145,7 +145,9 @@ struct VolumeReviewTests {
     }
   }
 
-  private func renderScreen(error: ReviewFailure? = nil, selected: String? = nil) async throws
+  private func renderScreen(
+    error: ReviewFailure? = nil, selected: String? = nil, withEntries: Bool = true
+  ) async throws
     -> String
   {
     var body = ""
@@ -153,7 +155,7 @@ struct VolumeReviewTests {
       app.views.use(.leaf)
       app.get("test-review") { req async throws -> View in
         let table = I18n.table(for: req)
-        let rows = entries.map { ref in
+        let rows = (withEntries ? entries : []).map { ref in
           let choices = entryDecisionChoices(forState: ref.state)
           return LeafReviewEntry(
             key: entryFieldKey(ref), type: ref.type, typeLabel: ref.type, id: ref.id,
@@ -171,7 +173,7 @@ struct VolumeReviewTests {
           VolumeReviewContext(
             volumeID: "vol-9",
             version: LeafVersionDetail(testVersion(version: 1, state: "submitted")),
-            entries: rows, hasEntries: true,
+            entries: rows, hasEntries: withEntries,
             actionURL: "/review-queue/volumes/vol-9/versions/1/accept",
             rejectURL: "/review-queue/volumes/vol-9/versions/1/reject",
             backURL: "/review-queue?type=volume", submitter: "Pat", submitterTitle: "auth0|abc",
@@ -227,5 +229,27 @@ struct VolumeReviewTests {
   func submitterShown() async throws {
     let body = try await renderScreen()
     #expect(body.contains(#"<span title="auth0|abc">Pat</span>"#))
+  }
+
+  @Test("a volume with no new entries still shows Approve and the Reject link")
+  func noEntriesStillHasBothActions() async throws {
+    let body = try await renderScreen(withEntries: false)
+    #expect(body.contains(#"form="review-form""#))
+    #expect(body.contains(#"<form id="review-form""#))
+    #expect(body.contains(#"href="/review-queue/volumes/vol-9/versions/1/reject""#))
+    #expect(!body.contains("decision_"))
+  }
+
+  @Test("an accept with no entry decisions sends no decisions key, a plain accept")
+  func emptyDecisionsAreOmitted() throws {
+    let empty = try JSONSerialization.jsonObject(
+      with: JSONEncoder().encode(AcceptWithDecisionsBody(decisions: [])))
+    #expect((empty as? [String: Any])?.keys.contains("decisions") == false)
+    let some = try JSONSerialization.jsonObject(
+      with: JSONEncoder().encode(
+        AcceptWithDecisionsBody(decisions: [
+          EntryDecision(type: "publisher", id: "p", decision: "publish", comment: nil)
+        ])))
+    #expect((some as? [String: Any])?.keys.contains("decisions") == true)
   }
 }
