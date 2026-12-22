@@ -778,9 +778,17 @@ struct CatalogAPIClientService {
   /// else `nil` now and a refresh started in the background for the next page view. catalog-api
   /// takes 0.7 to 1.8 s per pending list, longer than a page may wait, so waiting here meant the
   /// badge never appeared.
-  func cachedReviewQueueTotals(reviewer: String, token: String) async -> [String: Int]? {
+  ///
+  /// `spawn` starts the refresh; a test passes one that records the call, since a real refresh
+  /// reads the app's HTTP client after the request, and a test's app may be shut down by then.
+  func cachedReviewQueueTotals(
+    reviewer: String, token: String,
+    spawn: (@escaping @Sendable () async -> Void) -> Void = { work in Task { await work() } }
+  ) async -> [String: Int]? {
     if let cached: [String: Int] = await cache.get(Self.totalsKey) { return cached }
-    Task { _ = await fetchReviewQueueTotals(reviewer: reviewer, token: token, limit: .seconds(10)) }
+    spawn {
+      _ = await fetchReviewQueueTotals(reviewer: reviewer, token: token, limit: .seconds(10))
+    }
     return nil
   }
 

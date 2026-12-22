@@ -1,4 +1,5 @@
 import Foundation
+import NIOConcurrencyHelpers
 import Testing
 import VaporTesting
 
@@ -49,18 +50,20 @@ struct ReviewNavLinkTests {
     #expect(!(try await header(roles: ["editor"], pending: 0)).contains(#"nav-badge"#))
   }
 
-  @Test("the badge lookup returns at once on a cache miss instead of waiting for catalog-api")
+  @Test("the badge lookup returns at once on a cache miss and hands the refresh to the spawner")
   func cachedTotalsNeverWait() async throws {
     try await withApp { app in
-      app.backendConfig = BackendConfig(
-        catalogAPIURL: "http://127.0.0.1:1", gameSystemsAPIURL: "unused",
-        profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil, volumeTagsLimit: 20)
       app.get("t") { req async throws -> String in
+        let spawned = NIOLockedValueBox(0)
         let start = Date()
-        let totals = await req.catalogAPI.cachedReviewQueueTotals(reviewer: "r", token: "t")
-        return "\(totals == nil) \(Date().timeIntervalSince(start) < 0.5)"
+        // The refresh is recorded, not run: a real one would read the app's HTTP client after
+        // this test has returned and the app has been shut down.
+        let totals = await req.catalogAPI.cachedReviewQueueTotals(
+          reviewer: "r", token: "t", spawn: { _ in spawned.withLockedValue { $0 += 1 } })
+        return
+          "\(totals == nil) \(spawned.withLockedValue { $0 }) \(Date().timeIntervalSince(start) < 0.5)"
       }
-      try await app.testing().test(.GET, "t") { #expect($0.body.string == "true true") }
+      try await app.testing().test(.GET, "t") { #expect($0.body.string == "true 1 true") }
     }
   }
 }
