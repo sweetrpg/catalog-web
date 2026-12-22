@@ -56,7 +56,7 @@
 							#endif
 							<td>
 								#if(canRollback):
-									#if(!version.isLive):
+									#if(version.isArchived):
 										<form method="post" action="#(meta.basePath)/volumes/#(volumeID)/versions/#(version.version)/restore">
 											<button type="submit" class="btn btn-ghost">#(meta.l10n.version_history.restore)</button>
 										</form>

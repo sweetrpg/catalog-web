@@ -35,7 +35,6 @@
   "review_queue.empty": "Nothing is waiting for review.",
   "review_queue.load_failed": "The review queue could not be loaded. Nothing has changed.",
   "review_queue.retry": "Try again",
-  "review_queue.review_entries": "Review with new entries",
   "common.restore": "Restore",
   "common.delete": "Delete",
   "common.reject": "Reject",
@@ -432,7 +431,7 @@
   "volume_review.choices_aria": "Decision for this entry",
   "volume_review.comment": "Comment (optional)",
   "volume_review.no_choice": "This entry cannot be changed here.",
-  "volume_review.accept": "Accept volume",
+  "volume_review.accept": "Approve",
   "volume_review.type_publisher": "Publisher",
   "volume_review.type_studio": "Studio",
   "volume_review.type_person": "Person",
@@ -487,7 +486,7 @@
   "volume_reject.choice_reject_return": "Reject and return for changes",
   "volume_reject.choice_reject_remove": "Reject and remove",
   "volume_reject.submit": "Reject volume",
-  "volume_review.reject": "Reject this volume",
+  "volume_review.reject": "Reject",
   "volume_review.err_return_not_enabled": "Returning a volume for changes is not turned on in this environment. Choose Reject and remove, or leave the volume in review. Nothing has changed.",
   "volume_reject.confirm": "Reject this volume? A volume or entry you chose to remove can't be restored from here.",
   "volume_reject.confirm_cancel": "Go back",
@@ -520,5 +519,10 @@
   "my_submissions.draft_expired": "expired",
   "my_submissions.new_volume": "Add a volume",
   "my_submissions.load_failed": "This part could not be loaded. Nothing has changed; try again.",
-  "volume_new.submitted_my_submissions": "See my submissions"
+  "volume_new.submitted_my_submissions": "See my submissions",
+  "review_queue.actions": "Action",
+  "review_queue.review": "Review",
+  "volume_review.approve_help": "Approve publishes this volume with the entry choices below. Reject closes it instead.",
+  "version_detail.back_queue": "Back to the review queue",
+  "version_detail.back_mine": "Back to my submissions"
 }

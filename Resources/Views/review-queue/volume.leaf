@@ -22,12 +22,18 @@
 			#if(version.format):
 				<p><strong>#(meta.l10n.version_detail.format_label)</strong> #(version.format)</p>
 			#endif
-			#if(version.hasSubmittedBy):
-				<p>#(meta.l10n.version_detail.submitted_prefix)#(version.submittedBy)</p>
+			#if(hasSubmitter):
+				<p>#(meta.l10n.version_detail.submitted_prefix)<span title="#(submitterTitle)">#(submitter)</span></p>
 			#endif
 		</div>
 
-		<form method="post" action="#(actionURL)">
+		<div class="detail-block review-actions">
+			<p>#(meta.l10n.volume_review.approve_help)</p>
+			<button type="submit" form="review-form" class="btn btn-primary">#(meta.l10n.volume_review.accept)</button>
+			<a class="btn btn-secondary" href="#(rejectURL)">#(meta.l10n.volume_review.reject)</a>
+		</div>
+
+		<form id="review-form" method="post" action="#(actionURL)">
 			#if(hasEntries):
 				<h3>#(meta.l10n.volume_review.entries_heading)</h3>
 				<p>#(meta.l10n.volume_review.entries_help)</p>
@@ -50,8 +56,6 @@
 					</fieldset>
 				#endfor
 			#endif
-			<button type="submit" class="btn btn-primary">#(meta.l10n.volume_review.accept)</button>
-			<a class="btn btn-secondary" href="#(rejectURL)">#(meta.l10n.volume_review.reject)</a>
 		</form>
 	#endexport
 #endextend

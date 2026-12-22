@@ -343,3 +343,15 @@ func rejectVersionReview(req: Request, path: String) async throws -> Response {
     return req.redirect(to: "\(req.basePath)\(path)/\(id)")
   }
 }
+
+/// How a submitter is shown to a reviewer: their name when the API gave one, else the first eight
+/// characters of the ID (never the whole ID, which means nothing to a person). `title` carries the
+/// full ID for a tooltip.
+func submitterDisplay(name: String?, id: String?) -> (label: String, title: String) {
+  let id = id ?? ""
+  if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+    return (name, id)
+  }
+  let tail = id.split(separator: "|", maxSplits: 1).last.map(String.init) ?? id
+  return (String(tail.prefix(8)), id)
+}

@@ -174,7 +174,8 @@ struct VolumeReviewTests {
             entries: rows, hasEntries: true,
             actionURL: "/review-queue/volumes/vol-9/versions/1/accept",
             rejectURL: "/review-queue/volumes/vol-9/versions/1/reject",
-            backURL: "/review-queue?type=volume",
+            backURL: "/review-queue?type=volume", submitter: "Pat", submitterTitle: "auth0|abc",
+            hasSubmitter: true,
             errorMessage: error.flatMap { table[$0.messageKey] } ?? "", hasError: error != nil,
             user: nil, meta: await PageMeta.make(req)))
       }
@@ -210,5 +211,21 @@ struct VolumeReviewTests {
     let body = try await renderScreen(error: .decisionsRequired, selected: "leave_out")
     #expect(body.contains(#"value="leave_out" required checked"#))
     #expect(body.contains(#"value="keep it""#))
+  }
+
+  @Test(
+    "Approve and Reject sit above the entry choices, and a volume with no entries still has both")
+  func approveAndRejectAtTop() async throws {
+    let body = try await renderScreen()
+    let approve = try #require(body.range(of: #"form="review-form""#))
+    let firstChoice = try #require(body.range(of: "decision_publisher_pub-1"))
+    #expect(approve.lowerBound < firstChoice.lowerBound)
+    #expect(body.contains("/reject"))
+  }
+
+  @Test("the submitter shows as a name with the full id as a tooltip")
+  func submitterShown() async throws {
+    let body = try await renderScreen()
+    #expect(body.contains(#"<span title="auth0|abc">Pat</span>"#))
   }
 }

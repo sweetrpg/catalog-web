@@ -308,12 +308,19 @@ struct VolumesController: RouteCollection {
         throw Abort(.notFound)
       }
 
+      // The history page needs a published volume; a pending one has none, so the back link
+      // goes to where the visitor came from instead of a page that would answer 404.
+      let published = (try? await req.catalogAPI.fetchVolume(id: volumeID)) != nil
+      let backKind =
+        published ? "history" : (canReview(sessionUser?.roles ?? []) ? "queue" : "mine")
+
       return try await req.view.render(
         "version-detail",
         VersionDetailContext(
           volumeID: volumeID,
           version: LeafVersionDetail(versionAttributes),
           canRollback: canRollback(sessionUser?.roles ?? []),
+          backKind: backKind,
           user: sessionUser.map(LeafUser.init),
           meta: await PageMeta.make(req)
         ))

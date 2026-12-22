@@ -279,3 +279,50 @@ struct VersionTests {
     #expect(body.contains("Submitted on "))
   }
 }
+
+@Suite("Version pages")
+struct VersionPageLinkTests {
+  private func renderDetail(state: String, canRollback: Bool, backKind: String) async throws
+    -> String
+  {
+    var body = ""
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("t") { req async throws -> View in
+        try await req.view.render(
+          "version-detail",
+          VersionDetailContext(
+            volumeID: "1", version: LeafVersionDetail(testVersion(version: 2, state: state)),
+            canRollback: canRollback, backKind: backKind, user: nil, meta: await PageMeta.make(req))
+        )
+      }
+      try await app.testing().test(.GET, "t") { body = $0.body.string }
+    }
+    return body
+  }
+
+  @Test(
+    "Restore shows for an archived version only, and only with rollback rights",
+    arguments: [
+      ("archived", true, true), ("live", true, false), ("submitted", true, false),
+      ("rejected", true, false), ("returned", true, false), ("archived", false, false),
+    ] as [(String, Bool, Bool)])
+  func restoreOnlyForArchived(state: String, canRollback: Bool, shown: Bool) async throws {
+    let body = try await renderDetail(state: state, canRollback: canRollback, backKind: "history")
+    #expect(body.contains("/volumes/1/versions/2/restore") == shown)
+  }
+
+  @Test(
+    "the back link goes to history, the review screen, or my submissions, never history for a pending volume"
+  )
+  func backLinks() async throws {
+    let history = try await renderDetail(state: "live", canRollback: false, backKind: "history")
+    #expect(history.contains(#"href="/volumes/1/versions""#))
+    let queue = try await renderDetail(state: "submitted", canRollback: false, backKind: "queue")
+    #expect(queue.contains(#"href="/review-queue/volumes/1/versions/2""#))
+    #expect(!queue.contains(#"href="/volumes/1/versions""#))
+    let mine = try await renderDetail(state: "submitted", canRollback: false, backKind: "mine")
+    #expect(mine.contains(#"href="/my-submissions""#))
+    #expect(!mine.contains(#"href="/volumes/1/versions""#))
+  }
+}
