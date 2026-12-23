@@ -159,7 +159,7 @@ struct MySubmissionsTests {
       (.conflict, .failed(.stateChanged)), (.badRequest, .failed(.invalidRequest)),
       (.gatewayTimeout, .failed(.outcomeUnknown)), (.internalServerError, .failed(.outcomeUnknown)),
       (.badGateway, .failed(.outcomeUnknown)), (.serviceUnavailable, .failed(.outcomeUnknown)),
-      (.tooManyRequests, .failed(.outcomeUnknown)),
+      (.tooManyRequests, .failed(.tooManyRequests)),
     ])
   func classifiesWithdraw(status: HTTPStatus, expected: WithdrawOutcome) {
     #expect(WithdrawOutcome.classify(status: status) == expected)
@@ -297,6 +297,7 @@ struct MySubmissionsTests {
       (.forbidden, "do not have permission"),
       (.internalServerError, "may already have been changed"),
       (.badGateway, "may already have been changed"),
+      (.tooManyRequests, "nothing was changed"),
     ])
   func failureThroughTheRoute(action: String, outcome: (HTTPStatus, String)) async throws {
     let (status, message) = outcome
@@ -344,22 +345,25 @@ struct MySubmissionsTests {
     }
   }
 
-  @Test("a slow answer is reported as an unknown outcome, 422")
-  func withdrawTimesOut() async throws {
+  @Test(
+    "a slow answer is reported as an unknown outcome, 422", arguments: ["withdraw", "pull-back"])
+  func timesOut(action: String) async throws {
     try await withFakeCatalogAPI(status: .ok, delay: .seconds(2)) { app, _ in
       try register(app, timeout: .milliseconds(200))
-      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/withdraw") { res in
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/\(action)") { res in
         #expect(res.status == .unprocessableEntity)
         #expect(res.body.string.contains("may already have been changed"))
       }
     }
   }
 
-  @Test("a connection dropped mid-answer is reported as an unknown outcome, 422")
-  func withdrawTransportError() async throws {
+  @Test(
+    "a connection dropped mid-answer is reported as an unknown outcome, 422",
+    arguments: ["withdraw", "pull-back"])
+  func transportError(action: String) async throws {
     try await withFakeCatalogAPI(status: .ok, dropConnection: true) { app, _ in
       try register(app, timeout: .seconds(5))
-      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/withdraw") { res in
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/\(action)") { res in
         #expect(res.status == .unprocessableEntity)
         #expect(res.body.string.contains("may already have been changed"))
       }
@@ -489,20 +493,25 @@ struct MySubmissionsTests {
           "catalog:review-queue-totals", value: ["volume": 3], ttlSeconds: 60)
         await req.cacheService.set(
           "catalog:review-queue-totals-last-known", value: ["volume": 3], ttlSeconds: 60)
+        await req.cacheService.set(
+          "catalog:review-queue-totals-failed:abc", value: true, ttlSeconds: 30)
         return "ok"
       }
       app.get("cached") { req async -> String in
         let fresh: [String: Int]? = await req.cacheService.get("catalog:review-queue-totals")
         let known: [String: Int]? = await req.cacheService.get(
           "catalog:review-queue-totals-last-known")
-        return "\(fresh == nil) \(known == nil)"
+        let failed: Bool? = await req.cacheService.get("catalog:review-queue-totals-failed:abc")
+        return "\(fresh == nil) \(known == nil) \(failed == nil)"
       }
       try await app.testing().test(.GET, "seed") { _ in }
-      try await app.testing().test(.GET, "cached") { #expect($0.body.string == "false false") }
+      try await app.testing().test(.GET, "cached") {
+        #expect($0.body.string == "false false false")
+      }
       try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/\(action)") {
         #expect($0.status == .seeOther)
       }
-      try await app.testing().test(.GET, "cached") { #expect($0.body.string == "true true") }
+      try await app.testing().test(.GET, "cached") { #expect($0.body.string == "true true true") }
     }
   }
 
