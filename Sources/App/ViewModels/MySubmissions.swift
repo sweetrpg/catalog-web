@@ -88,6 +88,8 @@ let submissionRoutePlurals = [
 enum WithdrawFailure: String, Equatable, CaseIterable {
   case notFound
   case stateChanged
+  /// A resubmit refused with 409: a newer version was already submitted.
+  case alreadyResubmitted
   case invalidRequest
   case forbidden
   /// catalog-api refused before acting (rate limit): nothing changed.
@@ -103,6 +105,7 @@ enum WithdrawFailure: String, Equatable, CaseIterable {
     switch self {
     case .notFound: "my_submissions.err_not_found"
     case .stateChanged: "my_submissions.err_state_changed"
+    case .alreadyResubmitted: "my_submissions.err_already_resubmitted"
     case .invalidRequest: "my_submissions.err_invalid"
     case .forbidden: "my_submissions.err_forbidden"
     case .tooManyRequests: "my_submissions.err_too_many"
@@ -124,7 +127,8 @@ enum WithdrawOutcome: Equatable {
   case signInRequired
   case failed(WithdrawFailure)
 
-  /// Reads a `POST .../retract` response: `200` with `{version, state}`.
+  /// Reads a retract, pull-back, or resubmit response: `200` (retract, pull-back) or `202`
+  /// (resubmit) is done.
   static func classify(status: HTTPStatus) -> WithdrawOutcome {
     switch status {
     case .ok, .accepted: .done

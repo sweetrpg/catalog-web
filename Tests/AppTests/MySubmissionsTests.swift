@@ -154,7 +154,7 @@ struct MySubmissionsTests {
   @Test(
     "a retract answer maps to one outcome, and no failure is a status the ingress replaces",
     arguments: [
-      (HTTPStatus.ok, WithdrawOutcome.done), (.unauthorized, .signInRequired),
+      (HTTPStatus.ok, WithdrawOutcome.done), (.accepted, .done), (.unauthorized, .signInRequired),
       (.forbidden, .failed(.forbidden)), (.notFound, .failed(.notFound)),
       (.conflict, .failed(.stateChanged)), (.badRequest, .failed(.invalidRequest)),
       (.gatewayTimeout, .failed(.outcomeUnknown)), (.internalServerError, .failed(.outcomeUnknown)),
@@ -302,7 +302,8 @@ struct MySubmissionsTests {
       (.tooManyRequests, "nothing was changed"),
     ])
   func failureThroughTheRoute(action: String, outcome: (HTTPStatus, String)) async throws {
-    let (status, message) = outcome
+    let (status, expected) = outcome
+    let message = status == .conflict && action == "resubmit" ? "newer version" : expected
     try await withFakeCatalogAPI(status: status) { app, seen in
       try register(app, timeout: .seconds(5))
       try await app.testing().test(.POST, "my-submissions/publisher/pub-3/2/\(action)") { res in
@@ -353,7 +354,7 @@ struct MySubmissionsTests {
   func timesOut(action: String) async throws {
     try await withFakeCatalogAPI(status: .ok, delay: .seconds(2)) { app, _ in
       try register(app, timeout: .milliseconds(200))
-      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/\(action)") { res in
+      try await app.testing().test(.POST, "my-submissions/publisher/pub-1/1/\(action)") { res in
         #expect(res.status == .unprocessableEntity)
         #expect(res.body.string.contains("may already have been changed"))
       }
@@ -366,7 +367,7 @@ struct MySubmissionsTests {
   func transportError(action: String) async throws {
     try await withFakeCatalogAPI(status: .ok, dropConnection: true) { app, _ in
       try register(app, timeout: .seconds(5))
-      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/\(action)") { res in
+      try await app.testing().test(.POST, "my-submissions/publisher/pub-1/1/\(action)") { res in
         #expect(res.status == .unprocessableEntity)
         #expect(res.body.string.contains("may already have been changed"))
       }
@@ -488,7 +489,7 @@ struct MySubmissionsTests {
     "a withdraw or pull back that succeeds drops the cached review-queue badge counts",
     arguments: ["withdraw", "pull-back", "resubmit"])
   func successForgetsBadgeCounts(action: String) async throws {
-    try await withFakeCatalogAPI(status: .ok) { app, _ in
+    try await withFakeCatalogAPI(status: action == "resubmit" ? .accepted : .ok) { app, _ in
       app.memoryCache = NIOLockedValueBox([:])
       try register(app, timeout: .seconds(5))
       app.get("seed") { req async -> String in
@@ -511,7 +512,7 @@ struct MySubmissionsTests {
       try await app.testing().test(.GET, "cached") {
         #expect($0.body.string == "false false false")
       }
-      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/\(action)") {
+      try await app.testing().test(.POST, "my-submissions/publisher/pub-1/1/\(action)") {
         #expect($0.status == .seeOther)
       }
       try await app.testing().test(.GET, "cached") { #expect($0.body.string == "true true true") }
@@ -560,7 +561,7 @@ struct MySubmissionsTests {
 
   @Test("resubmit posts an empty change set to catalog-api's resubmit route and accepts a 202")
   func resubmitSucceeds() async throws {
-    try await withFakeCatalogAPI(status: .ok) { app, seen in
+    try await withFakeCatalogAPI(status: .accepted) { app, seen in
       try register(app, timeout: .seconds(5))
       try await app.testing().test(.POST, "my-submissions/publisher/pub-3/2/resubmit") { res in
         #expect(res.status == .seeOther)
@@ -570,6 +571,29 @@ struct MySubmissionsTests {
       #expect(call?.path == "/publishers/pub-3/versions/2/resubmit")
       #expect(call?.body == "{}")
       #expect(call?.authorization == "Bearer tok-123")
+    }
+  }
+
+  @Test("a hand-crafted volume resubmit is a 404 and never reaches catalog-api")
+  func volumeResubmitRefused() async throws {
+    try await withFakeCatalogAPI(status: .accepted) { app, seen in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/2/resubmit") {
+        #expect($0.status == .notFound)
+      }
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+  }
+
+  @Test("a resubmit refused with 409 says a newer version was already sent, as 422")
+  func resubmitConflict() async throws {
+    try await withFakeCatalogAPI(status: .conflict) { app, _ in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/publisher/pub-3/2/resubmit") { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains("newer version"))
+        #expect(!res.body.string.contains("no longer waiting"))
+      }
     }
   }
 

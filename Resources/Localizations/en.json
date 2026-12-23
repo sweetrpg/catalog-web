@@ -531,6 +531,7 @@
   "my_submissions.confirm_cancel": "Keep it",
   "my_submissions.withdraw_accept": "Withdraw",
   "my_submissions.err_not_found": "That submission was not found. It may already have been withdrawn or reviewed.",
+  "my_submissions.err_already_resubmitted": "A newer version of that submission was already sent to review, so this one cannot be resubmitted. Its current state is shown below.",
   "my_submissions.err_state_changed": "That submission is no longer waiting for review, so it cannot be changed this way. Its current state is shown below.",
   "my_submissions.err_too_many": "Too many requests right now, so nothing was changed. Wait a moment and try again.",
   "my_submissions.err_invalid": "That submission could not be changed. Nothing has changed.",
