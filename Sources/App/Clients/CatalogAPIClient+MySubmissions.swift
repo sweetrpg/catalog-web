@@ -35,4 +35,22 @@ extension CatalogAPIClientService {
       try await getJSON("/volume-drafts", as: [VolumeDraft].self, token: token)
     }
   }
+
+  /// Takes the caller's own submission out of the queue. A transport error propagates: the
+  /// submission may already be withdrawn.
+  func withdrawSubmission(type: String, recordID: String, version: Int, token: String) async throws
+    -> WithdrawOutcome
+  {
+    try await withSpan("withdraw-submission") { _ in
+      guard let plural = submissionRoutePlurals[type],
+        let id = recordID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+      else { throw Abort(.badRequest) }
+      let uri = URI(
+        string: "\(req.backendConfig.catalogAPIURL)/\(plural)/\(id)/versions/\(version)/retract")
+      let response = try await req.client.post(uri) {
+        $0.headers.bearerAuthorization = BearerAuthorization(token: token)
+      }
+      return WithdrawOutcome.classify(status: response.status)
+    }
+  }
 }

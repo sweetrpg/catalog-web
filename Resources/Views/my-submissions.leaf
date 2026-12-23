@@ -10,6 +10,10 @@
 			</div>
 		</section>
 
+		#if(hasError):
+			<p class="form-error" role="alert">#(errorMessage)</p>
+		#endif
+
 		<section class="detail-block">
 			<h3>#(meta.l10n.my_submissions.slots)</h3>
 			#if(capsFailed):
@@ -37,6 +41,7 @@
 								<th scope="col">#(typeLabel)</th>
 								<th scope="col">#(meta.l10n.my_submissions.state)</th>
 								<th scope="col">#(meta.l10n.review_queue.submitted_on)</th>
+								<th scope="col">#(meta.l10n.my_submissions.actions)</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -45,6 +50,18 @@
 									<td>#if(row.hasURL):<a href="#(row.url)">#(row.title)</a>#else:#(row.title)#endif</td>
 									<td>#(row.stateLabel)</td>
 									<td>#(row.submittedOn)</td>
+									<td>#if(row.canWithdraw):
+									<form method="post" action="#(row.withdrawURL)" data-confirm-host>
+									<button type="submit" class="btn btn-secondary" data-confirm-dialog="#(row.dialogID)">#(meta.l10n.my_submissions.withdraw)</button>
+									<dialog id="#(row.dialogID)" class="confirm-dialog" aria-labelledby="#(row.dialogID)-text">
+									<p id="#(row.dialogID)-text">#(meta.l10n.my_submissions.withdraw_confirm)</p>
+									<div class="confirm-dialog-actions">
+									<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.my_submissions.withdraw_cancel)</button>
+									<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.my_submissions.withdraw_accept)</button>
+									</div>
+									</dialog>
+									</form>
+									#endif</td>
 								</tr>
 							#endfor
 						</tbody>
@@ -68,6 +85,7 @@
 								<th scope="col">#(meta.l10n.my_submissions.state)</th>
 								<th scope="col">#(meta.l10n.review_queue.submitted_on)</th>
 								<th scope="col">#(meta.l10n.my_submissions.reviewer_note)</th>
+								<th scope="col">#(meta.l10n.my_submissions.actions)</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -77,6 +95,18 @@
 									<td>#(row.stateLabel)</td>
 									<td>#(row.submittedOn)</td>
 									<td>#if(row.hasNote):#(row.note)#else:&ndash;#endif</td>
+									<td>#if(row.canWithdraw):
+									<form method="post" action="#(row.withdrawURL)" data-confirm-host>
+									<button type="submit" class="btn btn-secondary" data-confirm-dialog="#(row.dialogID)">#(meta.l10n.my_submissions.withdraw)</button>
+									<dialog id="#(row.dialogID)" class="confirm-dialog" aria-labelledby="#(row.dialogID)-text">
+									<p id="#(row.dialogID)-text">#(meta.l10n.my_submissions.withdraw_confirm)</p>
+									<div class="confirm-dialog-actions">
+									<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.my_submissions.withdraw_cancel)</button>
+									<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.my_submissions.withdraw_accept)</button>
+									</div>
+									</dialog>
+									</form>
+									#endif</td>
 								</tr>
 							#endfor
 						</tbody>
@@ -104,5 +134,6 @@
 			#endif
 			<p><a class="btn btn-secondary" href="#(newVolumeURL)">#(meta.l10n.my_submissions.new_volume)</a></p>
 		</section>
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/confirm-dialog.js"></script>
 	#endexport
 #endextend

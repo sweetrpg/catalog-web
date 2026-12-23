@@ -147,4 +147,99 @@ struct MySubmissionsTests {
       pendingQueueURL(base: "http://api", type: "person", start: 100, limit: 30, ownOnly: false)
         == "http://api/review-queue/pending?type=person&start=100&limit=30")
   }
+
+  // MARK: withdraw
+
+  @Test(
+    "a retract answer maps to done or one failure, and none is a status the ingress replaces",
+    arguments: [
+      (HTTPStatus.ok, WithdrawOutcome.done),
+      (.unauthorized, .failed(.forbidden)), (.forbidden, .failed(.forbidden)),
+      (.notFound, .failed(.notFound)), (.conflict, .failed(.stateChanged)),
+      (.badRequest, .failed(.invalidRequest)), (.gatewayTimeout, .failed(.outcomeUnknown)),
+      (.internalServerError, .failed(.unavailable)), (.badGateway, .failed(.unavailable)),
+      (.serviceUnavailable, .failed(.unavailable)),
+    ])
+  func classifiesWithdraw(status: HTTPStatus, expected: WithdrawOutcome) {
+    #expect(WithdrawOutcome.classify(status: status) == expected)
+    if case .failed(let failure) = expected {
+      #expect(!ingressInterceptedStatuses.contains(failure.httpStatus.code))
+    }
+  }
+
+  @Test("every withdraw failure has a message")
+  func withdrawMessagesExist() {
+    if I18n.tables.isEmpty { try? I18n.loadTables() }
+    let table = I18n.tables["en"] ?? [:]
+    for failure in WithdrawFailure.allCases {
+      #expect(table[failure.messageKey] != nil, "\(failure)")
+    }
+  }
+
+  @Test("only a submission that waits or was returned can be withdrawn, and its URL names the type")
+  func withdrawRows() {
+    func row(_ state: String, type: String = "publisher") -> LeafOwnSubmission {
+      leafOwnSubmission(
+        recordId: "pub-3", version: 2, title: "Alpha", state: state, submittedAt: nil, note: nil,
+        type: type, basePath: "/catalog", stateLabel: state)
+    }
+    #expect(row("submitted").canWithdraw)
+    #expect(row("returned").canWithdraw)
+    for state in ["rejected", "withdrawn", "live", "partially_accepted"] {
+      #expect(!row(state).canWithdraw, "\(state)")
+      #expect(row(state).withdrawURL.isEmpty, "\(state)")
+    }
+    #expect(row("submitted").withdrawURL == "/catalog/my-submissions/publisher/pub-3/2/withdraw")
+    #expect(row("submitted").dialogID == "withdraw-pub-3-2")
+  }
+
+  @Test("every record type has a route segment")
+  func routePlurals() {
+    #expect(Set(submissionRoutePlurals.keys) == Set(reviewQueueTypes))
+  }
+
+  @Test("the page offers Withdraw with a confirm dialog on open rows, and shows a failure as 422")
+  func rendersWithdrawAndFailure() async throws {
+    let open = try decode(
+      PendingQueuePage.self,
+      """
+      {"items":[{"record":{"id":"v","recordId":"vol-1","version":1,"title":"Rusthaven",
+      "submittedBy":"abc","submittedAt":"2026-12-16T20:01:02Z"}}],"total":1}
+      """)
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("t") { req async throws -> Response in
+        if I18n.tables.isEmpty { try? I18n.loadTables() }
+        let c = MySubmissionsController.context(
+          type: "volume", table: I18n.tables["en"] ?? [:], basePath: "/catalog", caps: [],
+          open: open, decided: try decode(DecidedPage.self, decidedJSON), drafts: [], user: user,
+          meta: await PageMeta.make(req), error: .stateChanged)
+        let view = try await req.view.render("my-submissions", c)
+        let response = try await view.encodeResponse(for: req)
+        response.status = WithdrawFailure.stateChanged.httpStatus
+        return response
+      }
+      try await app.testing().test(.GET, "t") { res in
+        let body = res.body.string
+        #expect(res.status == .unprocessableEntity)
+        #expect(body.contains(#"action="/catalog/my-submissions/volume/vol-1/1/withdraw""#))
+        #expect(body.contains(#"data-confirm-dialog="withdraw-vol-1-1""#))
+        #expect(body.contains(#"<dialog id="withdraw-vol-1-1""#))
+        #expect(body.contains(#"action="/catalog/my-submissions/volume/vol-1/2/withdraw""#))
+        #expect(!body.contains("/vol-2/1/withdraw"))
+        #expect(body.contains("no longer waiting for review"))
+      }
+    }
+  }
+
+  @Test("a signed-out visitor posting a withdraw is sent to log in")
+  func anonymousWithdrawIsRedirected() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      try app.register(collection: MySubmissionsController())
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/withdraw") {
+        #expect($0.status == .seeOther)
+      }
+    }
+  }
 }

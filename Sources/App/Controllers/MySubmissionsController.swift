@@ -11,6 +11,7 @@ struct MySubmissionsController: RouteCollection {
 
   func boot(routes: RoutesBuilder) throws {
     routes.get("my-submissions", use: show)
+    routes.post("my-submissions", ":type", ":recordID", ":version", "withdraw", use: withdraw)
   }
 
   @Sendable
@@ -22,31 +23,67 @@ struct MySubmissionsController: RouteCollection {
 
       let requested = req.query[String.self, at: "type"] ?? "volume"
       let type = reviewQueueTypes.contains(requested) ? requested : "volume"
-      let token = user.accessToken
-      let client = req.catalogAPI
-      async let caps = try? await client.fetchMySubmissionCaps(token: token)
-      // Bounded like the other sections: a slow answer shows as a failed section.
-      async let open = withTimeout(.seconds(3)) {
-        try await client.fetchPendingQueue(
-          type: type, start: 0, limit: Self.pageSize, token: token, ownOnly: true)
-      }
-      async let decided = try? await client.fetchMyDecided(
-        type: type, start: 0, limit: Self.pageSize, token: token)
-      async let drafts = try? await client.fetchMyVolumeDrafts(token: token)
-
-      let table = I18n.table(for: req)
-      let context = Self.context(
-        type: type, table: table, basePath: req.basePath, caps: await caps, open: await open,
-        decided: await decided, drafts: await drafts, user: user, meta: meta)
-      let view = try await req.view.render("my-submissions", context)
-      return try await view.encodeResponse(for: req)
+      return try await render(req, type: type, user: user, meta: meta, error: nil)
     }
+  }
+
+  /// Takes one of the caller's submissions out of the queue. A failure shows the page again with
+  /// the reason, answered 422 so the ingress keeps the page.
+  @Sendable
+  func withdraw(req: Request) async throws -> Response {
+    try await withSpan("my-submissions-withdraw") { _ in
+      let meta = await PageMeta.make(req)
+      guard let user = await req.currentUser else { return req.redirect(to: meta.loginURL) }
+      guard canEdit(user.roles) else { throw Abort(.forbidden) }
+      guard let type = req.parameters.get("type"), reviewQueueTypes.contains(type),
+        let recordID = req.parameters.get("recordID"),
+        let version = req.parameters.get("version", as: Int.self)
+      else { throw Abort(.notFound) }
+
+      // A timeout or a transport error leaves the outcome unknown: the request may have landed.
+      let outcome =
+        await withTimeout(.seconds(10)) {
+          try await req.catalogAPI.withdrawSubmission(
+            type: type, recordID: recordID, version: version, token: user.accessToken)
+        } ?? .failed(.outcomeUnknown)
+      switch outcome {
+      case .done:
+        return req.redirect(to: "\(req.basePath)/my-submissions?type=\(type)")
+      case .failed(let failure):
+        return try await render(req, type: type, user: user, meta: meta, error: failure)
+      }
+    }
+  }
+
+  private func render(
+    _ req: Request, type: String, user: SessionUser, meta: PageMeta, error: WithdrawFailure?
+  ) async throws -> Response {
+    let token = user.accessToken
+    let client = req.catalogAPI
+    async let caps = try? await client.fetchMySubmissionCaps(token: token)
+    // Bounded like the other sections: a slow answer shows as a failed section.
+    async let open = withTimeout(.seconds(3)) {
+      try await client.fetchPendingQueue(
+        type: type, start: 0, limit: Self.pageSize, token: token, ownOnly: true)
+    }
+    async let decided = try? await client.fetchMyDecided(
+      type: type, start: 0, limit: Self.pageSize, token: token)
+    async let drafts = try? await client.fetchMyVolumeDrafts(token: token)
+
+    let table = I18n.table(for: req)
+    let context = Self.context(
+      type: type, table: table, basePath: req.basePath, caps: await caps, open: await open,
+      decided: await decided, drafts: await drafts, user: user, meta: meta, error: error)
+    let view = try await req.view.render("my-submissions", context)
+    let response = try await view.encodeResponse(for: req)
+    response.status = error?.httpStatus ?? .ok
+    return response
   }
 
   static func context(
     type: String, table: [String: String], basePath: String, caps: [CapUsage]?,
     open: PendingQueuePage?, decided: DecidedPage?, drafts: [VolumeDraft]?, user: SessionUser,
-    meta: PageMeta
+    meta: PageMeta, error: WithdrawFailure? = nil
   ) -> MySubmissionsContext {
     func label(_ key: String) -> String { table[key] ?? key }
     let capRows = (caps ?? []).map {
@@ -87,6 +124,8 @@ struct MySubmissionsController: RouteCollection {
       decided: LeafSubmissionSection(
         items: decidedRows, hasItems: !decidedRows.isEmpty, loadFailed: decided == nil),
       drafts: draftRows, hasDrafts: !draftRows.isEmpty, draftsFailed: drafts == nil,
-      newVolumeURL: "\(basePath)/volumes/new", user: LeafUser(user), meta: meta)
+      newVolumeURL: "\(basePath)/volumes/new",
+      errorMessage: error.flatMap { table[$0.messageKey] } ?? "", hasError: error != nil,
+      user: LeafUser(user), meta: meta)
   }
 }
