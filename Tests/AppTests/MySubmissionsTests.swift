@@ -230,23 +230,27 @@ struct MySubmissionsTests {
     let fake = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
     fake.http.server.configuration.hostname = "127.0.0.1"
     fake.http.server.configuration.port = 0
-    fake.post(":plural", ":id", "versions", ":version", "retract") { req async throws -> Response in
-      seen.withLockedValue {
-        $0.append(
-          Seen(
-            method: req.method.rawValue, path: req.url.path,
-            authorization: req.headers.first(name: .authorization) ?? ""))
-      }
-      if delay > .zero { try await Task.sleep(for: delay) }
-      if dropConnection {
-        // The body stream fails after the headers, which closes the connection mid-response.
+    for segment in ["retract", "pull-back"] {
+      fake.post(":plural", ":id", "versions", ":version", PathComponent(stringLiteral: segment)) {
+        req async throws -> Response in
+        seen.withLockedValue {
+          $0.append(
+            Seen(
+              method: req.method.rawValue, path: req.url.path,
+              authorization: req.headers.first(name: .authorization) ?? ""))
+        }
+        if delay > .zero { try await Task.sleep(for: delay) }
+        if dropConnection {
+          // The body stream fails after the headers, which closes the connection mid-response.
+          return Response(
+            status: .ok, headers: ["content-length": "100"],
+            body: .init(stream: { writer in _ = writer.write(.error(Abort(.internalServerError))) })
+          )
+        }
         return Response(
-          status: .ok, headers: ["content-length": "100"],
-          body: .init(stream: { writer in _ = writer.write(.error(Abort(.internalServerError))) }))
+          status: status, headers: ["content-type": "application/json"],
+          body: .init(string: #"{"version":1,"state":"withdrawn"}"#))
       }
-      return Response(
-        status: status, headers: ["content-type": "application/json"],
-        body: .init(string: #"{"version":1,"state":"withdrawn"}"#))
     }
     fake.get("**") { _ -> Response in Response(status: .internalServerError) }
     do { try await fake.startup() } catch {
@@ -288,10 +292,10 @@ struct MySubmissionsTests {
     arguments: [
       (HTTPStatus.notFound, "was not found"),
       (.conflict, "no longer waiting for review"),
-      (.badRequest, "could not be withdrawn"),
+      (.badRequest, "could not be changed"),
       (.forbidden, "do not have permission"),
-      (.internalServerError, "may already be withdrawn"),
-      (.badGateway, "may already be withdrawn"),
+      (.internalServerError, "may already have been changed"),
+      (.badGateway, "may already have been changed"),
     ])
   func withdrawThroughTheRoute(status: HTTPStatus, message: String) async throws {
     try await withFakeCatalogAPI(status: status) { app, seen in
@@ -338,7 +342,7 @@ struct MySubmissionsTests {
       try register(app, timeout: .milliseconds(200))
       try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/withdraw") { res in
         #expect(res.status == .unprocessableEntity)
-        #expect(res.body.string.contains("may already be withdrawn"))
+        #expect(res.body.string.contains("may already have been changed"))
       }
     }
   }
@@ -349,7 +353,7 @@ struct MySubmissionsTests {
       try register(app, timeout: .seconds(5))
       try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/withdraw") { res in
         #expect(res.status == .unprocessableEntity)
-        #expect(res.body.string.contains("may already be withdrawn"))
+        #expect(res.body.string.contains("may already have been changed"))
       }
     }
   }
@@ -417,6 +421,50 @@ struct MySubmissionsTests {
         #expect(body.contains(#"<dialog id="withdraw-vol-1-1""#))
         #expect(body.contains(#"action="/catalog/my-submissions/volume/vol-1/2/withdraw""#))
         #expect(!body.contains("/vol-2/1/withdraw"))
+        #expect(body.contains(#"action="/catalog/my-submissions/volume/vol-1/1/pull-back""#))
+        #expect(body.contains(#"<dialog id="pull-back-vol-1-1""#))
+        #expect(!body.contains("/vol-1/2/pull-back"))
+      }
+    }
+  }
+
+  @Test("only a submission waiting for review can be pulled back")
+  func pullBackRows() {
+    func row(_ state: String) -> LeafOwnSubmission {
+      leafOwnSubmission(
+        recordId: "pub-3", version: 2, title: "Alpha", state: state, submittedAt: nil, note: nil,
+        type: "publisher", basePath: "/catalog", stateLabel: state)
+    }
+    #expect(row("submitted").canPullBack)
+    #expect(row("submitted").pullBackURL == "/catalog/my-submissions/publisher/pub-3/2/pull-back")
+    for state in ["returned", "rejected", "withdrawn", "live", "partially_accepted"] {
+      #expect(!row(state).canPullBack, "\(state)")
+      #expect(row(state).pullBackURL.isEmpty, "\(state)")
+    }
+  }
+
+  @Test("pull back calls catalog-api's pull-back route with the caller's token and redirects")
+  func pullBackSucceeds() async throws {
+    try await withFakeCatalogAPI(status: .ok) { app, seen in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/3/pull-back") { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location) == "/my-submissions?type=volume")
+      }
+      let call = seen.withLockedValue { $0.first }
+      #expect(call?.path == "/volumes/vol-1/versions/3/pull-back")
+      #expect(call?.method == "POST")
+      #expect(call?.authorization == "Bearer tok-123")
+    }
+  }
+
+  @Test("a pull back the API refuses shows the page again as 422")
+  func pullBackConflict() async throws {
+    try await withFakeCatalogAPI(status: .conflict) { app, _ in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/3/pull-back") { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains("no longer waiting for review"))
       }
     }
   }

@@ -16,7 +16,12 @@ struct MySubmissionsController: RouteCollection {
 
   func boot(routes: RoutesBuilder) throws {
     routes.get("my-submissions", use: show)
-    routes.post("my-submissions", ":type", ":recordID", ":version", "withdraw", use: withdraw)
+    routes.post("my-submissions", ":type", ":recordID", ":version", "withdraw") {
+      try await act(.withdraw, req: $0)
+    }
+    routes.post("my-submissions", ":type", ":recordID", ":version", "pull-back") {
+      try await act(.pullBack, req: $0)
+    }
   }
 
   @Sendable
@@ -32,11 +37,10 @@ struct MySubmissionsController: RouteCollection {
     }
   }
 
-  /// Takes one of the caller's submissions out of the queue. A failure shows the page again with
+  /// Withdraws or pulls back one of the caller's submissions. A failure shows the page again with
   /// the reason, answered 422 so the ingress keeps the page.
-  @Sendable
-  func withdraw(req: Request) async throws -> Response {
-    try await withSpan("my-submissions-withdraw") { _ in
+  func act(_ action: SubmissionAction, req: Request) async throws -> Response {
+    try await withSpan("my-submissions-\(action.rawValue)") { _ in
       let meta = await PageMeta.make(req)
       guard let user = await resolveUser(req) else { return req.redirect(to: meta.loginURL) }
       guard canEdit(user.roles) else { throw Abort(.forbidden) }
@@ -48,8 +52,8 @@ struct MySubmissionsController: RouteCollection {
       // A timeout or a transport error leaves the outcome unknown: the request may have landed.
       let outcome =
         await withTimeout(withdrawTimeout) {
-          try await req.catalogAPI.withdrawSubmission(
-            type: type, recordID: recordID, version: version, token: user.accessToken)
+          try await req.catalogAPI.submissionAction(
+            action, type: type, recordID: recordID, version: version, token: user.accessToken)
         } ?? .failed(.outcomeUnknown)
       switch outcome {
       case .signInRequired:

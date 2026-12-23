@@ -50,7 +50,7 @@
 									<td>#if(row.hasURL):<a href="#(row.url)">#(row.title)</a>#else:#(row.title)#endif</td>
 									<td>#(row.stateLabel)</td>
 									<td>#(row.submittedOn)</td>
-										#extend("partials/withdraw-form")
+										#extend("partials/submission-actions")
 								</tr>
 							#endfor
 						</tbody>
@@ -84,7 +84,7 @@
 									<td>#(row.stateLabel)</td>
 									<td>#(row.submittedOn)</td>
 									<td>#if(row.hasNote):#(row.note)#else:&ndash;#endif</td>
-										#extend("partials/withdraw-form")
+										#extend("partials/submission-actions")
 								</tr>
 							#endfor
 						</tbody>

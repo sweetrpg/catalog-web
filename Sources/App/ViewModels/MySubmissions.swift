@@ -51,6 +51,20 @@ struct LeafCap: Content {
 /// States a submitter can take out of the queue (`POST .../retract`).
 let withdrawableStates: Set<String> = ["submitted", "returned"]
 
+/// What a submitter can do to a submission of theirs. `withdraw` frees its slot; `pullBack` takes
+/// it out of the queue while they revise it and keeps the slot (catalog-api withdraws instead
+/// while submission gating is off).
+enum SubmissionAction: String, CaseIterable, Sendable {
+  case withdraw
+  case pullBack = "pull-back"
+
+  /// catalog-api's route segment under `/{plural}/:id/versions/:v/`.
+  var apiSegment: String { self == .withdraw ? "retract" : "pull-back" }
+}
+
+/// States a submission can be pulled back from.
+let pullBackableStates: Set<String> = ["submitted"]
+
 /// catalog-api's route segment for each record type.
 let submissionRoutePlurals = [
   "volume": "volumes", "publisher": "publishers", "studio": "studios", "person": "persons",
@@ -64,7 +78,7 @@ enum WithdrawFailure: String, Equatable, CaseIterable {
   case stateChanged
   case invalidRequest
   case forbidden
-  /// The request may have reached catalog-api: the submission may already be withdrawn.
+  /// The request may have reached catalog-api: the submission may already have changed.
   case outcomeUnknown
 
   /// 422, because the ingress replaces 400, 401, 403, 404, 409, 413, 500, 502, 503, and 504 with
@@ -116,6 +130,9 @@ struct LeafOwnSubmission: Content {
   let hasURL: Bool
   let canWithdraw: Bool
   let withdrawURL: String
+  let canPullBack: Bool
+  let pullBackURL: String
+  let pullBackDialogID: String
   let dialogID: String
   let stateLabel: String
   let submittedOn: String
@@ -170,6 +187,10 @@ func leafOwnSubmission(
     title: title, url: url, hasURL: !url.isEmpty, canWithdraw: canWithdraw,
     withdrawURL: canWithdraw
       ? "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/withdraw" : "",
+    canPullBack: pullBackableStates.contains(state),
+    pullBackURL: pullBackableStates.contains(state)
+      ? "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/pull-back" : "",
+    pullBackDialogID: "pull-back-\(recordId)-\(version)",
     dialogID: "withdraw-\(recordId)-\(version)", stateLabel: stateLabel,
     submittedOn: dateOnly(submittedAt), note: note ?? "", hasNote: !(note ?? "").isEmpty)
 }
