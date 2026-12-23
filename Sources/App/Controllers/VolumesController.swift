@@ -105,6 +105,8 @@ struct VolumesController: RouteCollection {
         }
       }
 
+      let notice = await createdNoticeLines(req, canEdit: canEdit(roles))
+
       let conflicts = (req.query[String.self, at: "conflicts"] ?? "")
         .split(separator: ",").map(String.init)
 
@@ -119,6 +121,9 @@ struct VolumesController: RouteCollection {
           missingCredits: canEdit(roles)
             ? noticeCount(req.query[Int.self, at: "missingCredits"]) : 0,
           unattachedAssets: canEdit(roles) ? noticeCount(req.query[Int.self, at: "unattached"]) : 0,
+          missingCreditLines: notice.credits, unattachedAssetLines: notice.assets,
+          hasMissingCreditLines: !notice.credits.isEmpty,
+          hasUnattachedAssetLines: !notice.assets.isEmpty,
           review: proposalReview,
           conflicts: conflicts,
           hasConflicts: !conflicts.isEmpty,
@@ -128,6 +133,37 @@ struct VolumesController: RouteCollection {
           meta: await pageMetaResult
         ))
     }
+  }
+
+  /// The names behind a create's partial-failure counts, read once from the stored notice the
+  /// redirect pointed at. Empty (so the counts show) when the visitor can't edit, the token is
+  /// not one we issued, it expired, or a person can't be named.
+  private func createdNoticeLines(_ req: Request, canEdit: Bool) async -> (
+    credits: [String], assets: [String]
+  ) {
+    guard canEdit, let token = CreatedNotice.validToken(req.query[String.self, at: "notice"]) else {
+      return ([], [])
+    }
+    let cache = req.cacheService
+    guard let notice: CreatedNotice = await cache.get(CreatedNotice.key(token)) else {
+      return ([], [])
+    }
+    await cache.delete([CreatedNotice.key(token)])
+    let table = I18n.table(for: req)
+    var names: [String: String] = [:]
+    if !notice.credits.isEmpty {
+      for person in (try? await req.catalogAPI.fetchPersonOptions()) ?? [] {
+        names[person.id] = person.name
+      }
+    }
+    return (
+      missingCreditLines(
+        notice.credits, names: names,
+        unknownPerson: table["volume.created_unknown_person"] ?? "A person"),
+      unattachedAssetLines(
+        notice.assets, cover: table["volume.created_cover"] ?? "Cover",
+        samplePrefix: table["volume.created_sample"] ?? "Sample")
+    )
   }
 
   /// Checks whether `volumeID` is in `sessionUser`'s game-room-api library - `nil` (anonymous

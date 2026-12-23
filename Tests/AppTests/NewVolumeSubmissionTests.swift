@@ -88,7 +88,8 @@ struct NewVolumeSubmissionTests {
     headers.add(name: "X-Unattached-Asset", value: "sample:s1")
     #expect(
       classify(.created, #"{"data":{"id":"v1","type":"volumes"}}"#, headers: headers)
-        == .published(id: "v1", missingCredits: 1, unattachedAssets: 2))
+        == .published(
+          id: "v1", missingCredits: ["u1:Author"], unattachedAssets: ["cover:c1", "sample:s1"]))
   }
 
   @Test("202 reads the plain id")
