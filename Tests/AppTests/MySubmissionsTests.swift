@@ -642,4 +642,130 @@ struct MySubmissionsTests {
       }
     }
   }
+
+  // MARK: volume resubmit through the edit page's submit
+
+  private func registerVolumes(
+    _ app: Application, timeout: Duration, rendered: NIOLockedValueBox<[String]>
+  ) async throws {
+    var controller = VolumesController()
+    let signedIn = SessionUser(
+      sub: "abc", name: "Submitter", email: nil, roles: ["submitter"], accessToken: "tok-123",
+      expiry: Date().addingTimeInterval(3600))
+    controller.resolveUser = { _ in signedIn }
+    controller.resubmitTimeout = timeout
+    controller.renderEditFailure = { _, message in
+      rendered.withLockedValue { $0.append(message) }
+      return Response(status: formErrorStatus, body: .init(string: message))
+    }
+    app.memoryEditSessions = NIOLockedValueBox([:])
+    app.memoryCache = NIOLockedValueBox([:])
+    let volume = VolumeViewModel(
+      id: "vol-1", title: "Rusthaven", description: "", notes: "",
+      tags: [], systemNames: [], publisherNames: [], studioNames: [], licenseNames: [])
+    app.get("seed") { req async throws -> String in
+      try await req.editSessions.set(
+        userID: "abc", recordType: recordTypeVolume, session: testEditSession(for: volume))
+      await req.cacheService.set(
+        "catalog:review-queue-totals", value: ["volume": 3], ttlSeconds: 60)
+      return "ok"
+    }
+    app.get("state") { req async -> String in
+      let kept = await req.editSessions.get(userID: "abc", recordType: recordTypeVolume) != nil
+      let totals: [String: Int]? = await req.cacheService.get("catalog:review-queue-totals")
+      return "session=\(kept) totals=\(totals != nil)"
+    }
+    try app.register(collection: controller)
+    try await app.testing().test(.GET, "seed") { _ in }
+  }
+
+  private func submitVolume(
+    _ app: Application, version: String, _ check: (TestingHTTPResponse) -> Void
+  ) async throws {
+    try await app.testing().test(
+      .POST, "volumes/vol-1/edit",
+      beforeRequest: {
+        try $0.content.encode(
+          ["title": "Rusthaven", "description": "", "notes": "", "resubmitVersion": version],
+          as: .urlEncodedForm)
+      }, afterResponse: { check($0) })
+  }
+
+  @Test("a volume resubmit that lands posts no body, drops the badge counts, and ends at the list")
+  func volumeResubmitDone() async throws {
+    try await withFakeCatalogAPI(status: .accepted) { app, seen in
+      let rendered = NIOLockedValueBox<[String]>([])
+      try await registerVolumes(app, timeout: .seconds(5), rendered: rendered)
+      try await submitVolume(app, version: "3") { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location) == "/my-submissions?type=volume")
+      }
+      let call = seen.withLockedValue { $0.first }
+      #expect(call?.path == "/volumes/vol-1/versions/3/resubmit")
+      #expect(call?.body.isEmpty == true)
+      #expect(call?.authorization == "Bearer tok-123")
+      try await app.testing().test(.GET, "state") {
+        #expect($0.body.string.contains("totals=false"))
+      }
+      #expect(rendered.withLockedValue { $0.isEmpty })
+    }
+  }
+
+  @Test(
+    "a volume resubmit that fails re-renders the edit page as 422 with the reason, keeping the session",
+    arguments: [
+      (HTTPStatus.conflict, "changed since you opened"),
+      (.internalServerError, "may already have been changed"),
+      (.notFound, "was not found"),
+    ])
+  func volumeResubmitFails(status: HTTPStatus, message: String) async throws {
+    try await withFakeCatalogAPI(status: status) { app, _ in
+      let rendered = NIOLockedValueBox<[String]>([])
+      try await registerVolumes(app, timeout: .seconds(5), rendered: rendered)
+      try await submitVolume(app, version: "3") { res in
+        #expect(res.status == .unprocessableEntity)
+      }
+      #expect(rendered.withLockedValue { $0.first?.contains(message) } == true)
+      try await app.testing().test(.GET, "state") {
+        #expect($0.body.string == "session=true totals=true")
+      }
+    }
+  }
+
+  @Test("a volume resubmit that times out says the outcome is unknown and keeps the session")
+  func volumeResubmitTimeout() async throws {
+    try await withFakeCatalogAPI(status: .accepted, delay: .seconds(2)) { app, _ in
+      let rendered = NIOLockedValueBox<[String]>([])
+      try await registerVolumes(app, timeout: .milliseconds(200), rendered: rendered)
+      try await submitVolume(app, version: "3") { #expect($0.status == .unprocessableEntity) }
+      #expect(
+        rendered.withLockedValue { $0.first?.contains("may already have been changed") } == true)
+      try await app.testing().test(.GET, "state") {
+        #expect($0.body.string == "session=true totals=true")
+      }
+    }
+  }
+
+  @Test("a volume resubmit with a rejected token sends the visitor to sign in again")
+  func volumeResubmitSignIn() async throws {
+    try await withFakeCatalogAPI(status: .unauthorized) { app, _ in
+      let rendered = NIOLockedValueBox<[String]>([])
+      try await registerVolumes(app, timeout: .seconds(5), rendered: rendered)
+      try await submitVolume(app, version: "3") { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location)?.contains("my-submissions") == false)
+      }
+      #expect(rendered.withLockedValue { $0.isEmpty })
+    }
+  }
+
+  @Test("a tampered resubmit version falls back to the normal submit and never resubmits")
+  func volumeResubmitTampered() async throws {
+    try await withFakeCatalogAPI(status: .accepted) { app, seen in
+      let rendered = NIOLockedValueBox<[String]>([])
+      try await registerVolumes(app, timeout: .seconds(5), rendered: rendered)
+      try await submitVolume(app, version: "abc") { _ in }
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+  }
 }
