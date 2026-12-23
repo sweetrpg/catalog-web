@@ -22,6 +22,9 @@ struct MySubmissionsController: RouteCollection {
     routes.post("my-submissions", ":type", ":recordID", ":version", "pull-back") {
       try await act(.pullBack, req: $0)
     }
+    routes.post("my-submissions", ":type", ":recordID", ":version", "resubmit") {
+      try await act(.resubmit, req: $0)
+    }
   }
 
   @Sendable

@@ -216,6 +216,7 @@ struct MySubmissionsTests {
     var method = ""
     var path = ""
     var authorization = ""
+    var body = ""
   }
 
   /// A bound listener standing in for catalog-api (the client has no request-level stub point).
@@ -230,14 +231,15 @@ struct MySubmissionsTests {
     let fake = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
     fake.http.server.configuration.hostname = "127.0.0.1"
     fake.http.server.configuration.port = 0
-    for segment in ["retract", "pull-back"] {
+    for segment in ["retract", "pull-back", "resubmit"] {
       fake.post(":plural", ":id", "versions", ":version", PathComponent(stringLiteral: segment)) {
         req async throws -> Response in
         seen.withLockedValue {
           $0.append(
             Seen(
               method: req.method.rawValue, path: req.url.path,
-              authorization: req.headers.first(name: .authorization) ?? ""))
+              authorization: req.headers.first(name: .authorization) ?? "",
+              body: req.body.string ?? ""))
         }
         if delay > .zero { try await Task.sleep(for: delay) }
         if dropConnection {
@@ -288,8 +290,8 @@ struct MySubmissionsTests {
   }
 
   @Test(
-    "a failed withdraw or pull back shows the page again as 422 with the reason",
-    arguments: ["withdraw", "pull-back"],
+    "a failed withdraw, pull back, or resubmit shows the page again as 422 with the reason",
+    arguments: ["withdraw", "pull-back", "resubmit"],
     [
       (HTTPStatus.notFound, "was not found"),
       (.conflict, "no longer waiting for review"),
@@ -315,9 +317,9 @@ struct MySubmissionsTests {
       let calls = seen.withLockedValue { $0 }
       #expect(calls.count == 1)
       #expect(calls.first?.method == "POST")
-      #expect(
-        calls.first?.path
-          == "/publishers/pub-3/versions/2/\(action == "withdraw" ? "retract" : "pull-back")")
+      let segment = ["withdraw": "retract", "pull-back": "pull-back", "resubmit": "resubmit"][
+        action]
+      #expect(calls.first?.path == "/publishers/pub-3/versions/2/\(segment ?? "")")
       #expect(calls.first?.authorization == "Bearer tok-123")
     }
   }
@@ -346,7 +348,8 @@ struct MySubmissionsTests {
   }
 
   @Test(
-    "a slow answer is reported as an unknown outcome, 422", arguments: ["withdraw", "pull-back"])
+    "a slow answer is reported as an unknown outcome, 422",
+    arguments: ["withdraw", "pull-back", "resubmit"])
   func timesOut(action: String) async throws {
     try await withFakeCatalogAPI(status: .ok, delay: .seconds(2)) { app, _ in
       try register(app, timeout: .milliseconds(200))
@@ -359,7 +362,7 @@ struct MySubmissionsTests {
 
   @Test(
     "a connection dropped mid-answer is reported as an unknown outcome, 422",
-    arguments: ["withdraw", "pull-back"])
+    arguments: ["withdraw", "pull-back", "resubmit"])
   func transportError(action: String) async throws {
     try await withFakeCatalogAPI(status: .ok, dropConnection: true) { app, _ in
       try register(app, timeout: .seconds(5))
@@ -483,7 +486,7 @@ struct MySubmissionsTests {
 
   @Test(
     "a withdraw or pull back that succeeds drops the cached review-queue badge counts",
-    arguments: ["withdraw", "pull-back"])
+    arguments: ["withdraw", "pull-back", "resubmit"])
   func successForgetsBadgeCounts(action: String) async throws {
     try await withFakeCatalogAPI(status: .ok) { app, _ in
       app.memoryCache = NIOLockedValueBox([:])
@@ -532,6 +535,70 @@ struct MySubmissionsTests {
       try await app.testing().test(.GET, "seed") { _ in }
       try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/withdraw") { _ in }
       try await app.testing().test(.GET, "cached") { #expect($0.body.string == "false") }
+    }
+  }
+
+  @Test("only a returned publisher, studio, person, or license offers Resubmit")
+  func resubmitRows() {
+    func row(_ state: String, _ type: String) -> LeafOwnSubmission {
+      leafOwnSubmission(
+        recordId: "x-1", version: 2, title: "T", state: state, submittedAt: nil, note: nil,
+        type: type, basePath: "/catalog", stateLabel: state)
+    }
+    for type in ["publisher", "studio", "person", "license"] {
+      #expect(row("returned", type).canResubmit, "\(type)")
+    }
+    #expect(
+      row("returned", "publisher").resubmitURL == "/catalog/my-submissions/publisher/x-1/2/resubmit"
+    )
+    #expect(!row("returned", "volume").canResubmit)
+    for state in ["submitted", "rejected", "withdrawn", "live", "partially_accepted"] {
+      #expect(!row(state, "publisher").canResubmit, "\(state)")
+      #expect(row(state, "publisher").resubmitURL.isEmpty, "\(state)")
+    }
+  }
+
+  @Test("resubmit posts an empty change set to catalog-api's resubmit route and accepts a 202")
+  func resubmitSucceeds() async throws {
+    try await withFakeCatalogAPI(status: .ok) { app, seen in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/publisher/pub-3/2/resubmit") { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location) == "/my-submissions?type=publisher")
+      }
+      let call = seen.withLockedValue { $0.first }
+      #expect(call?.path == "/publishers/pub-3/versions/2/resubmit")
+      #expect(call?.body == "{}")
+      #expect(call?.authorization == "Bearer tok-123")
+    }
+  }
+
+  @Test("the page offers Resubmit for a returned entity and not for a returned volume")
+  func rendersResubmit() async throws {
+    let decided = try decode(
+      DecidedPage.self,
+      """
+      {"items":[{"recordId":"pub-3","version":2,"name":"Alpha","state":"returned"}],"total":1}
+      """)
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("t") { req async throws -> View in
+        I18n.ensureLoaded()
+        let meta = await PageMeta.make(req)
+        let table = I18n.tables["en"] ?? [:]
+        return try await req.view.render(
+          "my-submissions",
+          MySubmissionsController.context(
+            type: req.query["type"] ?? "volume", table: table, basePath: "/catalog", caps: [],
+            open: nil, decided: decided, drafts: [], user: user, meta: meta))
+      }
+      try await app.testing().test(.GET, "t?type=publisher") {
+        #expect(
+          $0.body.string.contains(#"action="/catalog/my-submissions/publisher/pub-3/2/resubmit""#))
+      }
+      try await app.testing().test(.GET, "t?type=volume") {
+        #expect(!$0.body.string.contains("/resubmit"))
+      }
     }
   }
 }

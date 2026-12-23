@@ -57,10 +57,22 @@ let withdrawableStates: Set<String> = ["submitted", "returned"]
 enum SubmissionAction: String, CaseIterable, Sendable {
   case withdraw
   case pullBack = "pull-back"
+  /// Sends a returned submission back to review unchanged, keeping its slot.
+  case resubmit
 
   /// catalog-api's route segment under `/{plural}/:id/versions/:v/`.
-  var apiSegment: String { self == .withdraw ? "retract" : "pull-back" }
+  var apiSegment: String {
+    switch self {
+    case .withdraw: "retract"
+    case .pullBack: "pull-back"
+    case .resubmit: "resubmit"
+    }
+  }
 }
+
+/// A returned submission can be resubmitted unchanged for these types; a volume's changes go
+/// through its edit session.
+let resubmittableTypes: Set<String> = ["publisher", "studio", "person", "license"]
 
 /// States a submission can be pulled back from.
 let pullBackableStates: Set<String> = ["submitted"]
@@ -115,7 +127,7 @@ enum WithdrawOutcome: Equatable {
   /// Reads a `POST .../retract` response: `200` with `{version, state}`.
   static func classify(status: HTTPStatus) -> WithdrawOutcome {
     switch status {
-    case .ok: .done
+    case .ok, .accepted: .done
     case .unauthorized: .signInRequired
     case .forbidden: .failed(.forbidden)
     case .notFound: .failed(.notFound)
@@ -137,6 +149,8 @@ struct LeafOwnSubmission: Content {
   let canPullBack: Bool
   let pullBackURL: String
   let pullBackDialogID: String
+  let canResubmit: Bool
+  let resubmitURL: String
   let dialogID: String
   let stateLabel: String
   let submittedOn: String
@@ -187,6 +201,7 @@ func leafOwnSubmission(
 ) -> LeafOwnSubmission {
   let url = type == "volume" ? "\(basePath)/volumes/\(recordId)/versions/\(version)" : ""
   let canWithdraw = withdrawableStates.contains(state)
+  let canResubmit = state == "returned" && resubmittableTypes.contains(type)
   return LeafOwnSubmission(
     title: title, url: url, hasURL: !url.isEmpty, canWithdraw: canWithdraw,
     withdrawURL: canWithdraw
@@ -195,6 +210,9 @@ func leafOwnSubmission(
     pullBackURL: pullBackableStates.contains(state)
       ? "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/pull-back" : "",
     pullBackDialogID: "pull-back-\(recordId)-\(version)",
+    canResubmit: canResubmit,
+    resubmitURL: canResubmit
+      ? "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/resubmit" : "",
     dialogID: "withdraw-\(recordId)-\(version)", stateLabel: stateLabel,
     submittedOn: dateOnly(submittedAt), note: note ?? "", hasNote: !(note ?? "").isEmpty)
 }
