@@ -232,7 +232,12 @@
 					</div>
 
 					<div class="form-actions">
+						#if(hasResubmit):
+						<input type="hidden" name="resubmitVersion" value="#(resubmitVersion)">
+						<button type="submit" class="btn btn-primary">#(meta.l10n.my_submissions.resubmit_for_review)</button>
+						#else:
 						<button type="submit" class="btn btn-primary">#(meta.l10n.common.save_changes)</button>
+						#endif
 						<button type="submit" form="discard-form" class="btn btn-ghost discard-changes-trigger" data-confirm-dialog="discard-changes-dialog">#(meta.l10n.common.discard_changes)</button>
 					</div>
 				</form>

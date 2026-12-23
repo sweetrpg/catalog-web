@@ -4,6 +4,9 @@
 		<button type="submit" class="btn btn-primary">#(meta.l10n.my_submissions.resubmit)</button>
 	</form>
 	#endif
+	#if(row.canEditResubmit):
+	<a class="btn btn-primary" href="#(row.editResubmitURL)">#(meta.l10n.my_submissions.edit_resubmit)</a>
+	#endif
 	#if(row.canPullBack):
 	<form method="post" action="#(row.pullBackURL)" data-confirm-host>
 		<button type="submit" class="btn btn-secondary" data-confirm-dialog="#(row.pullBackDialogID)">#(meta.l10n.my_submissions.pull_back)</button>

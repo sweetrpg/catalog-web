@@ -155,6 +155,9 @@ struct LeafOwnSubmission: Content {
   let pullBackDialogID: String
   let canResubmit: Bool
   let resubmitURL: String
+  /// A returned volume is revised on its edit page, which resubmits it.
+  let canEditResubmit: Bool
+  let editResubmitURL: String
   let dialogID: String
   let stateLabel: String
   let submittedOn: String
@@ -206,6 +209,7 @@ func leafOwnSubmission(
   let url = type == "volume" ? "\(basePath)/volumes/\(recordId)/versions/\(version)" : ""
   let canWithdraw = withdrawableStates.contains(state)
   let canResubmit = state == "returned" && resubmittableTypes.contains(type)
+  let canEditResubmit = state == "returned" && type == "volume"
   return LeafOwnSubmission(
     title: title, url: url, hasURL: !url.isEmpty, canWithdraw: canWithdraw,
     withdrawURL: canWithdraw
@@ -217,6 +221,9 @@ func leafOwnSubmission(
     canResubmit: canResubmit,
     resubmitURL: canResubmit
       ? "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/resubmit" : "",
+    canEditResubmit: canEditResubmit,
+    editResubmitURL: canEditResubmit
+      ? "\(basePath)/volumes/\(recordId)/edit?resubmit=\(version)" : "",
     dialogID: "withdraw-\(recordId)-\(version)", stateLabel: stateLabel,
     submittedOn: dateOnly(submittedAt), note: note ?? "", hasNote: !(note ?? "").isEmpty)
 }

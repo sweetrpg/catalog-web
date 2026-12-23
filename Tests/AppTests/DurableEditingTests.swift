@@ -283,6 +283,39 @@ struct DurableEditingTests {
     }
   }
 
+  @Test("an edit page opened to resubmit carries the version and offers Resubmit, not Save")
+  func editPageResubmitMode() async throws {
+    let volume = VolumeViewModel(
+      id: "1", title: "Rusthaven", description: "", notes: "",
+      tags: [], systemNames: [], publisherNames: [], studioNames: [], licenseNames: [])
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-edit") { req async throws -> View in
+        I18n.ensureLoaded()
+        return try await req.view.render(
+          "volumes/edit",
+          EditContext(
+            volume: try LeafVolumeEditForm(
+              volume: volume, session: testEditSession(for: volume), userSub: "auth0-tester",
+              req: req),
+            canUploadCover: false, submitError: nil,
+            resubmitVersion: req.query[Int.self, at: "resubmit"], user: nil,
+            meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-edit?resubmit=3") { res in
+        let body = res.body.string
+        #expect(body.contains(#"name="resubmitVersion" value="3""#))
+        #expect(body.contains("Resubmit for review"))
+        #expect(!body.contains(">Save changes<"))
+      }
+      try await app.testing().test(.GET, "test-edit") { res in
+        let body = res.body.string
+        #expect(!body.contains("resubmitVersion"))
+        #expect(!body.contains("Resubmit for review"))
+      }
+    }
+  }
+
   @Test("edit-session-conflict page names both volumes and links to continue editing the other one")
   func editSessionConflictPageRenders() async throws {
     try await withApp { app in

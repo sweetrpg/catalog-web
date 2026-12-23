@@ -557,6 +557,7 @@ struct VolumesController: RouteCollection {
             canCreateEntities: canCreateEntities(user.roles)),
           canUploadCover: canUploadCover(user.roles),
           submitError: nil,
+          resubmitVersion: req.query[Int.self, at: "resubmit"],
           user: LeafUser(user),
           meta: await PageMeta.make(req)
         ))
@@ -570,6 +571,8 @@ struct VolumesController: RouteCollection {
     /// Comma-separated tag names from the tags field's hidden input - the same wire shape the
     /// licenses form uses. Absent (not empty) means "no change".
     let tags: String?
+    /// Set when the page was opened from "Edit and resubmit" on a returned version.
+    let resubmitVersion: Int?
   }
 
   /// Saves the form's current field values into the session (covers any edit not yet synced by
@@ -614,52 +617,7 @@ struct VolumesController: RouteCollection {
       try await req.editSessions.set(
         userID: user.sub, recordType: recordTypeVolume, session: session)
 
-      let basePath = "\(req.basePath)/volumes/\(volumeID)"
-      req.logger.debug(
-        "submitEdit: finalizing", metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
-      do {
-        let result = try await req.catalogAPI.finalizeSession(
-          id: volumeID, token: user.accessToken)
-        switch result {
-        case .applied:
-          // Only .applied changes the live record - a .proposed submitter edit hasn't touched
-          // it yet, so the cached volumes list is still accurate.
-          req.logger.info(
-            "submitEdit: finalize applied",
-            metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
-          await req.catalogAPI.invalidateEntityListCache(path: "/volumes")
-          // Credits are contribution documents catalog-api applies right away on the editor
-          // path; its own /contributions cache bust (catalog-api#298) only helps once this
-          // app's cached copy is dropped too, or the Credits section re-renders stale.
-          await req.catalogAPI.invalidateContributionsCache()
-          return req.redirect(to: basePath)
-        case .proposed:
-          req.logger.info(
-            "submitEdit: finalize proposed for review",
-            metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
-          return req.redirect(to: "\(basePath)?proposed=1")
-        }
-      } catch let error as CatalogAPIError {
-        // The catch below re-renders the edit form rather than throwing, so neither
-        // SentryMiddleware nor Vapor's error handling ever sees this failure - report and log it
-        // here, or a finalize that 4xx/5xx'd (cap reached, cover promote rejected upstream)
-        // vanishes without a trace server-side. The user-facing page stays unchanged.
-        req.logger.error(
-          "submitEdit: finalize-session failed for volume \(volumeID): \(error)")
-        req.application.sentryReporter?.report(error, on: req.client)
-
-        // Human-friendly banner copy - the raw API message is for the logs/Sentry above, not
-        // for the person editing. The submission cap is the one failure that tells them
-        // something they can act on, so its own message passes through.
-        let friendlyError: String
-        switch error.error {
-        case "submission_cap_reached":
-          friendlyError = error.message ?? "You have too many pending submissions."
-        default:
-          friendlyError =
-            "We couldn't save your changes just now, and your work is still here - try again in a few minutes. If it keeps failing, please contact support and mention this page."
-        }
-
+      func rerender(_ message: String) async throws -> Response {
         // Surfaced inline (task 6.5) rather than a generic error page - most commonly the
         // unapproved-submission cap, but any 4xx from finalize-session lands here the same way.
         guard var volume = try await req.catalogAPI.fetchVolume(id: volumeID) else {
@@ -704,11 +662,80 @@ struct VolumesController: RouteCollection {
               canAddTag: canCreateVocabularyValue(user.roles),
               canCreateEntities: canCreateEntities(user.roles)),
             canUploadCover: canUploadCover(user.roles),
-            submitError: friendlyError,
+            submitError: message,
+            resubmitVersion: input.resubmitVersion,
             user: LeafUser(user),
             meta: await PageMeta.make(req)
           )
         ).encodeResponse(status: formErrorStatus, for: req)
+      }
+
+      let basePath = "\(req.basePath)/volumes/\(volumeID)"
+      req.logger.debug(
+        "submitEdit: finalizing", metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
+      if let version = input.resubmitVersion {
+        let outcome =
+          await withTimeout(.seconds(10)) {
+            try await req.catalogAPI.submissionAction(
+              .resubmit, type: "volume", recordID: volumeID, version: version,
+              token: user.accessToken)
+          } ?? .failed(.outcomeUnknown)
+        switch outcome {
+        case .signInRequired:
+          return req.redirect(to: await PageMeta.make(req).loginURL)
+        case .done:
+          await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
+          return req.redirect(to: "\(req.basePath)/my-submissions?type=volume")
+        case .failed(let failure):
+          let reason = failure == .stateChanged ? WithdrawFailure.alreadyResubmitted : failure
+          return try await rerender(I18n.table(for: req)[reason.messageKey] ?? reason.messageKey)
+        }
+      }
+
+      do {
+        let result = try await req.catalogAPI.finalizeSession(
+          id: volumeID, token: user.accessToken)
+        switch result {
+        case .applied:
+          // Only .applied changes the live record - a .proposed submitter edit hasn't touched
+          // it yet, so the cached volumes list is still accurate.
+          req.logger.info(
+            "submitEdit: finalize applied",
+            metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
+          await req.catalogAPI.invalidateEntityListCache(path: "/volumes")
+          // Credits are contribution documents catalog-api applies right away on the editor
+          // path; its own /contributions cache bust (catalog-api#298) only helps once this
+          // app's cached copy is dropped too, or the Credits section re-renders stale.
+          await req.catalogAPI.invalidateContributionsCache()
+          return req.redirect(to: basePath)
+        case .proposed:
+          req.logger.info(
+            "submitEdit: finalize proposed for review",
+            metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
+          return req.redirect(to: "\(basePath)?proposed=1")
+        }
+      } catch let error as CatalogAPIError {
+        // The catch below re-renders the edit form rather than throwing, so neither
+        // SentryMiddleware nor Vapor's error handling ever sees this failure - report and log it
+        // here, or a finalize that 4xx/5xx'd (cap reached, cover promote rejected upstream)
+        // vanishes without a trace server-side. The user-facing page stays unchanged.
+        req.logger.error(
+          "submitEdit: finalize-session failed for volume \(volumeID): \(error)")
+        req.application.sentryReporter?.report(error, on: req.client)
+
+        // Human-friendly banner copy - the raw API message is for the logs/Sentry above, not
+        // for the person editing. The submission cap is the one failure that tells them
+        // something they can act on, so its own message passes through.
+        let friendlyError: String
+        switch error.error {
+        case "submission_cap_reached":
+          friendlyError = error.message ?? "You have too many pending submissions."
+        default:
+          friendlyError =
+            "We couldn't save your changes just now, and your work is still here - try again in a few minutes. If it keeps failing, please contact support and mention this page."
+        }
+
+        return try await rerender(friendlyError)
       }
     }
   }

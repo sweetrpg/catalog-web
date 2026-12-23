@@ -597,6 +597,21 @@ struct MySubmissionsTests {
     }
   }
 
+  @Test("a returned volume links to its edit page to resubmit, and nothing else does")
+  func editResubmitRows() {
+    func row(_ state: String, _ type: String) -> LeafOwnSubmission {
+      leafOwnSubmission(
+        recordId: "vol-1", version: 2, title: "T", state: state, submittedAt: nil, note: nil,
+        type: type, basePath: "/catalog", stateLabel: state)
+    }
+    let returned = row("returned", "volume")
+    #expect(returned.canEditResubmit && !returned.canResubmit)
+    #expect(returned.editResubmitURL == "/catalog/volumes/vol-1/edit?resubmit=2")
+    #expect(!row("returned", "publisher").canEditResubmit)
+    #expect(!row("submitted", "volume").canEditResubmit)
+    #expect(row("submitted", "volume").editResubmitURL.isEmpty)
+  }
+
   @Test("the page offers Resubmit for a returned entity and not for a returned volume")
   func rendersResubmit() async throws {
     let decided = try decode(
@@ -621,7 +636,8 @@ struct MySubmissionsTests {
           $0.body.string.contains(#"action="/catalog/my-submissions/publisher/pub-3/2/resubmit""#))
       }
       try await app.testing().test(.GET, "t?type=volume") {
-        #expect(!$0.body.string.contains("/resubmit"))
+        #expect(!$0.body.string.contains("/resubmit\""))
+        #expect($0.body.string.contains(#"href="/catalog/volumes/pub-3/edit?resubmit=2""#))
       }
     }
   }
