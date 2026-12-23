@@ -1,4 +1,5 @@
 import Foundation
+import NIOConcurrencyHelpers
 import Testing
 import VaporTesting
 
@@ -43,7 +44,7 @@ struct MySubmissionsTests {
     caps: [CapUsage]? = nil, decided: DecidedPage? = nil, drafts: [VolumeDraft]? = nil,
     open: PendingQueuePage? = nil, meta: PageMeta
   ) -> MySubmissionsContext {
-    if I18n.tables.isEmpty { try? I18n.loadTables() }
+    I18n.ensureLoaded()
     return MySubmissionsController.context(
       type: "volume", table: I18n.tables["en"] ?? [:], basePath: "/catalog", caps: caps, open: open,
       decided: decided, drafts: drafts, user: user, meta: meta)
@@ -131,7 +132,7 @@ struct MySubmissionsTests {
 
   @Test("every state a decided submission can have has a label")
   func stateLabelsExist() {
-    if I18n.tables.isEmpty { try? I18n.loadTables() }
+    I18n.ensureLoaded()
     let table = I18n.tables["en"] ?? [:]
     for state in ["returned", "rejected", "withdrawn", "live", "partially_accepted"] {
       #expect(table["my_submissions.state_\(state)"] != nil, "\(state)")
@@ -151,14 +152,14 @@ struct MySubmissionsTests {
   // MARK: withdraw
 
   @Test(
-    "a retract answer maps to done or one failure, and none is a status the ingress replaces",
+    "a retract answer maps to one outcome, and no failure is a status the ingress replaces",
     arguments: [
-      (HTTPStatus.ok, WithdrawOutcome.done),
-      (.unauthorized, .failed(.forbidden)), (.forbidden, .failed(.forbidden)),
-      (.notFound, .failed(.notFound)), (.conflict, .failed(.stateChanged)),
-      (.badRequest, .failed(.invalidRequest)), (.gatewayTimeout, .failed(.outcomeUnknown)),
-      (.internalServerError, .failed(.unavailable)), (.badGateway, .failed(.unavailable)),
-      (.serviceUnavailable, .failed(.unavailable)),
+      (HTTPStatus.ok, WithdrawOutcome.done), (.unauthorized, .signInRequired),
+      (.forbidden, .failed(.forbidden)), (.notFound, .failed(.notFound)),
+      (.conflict, .failed(.stateChanged)), (.badRequest, .failed(.invalidRequest)),
+      (.gatewayTimeout, .failed(.outcomeUnknown)), (.internalServerError, .failed(.outcomeUnknown)),
+      (.badGateway, .failed(.outcomeUnknown)), (.serviceUnavailable, .failed(.outcomeUnknown)),
+      (.tooManyRequests, .failed(.outcomeUnknown)),
     ])
   func classifiesWithdraw(status: HTTPStatus, expected: WithdrawOutcome) {
     #expect(WithdrawOutcome.classify(status: status) == expected)
@@ -169,7 +170,7 @@ struct MySubmissionsTests {
 
   @Test("every withdraw failure has a message")
   func withdrawMessagesExist() {
-    if I18n.tables.isEmpty { try? I18n.loadTables() }
+    I18n.ensureLoaded()
     let table = I18n.tables["en"] ?? [:]
     for failure in WithdrawFailure.allCases {
       #expect(table[failure.messageKey] != nil, "\(failure)")
@@ -198,8 +199,200 @@ struct MySubmissionsTests {
     #expect(Set(submissionRoutePlurals.keys) == Set(reviewQueueTypes))
   }
 
-  @Test("the page offers Withdraw with a confirm dialog on open rows, and shows a failure as 422")
-  func rendersWithdrawAndFailure() async throws {
+  @Test(
+    "a record ID is letters, digits, hyphen, and underscore only",
+    arguments: [
+      ("vol-9", true), ("a_B-1", true), ("", false), ("a/b", false), ("x/../other", false),
+      ("..", false), ("a%2Fb", false), ("a b", false), ("a?x=1", false),
+    ])
+  func recordIDValidation(id: String, valid: Bool) {
+    #expect(isValidRecordID(id) == valid)
+  }
+
+  // MARK: the real route against a fake catalog-api
+
+  /// What the fake catalog-api saw.
+  private struct Seen: Sendable {
+    var method = ""
+    var path = ""
+    var authorization = ""
+  }
+
+  /// A bound listener standing in for catalog-api (the client has no request-level stub point).
+  /// Retract answers `status` after `delay`; every other path answers 500, so the page's own
+  /// sections show as failed.
+  private func withFakeCatalogAPI(
+    status: HTTPStatus, delay: Duration = .zero, dropConnection: Bool = false,
+    _ test: (Application, NIOLockedValueBox<[Seen]>) async throws -> Void
+  ) async throws {
+    I18n.ensureLoaded()
+    let seen = NIOLockedValueBox<[Seen]>([])
+    let fake = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
+    fake.http.server.configuration.hostname = "127.0.0.1"
+    fake.http.server.configuration.port = 0
+    fake.post(":plural", ":id", "versions", ":version", "retract") { req async throws -> Response in
+      seen.withLockedValue {
+        $0.append(
+          Seen(
+            method: req.method.rawValue, path: req.url.path,
+            authorization: req.headers.first(name: .authorization) ?? ""))
+      }
+      if delay > .zero { try await Task.sleep(for: delay) }
+      if dropConnection {
+        // The body stream fails after the headers, which closes the connection mid-response.
+        return Response(
+          status: .ok, headers: ["content-length": "100"],
+          body: .init(stream: { writer in _ = writer.write(.error(Abort(.internalServerError))) }))
+      }
+      return Response(
+        status: status, headers: ["content-type": "application/json"],
+        body: .init(string: #"{"version":1,"state":"withdrawn"}"#))
+    }
+    fake.get("**") { _ -> Response in Response(status: .internalServerError) }
+    do { try await fake.startup() } catch {
+      try? await fake.asyncShutdown()
+      throw error
+    }
+    let port = fake.http.server.shared.localAddress?.port ?? 0
+    do {
+      try await withApp { app in
+        app.views.use(.leaf)
+        app.backendConfig = BackendConfig(
+          catalogAPIURL: "http://127.0.0.1:\(port)", gameSystemsAPIURL: "unused",
+          profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil, volumeTagsLimit: 20)
+        try await test(app, seen)
+      }
+    } catch {
+      try? await fake.asyncShutdown()
+      throw error
+    }
+    try await fake.asyncShutdown()
+  }
+
+  private func register(_ app: Application, roles: [String]? = ["submitter"], timeout: Duration)
+    throws
+  {
+    var controller = MySubmissionsController()
+    let signedIn = roles.map {
+      SessionUser(
+        sub: "abc", name: "Submitter", email: nil, roles: $0, accessToken: "tok-123",
+        expiry: Date().addingTimeInterval(3600))
+    }
+    controller.resolveUser = { _ in signedIn }
+    controller.withdrawTimeout = timeout
+    try app.register(collection: controller)
+  }
+
+  @Test(
+    "a failed withdraw shows the page again as 422 with the reason; a good one redirects",
+    arguments: [
+      (HTTPStatus.notFound, "was not found"),
+      (.conflict, "no longer waiting for review"),
+      (.badRequest, "could not be withdrawn"),
+      (.forbidden, "do not have permission"),
+      (.internalServerError, "may already be withdrawn"),
+      (.badGateway, "may already be withdrawn"),
+    ])
+  func withdrawThroughTheRoute(status: HTTPStatus, message: String) async throws {
+    try await withFakeCatalogAPI(status: status) { app, seen in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/publisher/pub-3/2/withdraw") { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains(message))
+        #expect(res.body.string.contains("my-submissions"))
+      }
+      let calls = seen.withLockedValue { $0 }
+      #expect(calls.count == 1)
+      #expect(calls.first?.method == "POST")
+      #expect(calls.first?.path == "/publishers/pub-3/versions/2/retract")
+      #expect(calls.first?.authorization == "Bearer tok-123")
+    }
+  }
+
+  @Test("a withdraw the API accepts goes back to the list for that type")
+  func withdrawSucceeds() async throws {
+    try await withFakeCatalogAPI(status: .ok) { app, seen in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/studio/st-1/4/withdraw") { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location) == "/my-submissions?type=studio")
+      }
+      #expect(seen.withLockedValue { $0.first?.path } == "/studios/st-1/versions/4/retract")
+    }
+  }
+
+  @Test("an expired token sends the caller to sign in again")
+  func withdrawUnauthorized() async throws {
+    try await withFakeCatalogAPI(status: .unauthorized) { app, _ in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/withdraw") { res in
+        #expect(res.status == .seeOther)
+        #expect((res.headers.first(name: .location) ?? "").contains("/auth/login"))
+      }
+    }
+  }
+
+  @Test("a slow answer is reported as an unknown outcome, 422")
+  func withdrawTimesOut() async throws {
+    try await withFakeCatalogAPI(status: .ok, delay: .seconds(2)) { app, _ in
+      try register(app, timeout: .milliseconds(200))
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/withdraw") { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains("may already be withdrawn"))
+      }
+    }
+  }
+
+  @Test("a connection dropped mid-answer is reported as an unknown outcome, 422")
+  func withdrawTransportError() async throws {
+    try await withFakeCatalogAPI(status: .ok, dropConnection: true) { app, _ in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/withdraw") { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains("may already be withdrawn"))
+      }
+    }
+  }
+
+  @Test(
+    "a record ID with a slash, a bad type, or a bad version is a 404 and never reaches the API",
+    arguments: [
+      "my-submissions/volume/x%2F..%2Fother/1/withdraw",
+      "my-submissions/bogus/vol-1/1/withdraw",
+      "my-submissions/volume/vol-1/abc/withdraw",
+    ])
+  func withdrawRefusesBadPath(path: String) async throws {
+    try await withFakeCatalogAPI(status: .ok) { app, seen in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, path) { #expect($0.status == .notFound) }
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+  }
+
+  @Test("a visitor without an editing role is forbidden and the API is not called")
+  func withdrawNeedsEditRole() async throws {
+    try await withFakeCatalogAPI(status: .ok) { app, seen in
+      try register(app, roles: ["viewer"], timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/withdraw") {
+        #expect($0.status == .forbidden)
+      }
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+  }
+
+  @Test("a signed-out visitor posting a withdraw is sent to log in")
+  func anonymousWithdrawIsRedirected() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      try register(app, roles: nil, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/withdraw") {
+        #expect($0.status == .seeOther)
+      }
+    }
+  }
+
+  @Test("the page offers Withdraw with a confirm dialog on open and returned rows only")
+  func rendersWithdrawButtons() async throws {
     let open = try decode(
       PendingQueuePage.self,
       """
@@ -208,37 +401,22 @@ struct MySubmissionsTests {
       """)
     try await withApp { app in
       app.views.use(.leaf)
-      app.get("t") { req async throws -> Response in
-        if I18n.tables.isEmpty { try? I18n.loadTables() }
-        let c = MySubmissionsController.context(
-          type: "volume", table: I18n.tables["en"] ?? [:], basePath: "/catalog", caps: [],
-          open: open, decided: try decode(DecidedPage.self, decidedJSON), drafts: [], user: user,
-          meta: await PageMeta.make(req), error: .stateChanged)
-        let view = try await req.view.render("my-submissions", c)
-        let response = try await view.encodeResponse(for: req)
-        response.status = WithdrawFailure.stateChanged.httpStatus
-        return response
+      app.get("t") { req async throws -> View in
+        I18n.ensureLoaded()
+        return try await req.view.render(
+          "my-submissions",
+          MySubmissionsController.context(
+            type: "volume", table: I18n.tables["en"] ?? [:], basePath: "/catalog", caps: [],
+            open: open, decided: try decode(DecidedPage.self, decidedJSON), drafts: [],
+            user: user, meta: await PageMeta.make(req)))
       }
       try await app.testing().test(.GET, "t") { res in
         let body = res.body.string
-        #expect(res.status == .unprocessableEntity)
         #expect(body.contains(#"action="/catalog/my-submissions/volume/vol-1/1/withdraw""#))
         #expect(body.contains(#"data-confirm-dialog="withdraw-vol-1-1""#))
         #expect(body.contains(#"<dialog id="withdraw-vol-1-1""#))
         #expect(body.contains(#"action="/catalog/my-submissions/volume/vol-1/2/withdraw""#))
         #expect(!body.contains("/vol-2/1/withdraw"))
-        #expect(body.contains("no longer waiting for review"))
-      }
-    }
-  }
-
-  @Test("a signed-out visitor posting a withdraw is sent to log in")
-  func anonymousWithdrawIsRedirected() async throws {
-    try await withApp { app in
-      app.views.use(.leaf)
-      try app.register(collection: MySubmissionsController())
-      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/withdraw") {
-        #expect($0.status == .seeOther)
       }
     }
   }

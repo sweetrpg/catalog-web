@@ -64,7 +64,6 @@ enum WithdrawFailure: String, Equatable, CaseIterable {
   case stateChanged
   case invalidRequest
   case forbidden
-  case unavailable
   /// The request may have reached catalog-api: the submission may already be withdrawn.
   case outcomeUnknown
 
@@ -78,26 +77,35 @@ enum WithdrawFailure: String, Equatable, CaseIterable {
     case .stateChanged: "my_submissions.err_state_changed"
     case .invalidRequest: "my_submissions.err_invalid"
     case .forbidden: "my_submissions.err_forbidden"
-    case .unavailable: "my_submissions.err_unavailable"
     case .outcomeUnknown: "my_submissions.err_unknown_outcome"
     }
   }
 }
 
+/// A record ID as catalog-api issues them. Anything else (a `/`, `.`, or `%` in a path segment)
+/// is refused before it can be placed in a backend URL.
+func isValidRecordID(_ id: String) -> Bool {
+  !id.isEmpty
+    && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+}
+
 enum WithdrawOutcome: Equatable {
   case done
+  /// The token is no longer accepted: the caller signs in again.
+  case signInRequired
   case failed(WithdrawFailure)
 
   /// Reads a `POST .../retract` response: `200` with `{version, state}`.
   static func classify(status: HTTPStatus) -> WithdrawOutcome {
     switch status {
     case .ok: .done
-    case .unauthorized, .forbidden: .failed(.forbidden)
+    case .unauthorized: .signInRequired
+    case .forbidden: .failed(.forbidden)
     case .notFound: .failed(.notFound)
     case .conflict: .failed(.stateChanged)
     case .badRequest: .failed(.invalidRequest)
-    case .gatewayTimeout: .failed(.outcomeUnknown)
-    default: .failed(.unavailable)
+    // A 5xx can follow a retract that was applied, so it is not "nothing changed".
+    default: .failed(.outcomeUnknown)
     }
   }
 }

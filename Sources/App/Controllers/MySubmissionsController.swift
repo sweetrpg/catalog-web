@@ -9,6 +9,11 @@ import Vapor
 struct MySubmissionsController: RouteCollection {
   private static let pageSize = 50
 
+  /// The signed-in visitor; tests supply their own.
+  var resolveUser: @Sendable (Request) async -> SessionUser? = { await $0.currentUser }
+  /// How long a withdraw may take before its outcome is reported as unknown.
+  var withdrawTimeout: Duration = .seconds(10)
+
   func boot(routes: RoutesBuilder) throws {
     routes.get("my-submissions", use: show)
     routes.post("my-submissions", ":type", ":recordID", ":version", "withdraw", use: withdraw)
@@ -18,7 +23,7 @@ struct MySubmissionsController: RouteCollection {
   func show(req: Request) async throws -> Response {
     try await withSpan("my-submissions") { _ in
       let meta = await PageMeta.make(req)
-      guard let user = await req.currentUser else { return req.redirect(to: meta.loginURL) }
+      guard let user = await resolveUser(req) else { return req.redirect(to: meta.loginURL) }
       guard canEdit(user.roles) else { throw Abort(.forbidden) }
 
       let requested = req.query[String.self, at: "type"] ?? "volume"
@@ -33,20 +38,22 @@ struct MySubmissionsController: RouteCollection {
   func withdraw(req: Request) async throws -> Response {
     try await withSpan("my-submissions-withdraw") { _ in
       let meta = await PageMeta.make(req)
-      guard let user = await req.currentUser else { return req.redirect(to: meta.loginURL) }
+      guard let user = await resolveUser(req) else { return req.redirect(to: meta.loginURL) }
       guard canEdit(user.roles) else { throw Abort(.forbidden) }
       guard let type = req.parameters.get("type"), reviewQueueTypes.contains(type),
-        let recordID = req.parameters.get("recordID"),
+        let recordID = req.parameters.get("recordID"), isValidRecordID(recordID),
         let version = req.parameters.get("version", as: Int.self)
       else { throw Abort(.notFound) }
 
       // A timeout or a transport error leaves the outcome unknown: the request may have landed.
       let outcome =
-        await withTimeout(.seconds(10)) {
+        await withTimeout(withdrawTimeout) {
           try await req.catalogAPI.withdrawSubmission(
             type: type, recordID: recordID, version: version, token: user.accessToken)
         } ?? .failed(.outcomeUnknown)
       switch outcome {
+      case .signInRequired:
+        return req.redirect(to: meta.loginURL)
       case .done:
         return req.redirect(to: "\(req.basePath)/my-submissions?type=\(type)")
       case .failed(let failure):

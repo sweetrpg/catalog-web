@@ -42,11 +42,12 @@ extension CatalogAPIClientService {
     -> WithdrawOutcome
   {
     try await withSpan("withdraw-submission") { _ in
-      guard let plural = submissionRoutePlurals[type],
-        let id = recordID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
-      else { throw Abort(.badRequest) }
+      guard let plural = submissionRoutePlurals[type], isValidRecordID(recordID) else {
+        return .failed(.notFound)
+      }
       let uri = URI(
-        string: "\(req.backendConfig.catalogAPIURL)/\(plural)/\(id)/versions/\(version)/retract")
+        string:
+          "\(req.backendConfig.catalogAPIURL)/\(plural)/\(recordID)/versions/\(version)/retract")
       let response = try await req.client.post(uri) {
         $0.headers.bearerAuthorization = BearerAuthorization(token: token)
       }

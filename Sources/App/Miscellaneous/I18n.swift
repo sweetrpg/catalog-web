@@ -13,6 +13,15 @@ import Vapor
 enum I18n {
   nonisolated(unsafe) static var tables: [String: [String: String]] = [:]
   static let defaultLocale = "en"
+  private static let loadLock = NSLock()
+
+  /// Loads the tables once. Every caller passes through the lock, so a reader never sees the
+  /// dictionary while another thread is filling it (concurrent first requests, parallel tests).
+  static func ensureLoaded() {
+    loadLock.lock()
+    defer { loadLock.unlock() }
+    if tables.isEmpty { try? loadTables() }
+  }
 
   static func loadTables() throws {
     let dir = URL(fileURLWithPath: "Resources/Localizations")
@@ -70,7 +79,7 @@ enum I18n {
   /// Falls back to lazy loading because test helpers (VaporTesting's closure-form `withApp`)
   /// never run `configure`, where the eager `loadTables()` happens.
   static func table(for request: Request) -> [String: String] {
-    if tables.isEmpty { try? loadTables() }
+    ensureLoaded()
     let locale = resolveLocale(for: request)
     guard locale != defaultLocale, let overlay = tables[locale] else {
       return tables[defaultLocale] ?? [:]

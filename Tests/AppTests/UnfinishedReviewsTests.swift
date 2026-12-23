@@ -83,7 +83,7 @@ struct UnfinishedReviewsTests {
 
   @Test("every failure has a message string in the English table")
   func failureMessagesExist() {
-    if I18n.tables.isEmpty { try? I18n.loadTables() }
+    I18n.ensureLoaded()
     let table = I18n.tables["en"] ?? [:]
     for failure in UnfinishedFailure.allCases {
       #expect(table[failure.messageKey] != nil, "\(failure.messageKey)")

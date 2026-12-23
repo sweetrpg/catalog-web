@@ -50,18 +50,7 @@
 									<td>#if(row.hasURL):<a href="#(row.url)">#(row.title)</a>#else:#(row.title)#endif</td>
 									<td>#(row.stateLabel)</td>
 									<td>#(row.submittedOn)</td>
-									<td>#if(row.canWithdraw):
-									<form method="post" action="#(row.withdrawURL)" data-confirm-host>
-									<button type="submit" class="btn btn-secondary" data-confirm-dialog="#(row.dialogID)">#(meta.l10n.my_submissions.withdraw)</button>
-									<dialog id="#(row.dialogID)" class="confirm-dialog" aria-labelledby="#(row.dialogID)-text">
-									<p id="#(row.dialogID)-text">#(meta.l10n.my_submissions.withdraw_confirm)</p>
-									<div class="confirm-dialog-actions">
-									<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.my_submissions.withdraw_cancel)</button>
-									<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.my_submissions.withdraw_accept)</button>
-									</div>
-									</dialog>
-									</form>
-									#endif</td>
+										#extend("partials/withdraw-form")
 								</tr>
 							#endfor
 						</tbody>
@@ -95,18 +84,7 @@
 									<td>#(row.stateLabel)</td>
 									<td>#(row.submittedOn)</td>
 									<td>#if(row.hasNote):#(row.note)#else:&ndash;#endif</td>
-									<td>#if(row.canWithdraw):
-									<form method="post" action="#(row.withdrawURL)" data-confirm-host>
-									<button type="submit" class="btn btn-secondary" data-confirm-dialog="#(row.dialogID)">#(meta.l10n.my_submissions.withdraw)</button>
-									<dialog id="#(row.dialogID)" class="confirm-dialog" aria-labelledby="#(row.dialogID)-text">
-									<p id="#(row.dialogID)-text">#(meta.l10n.my_submissions.withdraw_confirm)</p>
-									<div class="confirm-dialog-actions">
-									<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.my_submissions.withdraw_cancel)</button>
-									<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.my_submissions.withdraw_accept)</button>
-									</div>
-									</dialog>
-									</form>
-									#endif</td>
+										#extend("partials/withdraw-form")
 								</tr>
 							#endfor
 						</tbody>
