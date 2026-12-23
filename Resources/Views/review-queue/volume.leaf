@@ -55,6 +55,8 @@
 						#endif
 					</fieldset>
 				#endfor
+			#else:
+				<p>#(meta.l10n.volume_review.entries_none)</p>
 			#endif
 		</form>
 	#endexport

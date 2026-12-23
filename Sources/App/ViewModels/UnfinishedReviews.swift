@@ -142,6 +142,7 @@ struct LeafUnfinishedPlan: Content {
 }
 
 struct UnfinishedContext: Content {
+  let tabs: [LeafQueueTab]
   let plans: [LeafUnfinishedPlan]
   let hasPlans: Bool
   let loadFailed: Bool

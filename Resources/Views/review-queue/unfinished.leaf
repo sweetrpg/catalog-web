@@ -1,10 +1,12 @@
 #extend("base"):
 	#export("body"):
+		<link rel="stylesheet" href="#(meta.sharedURL)/static/css/catalog/edit.css">
 		<a class="back-link" href="#(backURL)">&larr; #(meta.l10n.unfinished.back)</a>
 
 		<section class="page-header">
 			<span class="section-label">#(meta.l10n.review_queue.section)</span>
 			<h2>#(meta.l10n.unfinished.title)</h2>
+			#extend("partials/review-tabs")
 			<p>#(meta.l10n.unfinished.help)</p>
 		</section>
 
@@ -53,7 +55,7 @@
 						<p id="cancel-plan-text">#(meta.l10n.unfinished.cancel_confirm)</p>
 						<div class="confirm-dialog-actions">
 							<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.unfinished.cancel_keep)</button>
-							<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.unfinished.cancel_accept)</button>
+							<button type="button" class="btn btn-danger" data-confirm-accept>#(meta.l10n.unfinished.cancel_accept)</button>
 						</div>
 					</dialog>
 				</div>
