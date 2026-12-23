@@ -257,7 +257,7 @@ struct MySubmissionsTests {
       try? await fake.asyncShutdown()
       throw error
     }
-    let port = fake.http.server.shared.localAddress?.port ?? 0
+    let port = try #require(fake.http.server.shared.localAddress?.port)
     do {
       try await withApp { app in
         app.views.use(.leaf)
@@ -288,8 +288,9 @@ struct MySubmissionsTests {
   }
 
   @Test(
-    "a failed withdraw shows the page again as 422 with the reason; a good one redirects",
-    arguments: [
+    "a failed withdraw or pull back shows the page again as 422 with the reason",
+    arguments: ["withdraw", "pull-back"],
+    [
       (HTTPStatus.notFound, "was not found"),
       (.conflict, "no longer waiting for review"),
       (.badRequest, "could not be changed"),
@@ -297,18 +298,25 @@ struct MySubmissionsTests {
       (.internalServerError, "may already have been changed"),
       (.badGateway, "may already have been changed"),
     ])
-  func withdrawThroughTheRoute(status: HTTPStatus, message: String) async throws {
+  func failureThroughTheRoute(action: String, outcome: (HTTPStatus, String)) async throws {
+    let (status, message) = outcome
     try await withFakeCatalogAPI(status: status) { app, seen in
       try register(app, timeout: .seconds(5))
-      try await app.testing().test(.POST, "my-submissions/publisher/pub-3/2/withdraw") { res in
+      try await app.testing().test(.POST, "my-submissions/publisher/pub-3/2/\(action)") { res in
         #expect(res.status == .unprocessableEntity)
         #expect(res.body.string.contains(message))
-        #expect(res.body.string.contains("my-submissions"))
+        #expect(res.body.string.contains("<h2>My submissions</h2>"))
+        #expect(
+          res.body.string.split(separator: "\n").contains {
+            $0.contains("form-error") && $0.contains(message)
+          })
       }
       let calls = seen.withLockedValue { $0 }
       #expect(calls.count == 1)
       #expect(calls.first?.method == "POST")
-      #expect(calls.first?.path == "/publishers/pub-3/versions/2/retract")
+      #expect(
+        calls.first?.path
+          == "/publishers/pub-3/versions/2/\(action == "withdraw" ? "retract" : "pull-back")")
       #expect(calls.first?.authorization == "Bearer tok-123")
     }
   }
@@ -466,6 +474,55 @@ struct MySubmissionsTests {
         #expect(res.status == .unprocessableEntity)
         #expect(res.body.string.contains("no longer waiting for review"))
       }
+    }
+  }
+
+  @Test(
+    "a withdraw or pull back that succeeds drops the cached review-queue badge counts",
+    arguments: ["withdraw", "pull-back"])
+  func successForgetsBadgeCounts(action: String) async throws {
+    try await withFakeCatalogAPI(status: .ok) { app, _ in
+      app.memoryCache = NIOLockedValueBox([:])
+      try register(app, timeout: .seconds(5))
+      app.get("seed") { req async -> String in
+        await req.cacheService.set(
+          "catalog:review-queue-totals", value: ["volume": 3], ttlSeconds: 60)
+        await req.cacheService.set(
+          "catalog:review-queue-totals-last-known", value: ["volume": 3], ttlSeconds: 60)
+        return "ok"
+      }
+      app.get("cached") { req async -> String in
+        let fresh: [String: Int]? = await req.cacheService.get("catalog:review-queue-totals")
+        let known: [String: Int]? = await req.cacheService.get(
+          "catalog:review-queue-totals-last-known")
+        return "\(fresh == nil) \(known == nil)"
+      }
+      try await app.testing().test(.GET, "seed") { _ in }
+      try await app.testing().test(.GET, "cached") { #expect($0.body.string == "false false") }
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/\(action)") {
+        #expect($0.status == .seeOther)
+      }
+      try await app.testing().test(.GET, "cached") { #expect($0.body.string == "true true") }
+    }
+  }
+
+  @Test("a failed withdraw leaves the cached badge counts alone")
+  func failureKeepsBadgeCounts() async throws {
+    try await withFakeCatalogAPI(status: .conflict) { app, _ in
+      app.memoryCache = NIOLockedValueBox([:])
+      try register(app, timeout: .seconds(5))
+      app.get("seed") { req async -> String in
+        await req.cacheService.set(
+          "catalog:review-queue-totals", value: ["volume": 3], ttlSeconds: 60)
+        return "ok"
+      }
+      app.get("cached") { req async -> String in
+        let fresh: [String: Int]? = await req.cacheService.get("catalog:review-queue-totals")
+        return "\(fresh == nil)"
+      }
+      try await app.testing().test(.GET, "seed") { _ in }
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/1/withdraw") { _ in }
+      try await app.testing().test(.GET, "cached") { #expect($0.body.string == "false") }
     }
   }
 }

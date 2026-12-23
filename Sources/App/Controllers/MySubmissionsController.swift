@@ -59,6 +59,8 @@ struct MySubmissionsController: RouteCollection {
       case .signInRequired:
         return req.redirect(to: meta.loginURL)
       case .done:
+        // The queue just changed, so the header badge's cached counts are stale.
+        await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
         return req.redirect(to: "\(req.basePath)/my-submissions?type=\(type)")
       case .failed(let failure):
         return try await render(req, type: type, user: user, meta: meta, error: failure)

@@ -1,4 +1,5 @@
 import Foundation
+import NIOConcurrencyHelpers
 import Vapor
 
 /// Loads the flat dotted-key locale tables from `Resources/Localizations/<code>.json` at
@@ -11,15 +12,19 @@ import Vapor
 /// on any app that never registers `SessionsMiddleware` (this one doesn't - see
 /// configure.swift), so resolution parses the cookie/header directly instead.
 enum I18n {
-  nonisolated(unsafe) static var tables: [String: [String: String]] = [:]
-  static let defaultLocale = "en"
-  private static let loadLock = NSLock()
+  private static let storage = NIOLockedValueBox<[String: [String: String]]>([:])
 
-  /// Loads the tables once. Every caller passes through the lock, so a reader never sees the
-  /// dictionary while another thread is filling it (concurrent first requests, parallel tests).
+  /// Every read and write goes through a lock, so a request rendering a page never sees the
+  /// dictionary while another thread (a first request, a test running `configure`) replaces it.
+  static var tables: [String: [String: String]] {
+    get { storage.withLockedValue { $0 } }
+    set { storage.withLockedValue { $0 = newValue } }
+  }
+  static let defaultLocale = "en"
+
+  /// Loads the tables when none are loaded yet. Two callers racing both load the same files and
+  /// store equal copies.
   static func ensureLoaded() {
-    loadLock.lock()
-    defer { loadLock.unlock() }
     if tables.isEmpty { try? loadTables() }
   }
 
@@ -80,11 +85,12 @@ enum I18n {
   /// never run `configure`, where the eager `loadTables()` happens.
   static func table(for request: Request) -> [String: String] {
     ensureLoaded()
+    let all = tables
     let locale = resolveLocale(for: request)
-    guard locale != defaultLocale, let overlay = tables[locale] else {
-      return tables[defaultLocale] ?? [:]
+    guard locale != defaultLocale, let overlay = all[locale] else {
+      return all[defaultLocale] ?? [:]
     }
-    var merged = tables[defaultLocale] ?? [:]
+    var merged = all[defaultLocale] ?? [:]
     merged.merge(overlay) { _, localized in localized }
     return merged
   }
