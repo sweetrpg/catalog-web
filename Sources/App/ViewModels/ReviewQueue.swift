@@ -59,6 +59,26 @@ func reviewQueueTotal(_ totals: [String: Int]) -> Int {
   totals.values.reduce(0, +)
 }
 
+/// The review queue's tab row: one tab per record type, then the unfinished reviews as a peer,
+/// each with its count when known. `active` is a record type or `unfinished`.
+func reviewQueueTabs(
+  basePath: String, table: [String: String], counts: [String: Int]?, unfinished: Int?,
+  active: String
+) -> [LeafQueueTab] {
+  let base = "\(basePath)/review-queue"
+  var tabs = reviewQueueTypes.map { type in
+    LeafQueueTab(
+      type: type, label: table["review_queue.type_\(type)"] ?? type, count: counts?[type] ?? 0,
+      hasCount: counts?[type] != nil, isActive: type == active, url: "\(base)?type=\(type)")
+  }
+  tabs.append(
+    LeafQueueTab(
+      type: "unfinished", label: table["review_queue.type_unfinished"] ?? "unfinished",
+      count: unfinished ?? 0, hasCount: unfinished != nil, isActive: active == "unfinished",
+      url: "\(base)/unfinished"))
+  return tabs
+}
+
 struct LeafQueueTab: Content {
   let type: String
   let label: String

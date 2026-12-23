@@ -98,13 +98,14 @@ struct VolumeRejectTests {
     }
   }
 
-  private func render(form: [String: String] = [:]) async throws -> String {
+  private func render(form: [String: String] = [:], withEntries: Bool = true) async throws -> String
+  {
     var body = ""
     try await withApp { app in
       app.views.use(.leaf)
       app.get("test-reject") { req async throws -> View in
         let table = I18n.table(for: req)
-        let rows = entries.map { ref in
+        let rows = (withEntries ? entries : []).map { ref in
           let key = entryFieldKey(ref)
           let choices = rejectEntryChoices(forState: ref.state)
           return LeafReviewEntry(
@@ -127,7 +128,7 @@ struct VolumeRejectTests {
                 value: $0, label: table["volume_reject.mode_\($0)"] ?? $0,
                 isSelected: form["mode"] == $0)
             },
-            note: "", entries: rows, hasEntries: true,
+            note: "", entries: rows, hasEntries: withEntries,
             actionURL: "/review-queue/volumes/vol-9/versions/1/reject",
             backURL: "/review-queue/volumes/vol-9/versions/1", errorMessage: "", hasError: false,
             user: nil, meta: await PageMeta.make(req)))
@@ -159,5 +160,40 @@ struct VolumeRejectTests {
     #expect(body.contains(#"<dialog id="reject-volume-dialog""#))
     #expect(body.contains("data-confirm-host"))
     #expect(body.contains("confirm-dialog.js"))
+  }
+
+  @Test("the form has a Cancel link back to the review screen")
+  func cancelReturnsToReview() async throws {
+    let body = try await render()
+    #expect(
+      body.contains(
+        #"<a class="btn btn-secondary" href="/review-queue/volumes/vol-9/versions/1">Cancel</a>"#))
+  }
+
+  @Test("the submit button and the dialog's confirm button use the destructive style")
+  func destructiveStyle() async throws {
+    let body = try await render()
+    #expect(body.contains(#"class="btn btn-danger" data-confirm-dialog="reject-volume-dialog""#))
+    #expect(body.contains(#"class="btn btn-danger" data-confirm-accept"#))
+    #expect(!body.contains("btn-primary"))
+  }
+
+  @Test("the dialog keeps the Discard dialog's order: keep first, confirm last")
+  func dialogOrder() async throws {
+    let body = try await render()
+    let keep = try #require(body.range(of: "data-confirm-cancel"))
+    let confirm = try #require(body.range(of: "data-confirm-accept"))
+    #expect(keep.lowerBound < confirm.lowerBound)
+  }
+
+  @Test("the dialog's stylesheet is loaded on the page")
+  func loadsDialogStyles() async throws {
+    #expect(try await render().contains("/static/css/catalog/edit.css"))
+  }
+
+  @Test("a volume with no new entries says so instead of showing nothing")
+  func noEntriesNotice() async throws {
+    #expect(try await render(withEntries: false).contains("no new entries to decide on"))
+    #expect(!(try await render()).contains("no new entries to decide on"))
   }
 }

@@ -1,5 +1,6 @@
 #extend("base"):
 	#export("body"):
+		<link rel="stylesheet" href="#(meta.sharedURL)/static/css/catalog/edit.css">
 		<a class="back-link" href="#(backURL)">&larr; #(meta.l10n.volume_reject.back)</a>
 
 		<section class="page-header">
@@ -23,6 +24,9 @@
 				</label>
 			</fieldset>
 
+			#if(!hasEntries):
+				<p>#(meta.l10n.volume_review.entries_none)</p>
+			#endif
 			#if(hasEntries):
 				<h3>#(meta.l10n.volume_reject.entries_heading)</h3>
 				<p>#(meta.l10n.volume_reject.entries_help)</p>
@@ -45,12 +49,15 @@
 					</fieldset>
 				#endfor
 			#endif
-			<button type="submit" class="btn btn-primary" data-confirm-dialog="reject-volume-dialog">#(meta.l10n.volume_reject.submit)</button>
+			<div class="form-actions">
+				<button type="submit" class="btn btn-danger" data-confirm-dialog="reject-volume-dialog">#(meta.l10n.volume_reject.submit)</button>
+				<a class="btn btn-secondary" href="#(backURL)">#(meta.l10n.volume_reject.cancel)</a>
+			</div>
 			<dialog id="reject-volume-dialog" class="confirm-dialog" aria-labelledby="reject-volume-text">
 				<p id="reject-volume-text">#(meta.l10n.volume_reject.confirm)</p>
 				<div class="confirm-dialog-actions">
 					<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.volume_reject.confirm_cancel)</button>
-					<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.volume_reject.confirm_accept)</button>
+					<button type="button" class="btn btn-danger" data-confirm-accept>#(meta.l10n.volume_reject.confirm_accept)</button>
 				</div>
 			</dialog>
 		</form>

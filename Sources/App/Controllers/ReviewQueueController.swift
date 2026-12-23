@@ -25,6 +25,7 @@ struct ReviewQueueController: RouteCollection {
 
       async let totals = req.catalogAPI.fetchReviewQueueTotals(
         reviewer: user.sub, token: user.accessToken, limit: .seconds(3))
+      async let unfinished = req.catalogAPI.unfinishedCount(token: user.accessToken)
       var page: PendingQueuePage?
       do {
         page = try await req.catalogAPI.fetchPendingQueue(
@@ -34,15 +35,13 @@ struct ReviewQueueController: RouteCollection {
         req.logger.warning("review-queue: pending list failed for \(type): \(error)")
       }
       let counts = await totals
+      let unfinishedCount = await unfinished
 
       let context = ReviewQueueContext(
         type: type, typeLabel: table["review_queue.type_\(type)"] ?? type,
-        tabs: reviewQueueTypes.map { tab in
-          LeafQueueTab(
-            type: tab, label: table["review_queue.type_\(tab)"] ?? tab,
-            count: counts?[tab] ?? 0, hasCount: counts?[tab] != nil, isActive: tab == type,
-            url: "\(req.basePath)/review-queue?type=\(tab)")
-        },
+        tabs: reviewQueueTabs(
+          basePath: req.basePath, table: table, counts: counts, unfinished: unfinishedCount,
+          active: type),
         items: (page?.items ?? []).map {
           LeafPendingItem($0, type: type, basePath: req.basePath)
         },

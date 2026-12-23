@@ -775,7 +775,8 @@ struct CatalogAPIClientService {
   }
 
   /// The review totals for the header badge, without waiting: the cached answer if there is one,
-  /// else `nil` now and a refresh started in the background for the next page view. catalog-api
+  /// else the last known answer (or `nil` if there never was one) now, and a refresh started in
+  /// the background for the next page view. catalog-api
   /// takes 0.7 to 1.8 s per pending list, longer than a page may wait, so waiting here meant the
   /// badge never appeared.
   ///
@@ -786,13 +787,17 @@ struct CatalogAPIClientService {
     spawn: (@escaping @Sendable () async -> Void) -> Void = { work in Task { await work() } }
   ) async -> [String: Int]? {
     if let cached: [String: Int] = await cache.get(Self.totalsKey) { return cached }
+    // Past the fresh window, the last known counts beat no badge: a page that is not the queue
+    // never waits, so without this the badge showed only inside 60 s of a queue visit.
+    let lastKnown: [String: Int]? = await cache.get(Self.lastKnownTotalsKey)
     spawn {
       _ = await fetchReviewQueueTotals(reviewer: reviewer, token: token, limit: .seconds(10))
     }
-    return nil
+    return lastKnown
   }
 
   private static let totalsKey = "catalog:review-queue-totals"
+  private static let lastKnownTotalsKey = "catalog:review-queue-totals-last-known"
 
   /// How many records await review, per type: each type's `total` from a one-row page. The answer
   /// is cached for 60s, a slow or failed lookup gives up after `limit` and returns `nil`, and that
@@ -812,6 +817,7 @@ struct CatalogAPIClientService {
     }
     if let totals {
       await cache.set(totalsKey, value: totals, ttlSeconds: 60)
+      await cache.set(Self.lastKnownTotalsKey, value: totals, ttlSeconds: 86400)
     } else {
       req.logger.warning("review-queue: totals unavailable within \(limit); badge hidden for 30s")
       await cache.set(failedKey, value: true, ttlSeconds: 30)
