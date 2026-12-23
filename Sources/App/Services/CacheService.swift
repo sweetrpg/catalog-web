@@ -59,6 +59,10 @@ struct CacheService {
   /// Best-effort - a delete failure just means the entry lives out its TTL, same
   /// degraded-but-not-broken behavior as a cache miss.
   func delete(_ keys: [String]) async {
+    if let memory = request.application.memoryCache {
+      memory.withLockedValue { for key in keys { $0[key] = nil } }
+      return
+    }
     guard request.application.redisConfigured, !keys.isEmpty else { return }
     _ = try? await request.redis.delete(keys.map { RedisKey($0) }).get()
   }

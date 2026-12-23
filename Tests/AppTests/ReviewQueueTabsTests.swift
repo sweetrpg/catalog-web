@@ -89,4 +89,26 @@ struct ReviewQueueTabsTests {
   func neverFetched() async throws {
     #expect(try await lookup(fresh: nil, lastKnown: nil) == "nil 1")
   }
+
+  @Test(
+    "after a review action the cached counts are dropped, so a page does not show a stale badge")
+  func forgetDropsBothCopies() async throws {
+    var result = ""
+    try await withApp { app in
+      app.memoryCache = NIOLockedValueBox([:])
+      app.get("after-accept") { req async throws -> String in
+        let cache = req.cacheService
+        await cache.set("catalog:review-queue-totals", value: ["volume": 3], ttlSeconds: 60)
+        await cache.set(
+          "catalog:review-queue-totals-last-known", value: ["volume": 3], ttlSeconds: 60)
+        await req.catalogAPI.forgetReviewQueueTotals()
+        let spawned = NIOLockedValueBox(0)
+        let totals = await req.catalogAPI.cachedReviewQueueTotals(
+          reviewer: "r", token: "t", spawn: { _ in spawned.withLockedValue { $0 += 1 } })
+        return "\(totals == nil) \(spawned.withLockedValue { $0 })"
+      }
+      try await app.testing().test(.GET, "after-accept") { result = $0.body.string }
+    }
+    #expect(result == "true 1")
+  }
 }

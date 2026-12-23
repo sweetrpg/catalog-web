@@ -62,6 +62,7 @@ struct VolumeRejectController: RouteCollection {
       }
       switch outcome {
       case .done:
+        await req.catalogAPI.forgetReviewQueueTotals()
         return req.redirect(to: "\(req.basePath)/review-queue?type=volume")
       case .failed(let failure):
         return try await render(req, target: target, meta: meta, error: failure, form: form)

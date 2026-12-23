@@ -796,6 +796,12 @@ struct CatalogAPIClientService {
     return lastKnown
   }
 
+  /// Drops the cached review totals after a review action changes them, so the next page view
+  /// refreshes the badge instead of showing a count that is now wrong.
+  func forgetReviewQueueTotals() async {
+    await cache.delete([Self.totalsKey, Self.lastKnownTotalsKey])
+  }
+
   private static let totalsKey = "catalog:review-queue-totals"
   private static let lastKnownTotalsKey = "catalog:review-queue-totals-last-known"
 
