@@ -35,4 +35,30 @@ extension CatalogAPIClientService {
       try await getJSON("/volume-drafts", as: [VolumeDraft].self, token: token)
     }
   }
+
+  /// Withdraws, pulls back, or resubmits the caller's own submission. A transport error propagates: the
+  /// submission may already have changed.
+  func submissionAction(
+    _ action: SubmissionAction, type: String, recordID: String, version: Int, token: String
+  ) async throws -> WithdrawOutcome {
+    try await withSpan("submission-\(action.rawValue)") { _ in
+      guard let plural = submissionRoutePlurals[type], isValidRecordID(recordID) else {
+        return .failed(.notFound)
+      }
+      let uri = URI(
+        string:
+          "\(req.backendConfig.catalogAPIURL)/\(plural)/\(recordID)/versions/\(version)/\(action.apiSegment)"
+      )
+      let response = try await req.client.post(uri) {
+        $0.headers.bearerAuthorization = BearerAuthorization(token: token)
+        if action == .resubmit, type != "volume" {
+          // An empty change set: the same fields go back to review. A volume's changes are
+          // its edit session, which catalog-api reads itself.
+          $0.headers.contentType = .json
+          $0.body = ByteBuffer(string: "{}")
+        }
+      }
+      return WithdrawOutcome.classify(status: response.status)
+    }
+  }
 }

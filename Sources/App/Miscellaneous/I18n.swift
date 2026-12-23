@@ -1,4 +1,5 @@
 import Foundation
+import NIOConcurrencyHelpers
 import Vapor
 
 /// Loads the flat dotted-key locale tables from `Resources/Localizations/<code>.json` at
@@ -11,8 +12,21 @@ import Vapor
 /// on any app that never registers `SessionsMiddleware` (this one doesn't - see
 /// configure.swift), so resolution parses the cookie/header directly instead.
 enum I18n {
-  nonisolated(unsafe) static var tables: [String: [String: String]] = [:]
+  private static let storage = NIOLockedValueBox<[String: [String: String]]>([:])
+
+  /// Every read and write goes through a lock, so a request rendering a page never sees the
+  /// dictionary while another thread (a first request, a test running `configure`) replaces it.
+  static var tables: [String: [String: String]] {
+    get { storage.withLockedValue { $0 } }
+    set { storage.withLockedValue { $0 = newValue } }
+  }
   static let defaultLocale = "en"
+
+  /// Loads the tables when none are loaded yet. Two callers racing both load the same files and
+  /// store equal copies.
+  static func ensureLoaded() {
+    if tables.isEmpty { try? loadTables() }
+  }
 
   static func loadTables() throws {
     let dir = URL(fileURLWithPath: "Resources/Localizations")
@@ -70,12 +84,13 @@ enum I18n {
   /// Falls back to lazy loading because test helpers (VaporTesting's closure-form `withApp`)
   /// never run `configure`, where the eager `loadTables()` happens.
   static func table(for request: Request) -> [String: String] {
-    if tables.isEmpty { try? loadTables() }
+    ensureLoaded()
+    let all = tables
     let locale = resolveLocale(for: request)
-    guard locale != defaultLocale, let overlay = tables[locale] else {
-      return tables[defaultLocale] ?? [:]
+    guard locale != defaultLocale, let overlay = all[locale] else {
+      return all[defaultLocale] ?? [:]
     }
-    var merged = tables[defaultLocale] ?? [:]
+    var merged = all[defaultLocale] ?? [:]
     merged.merge(overlay) { _, localized in localized }
     return merged
   }

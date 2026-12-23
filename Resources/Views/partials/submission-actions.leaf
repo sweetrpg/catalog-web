@@ -1,0 +1,32 @@
+<td>#if(row.canWithdraw):
+	#if(row.canResubmit):
+	<form method="post" action="#(row.resubmitURL)">
+		<button type="submit" class="btn btn-primary">#(meta.l10n.my_submissions.resubmit)</button>
+	</form>
+	#endif
+	#if(row.canEditResubmit):
+	<a class="btn btn-primary" href="#(row.editResubmitURL)">#(meta.l10n.my_submissions.edit_resubmit)</a>
+	#endif
+	#if(row.canPullBack):
+	<form method="post" action="#(row.pullBackURL)" data-confirm-host>
+		<button type="submit" class="btn btn-secondary" data-confirm-dialog="#(row.pullBackDialogID)">#(meta.l10n.my_submissions.pull_back)</button>
+		<dialog id="#(row.pullBackDialogID)" class="confirm-dialog" aria-labelledby="#(row.pullBackDialogID)-text">
+			<p id="#(row.pullBackDialogID)-text">#(meta.l10n.my_submissions.pull_back_confirm)</p>
+			<div class="confirm-dialog-actions">
+				<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.my_submissions.confirm_cancel)</button>
+				<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.my_submissions.pull_back_accept)</button>
+			</div>
+		</dialog>
+	</form>
+	#endif
+	<form method="post" action="#(row.withdrawURL)" data-confirm-host>
+		<button type="submit" class="btn btn-secondary" data-confirm-dialog="#(row.dialogID)">#(meta.l10n.my_submissions.withdraw)</button>
+		<dialog id="#(row.dialogID)" class="confirm-dialog" aria-labelledby="#(row.dialogID)-text">
+			<p id="#(row.dialogID)-text">#(meta.l10n.my_submissions.withdraw_confirm)</p>
+			<div class="confirm-dialog-actions">
+				<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.my_submissions.confirm_cancel)</button>
+				<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.my_submissions.withdraw_accept)</button>
+			</div>
+		</dialog>
+	</form>
+#endif</td>

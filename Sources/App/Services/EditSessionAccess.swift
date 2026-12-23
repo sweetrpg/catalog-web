@@ -1,4 +1,5 @@
 import Foundation
+import NIOConcurrencyHelpers
 import Redis
 import Tracing
 import Vapor
@@ -113,6 +114,9 @@ struct EditSessionStore {
         "EditSessionAccess.get: enter",
         metadata: ["userID": "\(userID)", "recordType": "\(recordType)"])
 
+      if let memory = request.application.memoryEditSessions {
+        return memory.withLockedValue { $0[key(userID: userID, recordType: recordType).rawValue] }
+      }
       guard request.application.editSessionRedisConfigured else {
         request.logger.debug(
           "EditSessionAccess.get: redis not configured",
@@ -165,6 +169,12 @@ struct EditSessionStore {
       ])
 
     try await withSpan("edit-session-set") { _ in
+      if let memory = request.application.memoryEditSessions {
+        memory.withLockedValue {
+          $0[key(userID: userID, recordType: recordType).rawValue] = session
+        }
+        return
+      }
       guard request.application.editSessionRedisConfigured else {
         request.logger.warning(
           "EditSessionAccess.set: redis not configured",
@@ -200,6 +210,12 @@ struct EditSessionStore {
     )
 
     await withSpan("delete-session") { _ in
+      if let memory = request.application.memoryEditSessions {
+        memory.withLockedValue {
+          _ = $0.removeValue(forKey: key(userID: userID, recordType: recordType).rawValue)
+        }
+        return
+      }
       guard request.application.editSessionRedisConfigured else {
         request.logger.debug(
           "EditSessionAccess.delete: redis not configured",
@@ -221,6 +237,17 @@ extension Request {
 }
 
 extension Application {
+  private struct MemoryEditSessionsKey: StorageKey {
+    typealias Value = NIOLockedValueBox<[String: EditSession]>
+  }
+
+  /// An in-process stand-in for the edit-session Redis, used when present. Never set outside
+  /// tests.
+  var memoryEditSessions: NIOLockedValueBox<[String: EditSession]>? {
+    get { storage[MemoryEditSessionsKey.self] }
+    set { storage[MemoryEditSessionsKey.self] = newValue }
+  }
+
   private struct EditSessionRedisConfiguredKey: StorageKey {
     typealias Value = Bool
   }

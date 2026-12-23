@@ -321,13 +321,18 @@ struct EditContext: Content {
   /// would silently vanish from what Leaf actually sees and always render as false. Set once,
   /// in the initializer.
   let hasSubmitError: Bool
+  /// The returned version this edit resubmits; `nil` for a normal edit.
+  let resubmitVersion: Int?
+  let hasResubmit: Bool
   let user: LeafUser?
   let meta: PageMeta
 
   init(
-    volume: LeafVolumeEditForm, canUploadCover: Bool, submitError: String?, user: LeafUser?,
-    meta: PageMeta
+    volume: LeafVolumeEditForm, canUploadCover: Bool, submitError: String?,
+    resubmitVersion: Int? = nil, user: LeafUser?, meta: PageMeta
   ) {
+    self.resubmitVersion = resubmitVersion
+    self.hasResubmit = resubmitVersion != nil
     self.volume = volume
     self.canUploadCover = canUploadCover
     self.submitError = submitError
