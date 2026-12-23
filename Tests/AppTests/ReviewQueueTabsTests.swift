@@ -46,8 +46,12 @@ struct ReviewQueueTabsTests {
       }
       try await app.testing().test(.GET, "t") { body = $0.body.string }
     }
-    #expect(body.contains(#"href="/review-queue/unfinished"  aria-current="page""#))
-    #expect(body.contains("Unfinished (3)"))
+    let tab = try #require(
+      body.components(separatedBy: "<a ").first { $0.contains("/review-queue/unfinished") })
+    let tokens = tab.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    #expect(tokens.contains(#"aria-current="page""#))
+    #expect(tokens.contains("Unfinished (3)"))
+    #expect(body.contains("<nav class=\"tag-cloud\""))
     #expect(!body.contains("review-queue/unfinished\">Unfinished reviews"))
   }
 
@@ -110,5 +114,10 @@ struct ReviewQueueTabsTests {
       try await app.testing().test(.GET, "after-accept") { result = $0.body.string }
     }
     #expect(result == "true 1")
+  }
+
+  @Test("the unfinished count rides in the totals but is not part of the header badge")
+  func unfinishedNotInBadge() {
+    #expect(reviewQueueTotal(["volume": 2, "person": 1, "unfinished": 9]) == 3)
   }
 }

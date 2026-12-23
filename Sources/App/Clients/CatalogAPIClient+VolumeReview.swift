@@ -41,14 +41,6 @@ extension CatalogAPIClientService {
 
 extension CatalogAPIClientService {
   /// One page of accepts and rejections that stopped partway, oldest first (reviewers only).
-  /// How many reviews are unfinished, for the queue's tab row; `nil` when catalog-api does not
-  /// answer in time, so the tab shows no count rather than holding the page.
-  func unfinishedCount(token: String, limit: Duration = .seconds(3)) async -> Int? {
-    await withTimeout(limit) {
-      try await self.fetchUnfinishedPlans(start: 0, limit: 1, token: token).total
-    }
-  }
-
   func fetchUnfinishedPlans(start: Int, limit: Int, token: String) async throws -> UnfinishedPage {
     try await withSpan("fetch-unfinished-plans") { _ in
       let uri = URI(

@@ -24,9 +24,6 @@
 				</label>
 			</fieldset>
 
-			#if(!hasEntries):
-				<p>#(meta.l10n.volume_review.entries_none)</p>
-			#endif
 			#if(hasEntries):
 				<h3>#(meta.l10n.volume_reject.entries_heading)</h3>
 				<p>#(meta.l10n.volume_reject.entries_help)</p>
@@ -48,10 +45,12 @@
 						#endif
 					</fieldset>
 				#endfor
+			#else:
+				<p>#(meta.l10n.volume_review.entries_none)</p>
 			#endif
 			<div class="form-actions">
-				<button type="submit" class="btn btn-danger" data-confirm-dialog="reject-volume-dialog">#(meta.l10n.volume_reject.submit)</button>
 				<a class="btn btn-secondary" href="#(backURL)">#(meta.l10n.volume_reject.cancel)</a>
+				<button type="submit" class="btn btn-danger" data-confirm-dialog="reject-volume-dialog">#(meta.l10n.volume_reject.submit)</button>
 			</div>
 			<dialog id="reject-volume-dialog" class="confirm-dialog" aria-labelledby="reject-volume-text">
 				<p id="reject-volume-text">#(meta.l10n.volume_reject.confirm)</p>

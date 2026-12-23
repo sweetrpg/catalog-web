@@ -56,8 +56,11 @@ struct PendingQueuePage: Codable, Sendable {
 
 /// The pending counts per type summed for the header badge.
 func reviewQueueTotal(_ totals: [String: Int]) -> Int {
-  totals.values.reduce(0, +)
+  reviewQueueTypes.reduce(0) { $0 + (totals[$1] ?? 0) }
 }
+
+/// The tab for unfinished reviews, and the key its count has in the totals.
+let unfinishedTabType = "unfinished"
 
 /// The review queue's tab row: one tab per record type, then the unfinished reviews as a peer,
 /// each with its count when known. `active` is a record type or `unfinished`.
@@ -73,7 +76,7 @@ func reviewQueueTabs(
   }
   tabs.append(
     LeafQueueTab(
-      type: "unfinished", label: table["review_queue.type_unfinished"] ?? "unfinished",
+      type: unfinishedTabType, label: table["review_queue.type_unfinished"] ?? "unfinished",
       count: unfinished ?? 0, hasCount: unfinished != nil, isActive: active == "unfinished",
       url: "\(base)/unfinished"))
   return tabs

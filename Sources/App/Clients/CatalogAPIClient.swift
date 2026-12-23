@@ -775,8 +775,8 @@ struct CatalogAPIClientService {
   }
 
   /// The review totals for the header badge, without waiting: the cached answer if there is one,
-  /// else the last known answer (or `nil` if there never was one) now, and a refresh started in
-  /// the background for the next page view. catalog-api
+  /// else the last known answer (or `nil` if there never was one, or it is over ten minutes old) now,
+  /// and a refresh started in the background for the next page view. catalog-api
   /// takes 0.7 to 1.8 s per pending list, longer than a page may wait, so waiting here meant the
   /// badge never appeared.
   ///
@@ -803,6 +803,9 @@ struct CatalogAPIClientService {
   }
 
   private static let totalsKey = "catalog:review-queue-totals"
+  /// How long the last known counts may stand in for a lapsed fresh copy: past this, an outage is
+  /// long enough that no badge is better than an old number.
+  private static let lastKnownTotalsTTL = 600
   private static let lastKnownTotalsKey = "catalog:review-queue-totals-last-known"
 
   /// How many records await review, per type: each type's `total` from a one-row page. The answer
@@ -823,7 +826,7 @@ struct CatalogAPIClientService {
     }
     if let totals {
       await cache.set(totalsKey, value: totals, ttlSeconds: 60)
-      await cache.set(Self.lastKnownTotalsKey, value: totals, ttlSeconds: 86400)
+      await cache.set(Self.lastKnownTotalsKey, value: totals, ttlSeconds: Self.lastKnownTotalsTTL)
     } else {
       req.logger.warning("review-queue: totals unavailable within \(limit); badge hidden for 30s")
       await cache.set(failedKey, value: true, ttlSeconds: 30)
@@ -837,10 +840,15 @@ struct CatalogAPIClientService {
     async let studio = fetchPendingQueue(type: "studio", start: 0, limit: 1, token: token)
     async let person = fetchPendingQueue(type: "person", start: 0, limit: 1, token: token)
     async let license = fetchPendingQueue(type: "license", start: 0, limit: 1, token: token)
-    return try await [
+    // The unfinished count rides along for the tab row; it is not a pending record, so a failure
+    // here leaves it out instead of failing the totals.
+    let unfinished = try? await fetchUnfinishedPlans(start: 0, limit: 1, token: token).total
+    var totals = try await [
       "volume": volume.total, "publisher": publisher.total, "studio": studio.total,
       "person": person.total, "license": license.total,
     ]
+    totals[unfinishedTabType] = unfinished
+    return totals
   }
 
   /// One entry's outcome in a bulk-create response - success/id for a created record, or an

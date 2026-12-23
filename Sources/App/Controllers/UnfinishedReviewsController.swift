@@ -97,6 +97,8 @@ struct UnfinishedReviewsController: RouteCollection {
     _ req: Request, user: SessionUser, meta: PageMeta, error: UnfinishedFailure?
   ) async throws -> Response {
     let table = I18n.table(for: req)
+    async let totals = req.catalogAPI.fetchReviewQueueTotals(
+      reviewer: user.sub, token: user.accessToken, limit: .seconds(3))
     var page: UnfinishedPage?
     do {
       page = try await req.catalogAPI.fetchUnfinishedPlans(
@@ -105,8 +107,7 @@ struct UnfinishedReviewsController: RouteCollection {
       req.logger.warning("unfinished-reviews: list failed: \(error)")
     }
     let base = "\(req.basePath)/review-queue"
-    let totals = await req.catalogAPI.fetchReviewQueueTotals(
-      reviewer: user.sub, token: user.accessToken, limit: .seconds(3))
+    let counts = await totals
     let plans = (page?.items ?? []).map { plan in
       let path = "\(plan.recordId)/\(plan.version)"
       return LeafUnfinishedPlan(
@@ -119,7 +120,7 @@ struct UnfinishedReviewsController: RouteCollection {
     }
     let context = UnfinishedContext(
       tabs: reviewQueueTabs(
-        basePath: req.basePath, table: table, counts: totals, unfinished: page?.total,
+        basePath: req.basePath, table: table, counts: counts, unfinished: page?.total,
         active: "unfinished"),
       plans: plans, hasPlans: !plans.isEmpty, loadFailed: page == nil,
       errorMessage: error.flatMap { table[$0.messageKey] } ?? "", hasError: error != nil,

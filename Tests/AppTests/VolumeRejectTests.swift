@@ -196,4 +196,12 @@ struct VolumeRejectTests {
     #expect(try await render(withEntries: false).contains("no new entries to decide on"))
     #expect(!(try await render()).contains("no new entries to decide on"))
   }
+
+  @Test("the form's own buttons run Cancel then Reject, like the dialog's keep then confirm")
+  func formButtonOrder() async throws {
+    let body = try await render()
+    let cancel = try #require(body.range(of: ">Cancel</a>"))
+    let reject = try #require(body.range(of: #"data-confirm-dialog="reject-volume-dialog""#))
+    #expect(cancel.lowerBound < reject.lowerBound)
+  }
 }
