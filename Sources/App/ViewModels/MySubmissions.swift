@@ -78,6 +78,8 @@ enum WithdrawFailure: String, Equatable, CaseIterable {
   case stateChanged
   case invalidRequest
   case forbidden
+  /// catalog-api refused before acting (rate limit): nothing changed.
+  case tooManyRequests
   /// The request may have reached catalog-api: the submission may already have changed.
   case outcomeUnknown
 
@@ -91,6 +93,7 @@ enum WithdrawFailure: String, Equatable, CaseIterable {
     case .stateChanged: "my_submissions.err_state_changed"
     case .invalidRequest: "my_submissions.err_invalid"
     case .forbidden: "my_submissions.err_forbidden"
+    case .tooManyRequests: "my_submissions.err_too_many"
     case .outcomeUnknown: "my_submissions.err_unknown_outcome"
     }
   }
@@ -118,6 +121,7 @@ enum WithdrawOutcome: Equatable {
     case .notFound: .failed(.notFound)
     case .conflict: .failed(.stateChanged)
     case .badRequest: .failed(.invalidRequest)
+    case .tooManyRequests: .failed(.tooManyRequests)
     // A 5xx can follow a retract that was applied, so it is not "nothing changed".
     default: .failed(.outcomeUnknown)
     }
