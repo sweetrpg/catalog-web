@@ -1,4 +1,14 @@
 
+## 0.58.1 - 2026-12-23
+
+### Fixed
+- Add reject Cancel, destructive styling, unfinished tab, and a badge on every page
+- Drop the cached badge counts after an accept, reject, resume or cancel
+- Cap the last-known badge, fetch totals in parallel, fold the unfinished count into them
+- Clear the reviewer's failed-lookup marker with the cached counts
+
+
+
 ## 0.58.0 - 2026-12-22
 
 ### Added
