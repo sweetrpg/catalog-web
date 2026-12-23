@@ -85,7 +85,7 @@ struct UnfinishedReviewsController: RouteCollection {
       }
       switch outcome {
       case .done:
-        await req.catalogAPI.forgetReviewQueueTotals()
+        await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
         return req.redirect(to: "\(req.basePath)/review-queue/unfinished")
       case .failed(let failure):
         return try await render(req, user: user, meta: meta, error: failure)

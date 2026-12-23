@@ -105,15 +105,17 @@ struct ReviewQueueTabsTests {
         await cache.set("catalog:review-queue-totals", value: ["volume": 3], ttlSeconds: 60)
         await cache.set(
           "catalog:review-queue-totals-last-known", value: ["volume": 3], ttlSeconds: 60)
-        await req.catalogAPI.forgetReviewQueueTotals()
+        await cache.set("catalog:review-queue-totals-failed:r", value: true, ttlSeconds: 30)
+        await req.catalogAPI.forgetReviewQueueTotals(reviewer: "r")
         let spawned = NIOLockedValueBox(0)
         let totals = await req.catalogAPI.cachedReviewQueueTotals(
           reviewer: "r", token: "t", spawn: { _ in spawned.withLockedValue { $0 += 1 } })
-        return "\(totals == nil) \(spawned.withLockedValue { $0 })"
+        let failed: Bool? = await cache.get("catalog:review-queue-totals-failed:r")
+        return "\(totals == nil) \(spawned.withLockedValue { $0 }) \(failed == nil)"
       }
       try await app.testing().test(.GET, "after-accept") { result = $0.body.string }
     }
-    #expect(result == "true 1")
+    #expect(result == "true 1 true")
   }
 
   @Test("the unfinished count rides in the totals but is not part of the header badge")

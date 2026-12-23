@@ -798,8 +798,14 @@ struct CatalogAPIClientService {
 
   /// Drops the cached review totals after a review action changes them, so the next page view
   /// refreshes the badge instead of showing a count that is now wrong.
-  func forgetReviewQueueTotals() async {
-    await cache.delete([Self.totalsKey, Self.lastKnownTotalsKey])
+  /// `reviewer`'s failed-lookup marker goes too, so a lookup that failed just before the action
+  /// does not keep the badge hidden afterward.
+  func forgetReviewQueueTotals(reviewer: String) async {
+    await cache.delete([Self.totalsKey, Self.lastKnownTotalsKey, Self.failedKey(reviewer)])
+  }
+
+  private static func failedKey(_ reviewer: String) -> String {
+    "catalog:review-queue-totals-failed:\(reviewer)"
   }
 
   private static let totalsKey = "catalog:review-queue-totals"
@@ -817,7 +823,7 @@ struct CatalogAPIClientService {
     -> [String: Int]?
   {
     let totalsKey = Self.totalsKey
-    let failedKey = "catalog:review-queue-totals-failed:\(reviewer)"
+    let failedKey = Self.failedKey(reviewer)
     if let cached: [String: Int] = await cache.get(totalsKey) { return cached }
     if let _: Bool = await cache.get(failedKey) { return nil }
 

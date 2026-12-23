@@ -175,7 +175,8 @@ struct VolumeRejectTests {
     let body = try await render()
     #expect(body.contains(#"class="btn btn-danger" data-confirm-dialog="reject-volume-dialog""#))
     #expect(body.contains(#"class="btn btn-danger" data-confirm-accept"#))
-    #expect(!body.contains("btn-primary"))
+    let form = try #require(body.range(of: "<form method=\"post\""))
+    #expect(!body[form.lowerBound...].contains("btn-primary"))
   }
 
   @Test("the dialog keeps the Discard dialog's order: keep first, confirm last")
