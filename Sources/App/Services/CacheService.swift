@@ -1,4 +1,5 @@
 import Foundation
+import NIOConcurrencyHelpers
 import Redis
 import Tracing
 import Vapor
@@ -31,12 +32,21 @@ struct CacheService {
 
   /// The cached value for `key`, or `nil` on a miss or when Redis isn't configured.
   func get<T: Codable & Sendable>(_ key: String) async -> T? {
+    if let memory = request.application.memoryCache {
+      return memory.withLockedValue { $0[key] }.flatMap {
+        try? JSONDecoder().decode(T.self, from: $0)
+      }
+    }
     guard request.application.redisConfigured else { return nil }
     return try? await request.redis.get(RedisKey(key), asJSON: T.self).get()
   }
 
   /// Stores `value` for `ttlSeconds`. Best-effort, like every cache write here.
   func set<T: Codable & Sendable>(_ key: String, value: T, ttlSeconds: Int) async {
+    if let memory = request.application.memoryCache {
+      memory.withLockedValue { $0[key] = try? JSONEncoder().encode(value) }
+      return
+    }
     guard request.application.redisConfigured else { return }
     try? await request.redis.setex(
       RedisKey(key), toJSON: value, expirationInSeconds: ttlSeconds
@@ -49,6 +59,10 @@ struct CacheService {
   /// Best-effort - a delete failure just means the entry lives out its TTL, same
   /// degraded-but-not-broken behavior as a cache miss.
   func delete(_ keys: [String]) async {
+    if let memory = request.application.memoryCache {
+      memory.withLockedValue { for key in keys { $0[key] = nil } }
+      return
+    }
     guard request.application.redisConfigured, !keys.isEmpty else { return }
     _ = try? await request.redis.delete(keys.map { RedisKey($0) }).get()
   }
@@ -59,6 +73,18 @@ extension Request {
 }
 
 extension Application {
+  private struct MemoryCacheKey: StorageKey {
+    typealias Value = NIOLockedValueBox<[String: Data]>
+  }
+
+  /// An in-process stand-in for Redis that `get` and `set` use when present, so a test can
+  /// exercise cached lookups without a Redis server. Never set outside tests; entries do not
+  /// expire.
+  var memoryCache: NIOLockedValueBox<[String: Data]>? {
+    get { storage[MemoryCacheKey.self] }
+    set { storage[MemoryCacheKey.self] = newValue }
+  }
+
   private struct RedisConfiguredKey: StorageKey {
     typealias Value = Bool
   }
