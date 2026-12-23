@@ -22,6 +22,9 @@ struct MySubmissionsController: RouteCollection {
     routes.post("my-submissions", ":type", ":recordID", ":version", "pull-back") {
       try await act(.pullBack, req: $0)
     }
+    routes.post("my-submissions", ":type", ":recordID", ":version", "resubmit") {
+      try await act(.resubmit, req: $0)
+    }
   }
 
   @Sendable
@@ -48,13 +51,18 @@ struct MySubmissionsController: RouteCollection {
         let recordID = req.parameters.get("recordID"), isValidRecordID(recordID),
         let version = req.parameters.get("version", as: Int.self)
       else { throw Abort(.notFound) }
+      // A volume's changes go through its edit session, never an unchanged resubmit.
+      if action == .resubmit, !resubmittableTypes.contains(type) { throw Abort(.notFound) }
 
       // A timeout or a transport error leaves the outcome unknown: the request may have landed.
-      let outcome =
+      var outcome =
         await withTimeout(withdrawTimeout) {
           try await req.catalogAPI.submissionAction(
             action, type: type, recordID: recordID, version: version, token: user.accessToken)
         } ?? .failed(.outcomeUnknown)
+      if action == .resubmit, outcome == .failed(.stateChanged) {
+        outcome = .failed(.alreadyResubmitted)
+      }
       switch outcome {
       case .signInRequired:
         return req.redirect(to: meta.loginURL)
