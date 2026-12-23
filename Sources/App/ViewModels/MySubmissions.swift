@@ -88,7 +88,7 @@ let submissionRoutePlurals = [
 enum WithdrawFailure: String, Equatable, CaseIterable {
   case notFound
   case stateChanged
-  /// A resubmit refused with 409: a newer version was already submitted.
+  /// A resubmit refused with 409: the submission is no longer in a state that takes it.
   case alreadyResubmitted
   case invalidRequest
   case forbidden

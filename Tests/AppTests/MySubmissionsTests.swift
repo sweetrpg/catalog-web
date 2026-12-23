@@ -303,7 +303,8 @@ struct MySubmissionsTests {
     ])
   func failureThroughTheRoute(action: String, outcome: (HTTPStatus, String)) async throws {
     let (status, expected) = outcome
-    let message = status == .conflict && action == "resubmit" ? "newer version" : expected
+    let message =
+      status == .conflict && action == "resubmit" ? "changed since you opened" : expected
     try await withFakeCatalogAPI(status: status) { app, seen in
       try register(app, timeout: .seconds(5))
       try await app.testing().test(.POST, "my-submissions/publisher/pub-3/2/\(action)") { res in
@@ -585,13 +586,13 @@ struct MySubmissionsTests {
     }
   }
 
-  @Test("a resubmit refused with 409 says a newer version was already sent, as 422")
+  @Test("a resubmit refused with 409 says the submission changed since the page was opened, as 422")
   func resubmitConflict() async throws {
     try await withFakeCatalogAPI(status: .conflict) { app, _ in
       try register(app, timeout: .seconds(5))
       try await app.testing().test(.POST, "my-submissions/publisher/pub-3/2/resubmit") { res in
         #expect(res.status == .unprocessableEntity)
-        #expect(res.body.string.contains("newer version"))
+        #expect(res.body.string.contains("changed since you opened"))
         #expect(!res.body.string.contains("no longer waiting"))
       }
     }
