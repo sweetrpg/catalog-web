@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/sweetrpg/admin-api-client.swift.git",
       "state" : {
-        "revision" : "87e9cc4cc415e1bd8bb7e30a9dae3a4958650a0c",
-        "version" : "0.0.1"
+        "revision" : "6c3e2acf9cb564cc9ce0d068b0a5a1ccf8186cbd",
+        "version" : "0.1.0"
       }
     },
     {
