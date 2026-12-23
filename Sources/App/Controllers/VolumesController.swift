@@ -11,6 +11,13 @@ import Vapor
 /// (`Resources/Views/<type>/...`), since the four types' attribute sets differ enough that a
 /// shared template would need as much per-type conditional logic as separate ones.
 struct VolumesController: RouteCollection {
+  /// The signed-in visitor for the edit submit; tests supply their own.
+  var resolveUser: @Sendable (Request) async -> SessionUser? = { await $0.currentUser }
+  /// How long a resubmit may take before its outcome is reported as unknown.
+  var resubmitTimeout: Duration = .seconds(10)
+  /// Draws the edit page again after a failed submit; tests stand in for the full page.
+  var renderEditFailure: (@Sendable (Request, String) async throws -> Response)?
+
   func boot(routes: RoutesBuilder) throws {
     routes.get("volumes", ":volumeID", use: detail)
     routes.get("volumes", ":volumeID", "edit", use: editForm)
@@ -557,6 +564,7 @@ struct VolumesController: RouteCollection {
             canCreateEntities: canCreateEntities(user.roles)),
           canUploadCover: canUploadCover(user.roles),
           submitError: nil,
+          resubmitVersion: req.query[Int.self, at: "resubmit"],
           user: LeafUser(user),
           meta: await PageMeta.make(req)
         ))
@@ -570,6 +578,66 @@ struct VolumesController: RouteCollection {
     /// Comma-separated tag names from the tags field's hidden input - the same wire shape the
     /// licenses form uses. Absent (not empty) means "no change".
     let tags: String?
+    /// Set when the page was opened from "Edit and resubmit" on a returned version.
+    /// Read leniently: a tampered value falls back to the normal submit.
+    let resubmitVersion: String?
+  }
+
+  private func renderEditFailure(
+    req: Request, user: SessionUser, volumeID: String, session: EditSession,
+    resubmitVersion: Int?, message: String
+  ) async throws -> Response {
+    if let renderEditFailure { return try await renderEditFailure(req, message) }
+    // Surfaced inline (task 6.5) rather than a generic error page - most commonly the
+    // unapproved-submission cap, but any 4xx from finalize-session lands here the same way.
+    guard var volume = try await req.catalogAPI.fetchVolume(id: volumeID) else {
+      req.logger.warning(
+        "submitEdit: volume not found while re-rendering after failed finalize",
+        metadata: ["volumeID": "\(volumeID)"])
+      throw Abort(.notFound)
+    }
+    volume = await req.catalogAPI.resolveDeletedReferences(volume)
+    async let systemOptions = req.catalogAPI.fetchSystemOptions()
+    async let publisherOptions = req.catalogAPI.fetchPublisherOptions()
+    async let studioOptions = req.catalogAPI.fetchStudioOptions()
+    async let personOptions = req.catalogAPI.fetchPersonOptions()
+    async let contributionTypeOptions = req.catalogAPI.fetchVocabulary(
+      type: "contribution-type", token: user.accessToken)
+    async let propertyNameOptions = req.catalogAPI.fetchVocabulary(
+      type: "property-name", token: user.accessToken)
+    async let existingCredits = req.catalogAPI.fetchCredits(volumeID: volumeID)
+    let tagOptions =
+      (try? await req.catalogAPI.fetchVocabulary(
+        type: "tag", token: user.accessToken)) ?? []
+
+    var volumeWithCredits = volume
+    volumeWithCredits.credits = try await existingCredits
+
+    return try await req.view.render(
+      "volumes/edit",
+      EditContext(
+        volume: try LeafVolumeEditForm(
+          volume: volumeWithCredits, session: session,
+          userSub: sanitizedAssetUserID(user.sub),
+          req: req,
+          systemOptions: await systemOptions,
+          publisherOptions: try await publisherOptions,
+          studioOptions: try await studioOptions,
+          personOptions: try await personOptions,
+          contributionTypeOptions: try await contributionTypeOptions,
+          canAddContributionType: canCreateVocabularyValue(user.roles),
+          propertyNameOptions: try await propertyNameOptions,
+          canAddPropertyName: canCreateVocabularyValue(user.roles),
+          tagOptions: tagOptions,
+          canAddTag: canCreateVocabularyValue(user.roles),
+          canCreateEntities: canCreateEntities(user.roles)),
+        canUploadCover: canUploadCover(user.roles),
+        submitError: message,
+        resubmitVersion: resubmitVersion,
+        user: LeafUser(user),
+        meta: await PageMeta.make(req)
+      )
+    ).encodeResponse(status: formErrorStatus, for: req)
   }
 
   /// Saves the form's current field values into the session (covers any edit not yet synced by
@@ -586,11 +654,12 @@ struct VolumesController: RouteCollection {
         throw Abort(.badRequest, reason: "No volume ID provided")
       }
       req.logger.debug("submitEdit: enter", metadata: ["volumeID": "\(volumeID)"])
-      guard let user = await req.currentUser, canEdit(user.roles) else {
+      guard let user = await resolveUser(req), canEdit(user.roles) else {
         req.logger.warning("submitEdit: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
       }
       let input = try req.content.decode(EditInput.self)
+      let resubmitVersion = input.resubmitVersion.flatMap { Int($0) }
 
       guard
         var session = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume),
@@ -617,6 +686,28 @@ struct VolumesController: RouteCollection {
       let basePath = "\(req.basePath)/volumes/\(volumeID)"
       req.logger.debug(
         "submitEdit: finalizing", metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
+      if let version = resubmitVersion {
+        let outcome =
+          await withTimeout(resubmitTimeout) {
+            try await req.catalogAPI.submissionAction(
+              .resubmit, type: "volume", recordID: volumeID, version: version,
+              token: user.accessToken)
+          } ?? .failed(.outcomeUnknown)
+        switch outcome {
+        case .signInRequired:
+          return req.redirect(to: await PageMeta.make(req).loginURL)
+        case .done:
+          await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
+          return req.redirect(to: "\(req.basePath)/my-submissions?type=volume")
+        case .failed(let failure):
+          let reason = failure == .stateChanged ? WithdrawFailure.alreadyResubmitted : failure
+          return try await renderEditFailure(
+            req: req, user: user, volumeID: volumeID, session: session,
+            resubmitVersion: version,
+            message: I18n.table(for: req)[reason.messageKey] ?? reason.messageKey)
+        }
+      }
+
       do {
         let result = try await req.catalogAPI.finalizeSession(
           id: volumeID, token: user.accessToken)
@@ -660,55 +751,9 @@ struct VolumesController: RouteCollection {
             "We couldn't save your changes just now, and your work is still here - try again in a few minutes. If it keeps failing, please contact support and mention this page."
         }
 
-        // Surfaced inline (task 6.5) rather than a generic error page - most commonly the
-        // unapproved-submission cap, but any 4xx from finalize-session lands here the same way.
-        guard var volume = try await req.catalogAPI.fetchVolume(id: volumeID) else {
-          req.logger.warning(
-            "submitEdit: volume not found while re-rendering after failed finalize",
-            metadata: ["volumeID": "\(volumeID)"])
-          throw Abort(.notFound)
-        }
-        volume = await req.catalogAPI.resolveDeletedReferences(volume)
-        async let systemOptions = req.catalogAPI.fetchSystemOptions()
-        async let publisherOptions = req.catalogAPI.fetchPublisherOptions()
-        async let studioOptions = req.catalogAPI.fetchStudioOptions()
-        async let personOptions = req.catalogAPI.fetchPersonOptions()
-        async let contributionTypeOptions = req.catalogAPI.fetchVocabulary(
-          type: "contribution-type", token: user.accessToken)
-        async let propertyNameOptions = req.catalogAPI.fetchVocabulary(
-          type: "property-name", token: user.accessToken)
-        async let existingCredits = req.catalogAPI.fetchCredits(volumeID: volumeID)
-        let tagOptions =
-          (try? await req.catalogAPI.fetchVocabulary(
-            type: "tag", token: user.accessToken)) ?? []
-
-        var volumeWithCredits = volume
-        volumeWithCredits.credits = try await existingCredits
-
-        return try await req.view.render(
-          "volumes/edit",
-          EditContext(
-            volume: try LeafVolumeEditForm(
-              volume: volumeWithCredits, session: session,
-              userSub: sanitizedAssetUserID(user.sub),
-              req: req,
-              systemOptions: await systemOptions,
-              publisherOptions: try await publisherOptions,
-              studioOptions: try await studioOptions,
-              personOptions: try await personOptions,
-              contributionTypeOptions: try await contributionTypeOptions,
-              canAddContributionType: canCreateVocabularyValue(user.roles),
-              propertyNameOptions: try await propertyNameOptions,
-              canAddPropertyName: canCreateVocabularyValue(user.roles),
-              tagOptions: tagOptions,
-              canAddTag: canCreateVocabularyValue(user.roles),
-              canCreateEntities: canCreateEntities(user.roles)),
-            canUploadCover: canUploadCover(user.roles),
-            submitError: friendlyError,
-            user: LeafUser(user),
-            meta: await PageMeta.make(req)
-          )
-        ).encodeResponse(status: formErrorStatus, for: req)
+        return try await renderEditFailure(
+          req: req, user: user, volumeID: volumeID, session: session,
+          resubmitVersion: resubmitVersion, message: friendlyError)
       }
     }
   }
