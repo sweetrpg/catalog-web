@@ -48,10 +48,92 @@ struct LeafCap: Content {
   let isFull: Bool
 }
 
+/// States a submitter can take out of the queue (`POST .../retract`).
+let withdrawableStates: Set<String> = ["submitted", "returned"]
+
+/// What a submitter can do to a submission of theirs. `withdraw` frees its slot; `pullBack` takes
+/// it out of the queue while they revise it and keeps the slot (catalog-api withdraws instead
+/// while submission gating is off).
+enum SubmissionAction: String, CaseIterable, Sendable {
+  case withdraw
+  case pullBack = "pull-back"
+
+  /// catalog-api's route segment under `/{plural}/:id/versions/:v/`.
+  var apiSegment: String { self == .withdraw ? "retract" : "pull-back" }
+}
+
+/// States a submission can be pulled back from.
+let pullBackableStates: Set<String> = ["submitted"]
+
+/// catalog-api's route segment for each record type.
+let submissionRoutePlurals = [
+  "volume": "volumes", "publisher": "publishers", "studio": "studios", "person": "persons",
+  "license": "licenses",
+]
+
+/// Why a withdraw did not complete. Each case has a `my_submissions.err_*` string; none carries
+/// catalog-api's own message.
+enum WithdrawFailure: String, Equatable, CaseIterable {
+  case notFound
+  case stateChanged
+  case invalidRequest
+  case forbidden
+  /// The request may have reached catalog-api: the submission may already have changed.
+  case outcomeUnknown
+
+  /// 422, because the ingress replaces 400, 401, 403, 404, 409, 413, 500, 502, 503, and 504 with
+  /// the generic error page, which would hide the message.
+  var httpStatus: HTTPStatus { formErrorStatus }
+
+  var messageKey: String {
+    switch self {
+    case .notFound: "my_submissions.err_not_found"
+    case .stateChanged: "my_submissions.err_state_changed"
+    case .invalidRequest: "my_submissions.err_invalid"
+    case .forbidden: "my_submissions.err_forbidden"
+    case .outcomeUnknown: "my_submissions.err_unknown_outcome"
+    }
+  }
+}
+
+/// A record ID as catalog-api issues them. Anything else (a `/`, `.`, or `%` in a path segment)
+/// is refused before it can be placed in a backend URL.
+func isValidRecordID(_ id: String) -> Bool {
+  !id.isEmpty
+    && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+}
+
+enum WithdrawOutcome: Equatable {
+  case done
+  /// The token is no longer accepted: the caller signs in again.
+  case signInRequired
+  case failed(WithdrawFailure)
+
+  /// Reads a `POST .../retract` response: `200` with `{version, state}`.
+  static func classify(status: HTTPStatus) -> WithdrawOutcome {
+    switch status {
+    case .ok: .done
+    case .unauthorized: .signInRequired
+    case .forbidden: .failed(.forbidden)
+    case .notFound: .failed(.notFound)
+    case .conflict: .failed(.stateChanged)
+    case .badRequest: .failed(.invalidRequest)
+    // A 5xx can follow a retract that was applied, so it is not "nothing changed".
+    default: .failed(.outcomeUnknown)
+    }
+  }
+}
+
 struct LeafOwnSubmission: Content {
   let title: String
   let url: String
   let hasURL: Bool
+  let canWithdraw: Bool
+  let withdrawURL: String
+  let canPullBack: Bool
+  let pullBackURL: String
+  let pullBackDialogID: String
+  let dialogID: String
   let stateLabel: String
   let submittedOn: String
   let note: String
@@ -86,6 +168,8 @@ struct MySubmissionsContext: Content {
   let hasDrafts: Bool
   let draftsFailed: Bool
   let newVolumeURL: String
+  let errorMessage: String
+  let hasError: Bool
   let user: LeafUser?
   let meta: PageMeta
 }
@@ -98,7 +182,15 @@ func leafOwnSubmission(
   note: String?, type: String, basePath: String, stateLabel: String
 ) -> LeafOwnSubmission {
   let url = type == "volume" ? "\(basePath)/volumes/\(recordId)/versions/\(version)" : ""
+  let canWithdraw = withdrawableStates.contains(state)
   return LeafOwnSubmission(
-    title: title, url: url, hasURL: !url.isEmpty, stateLabel: stateLabel,
+    title: title, url: url, hasURL: !url.isEmpty, canWithdraw: canWithdraw,
+    withdrawURL: canWithdraw
+      ? "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/withdraw" : "",
+    canPullBack: pullBackableStates.contains(state),
+    pullBackURL: pullBackableStates.contains(state)
+      ? "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/pull-back" : "",
+    pullBackDialogID: "pull-back-\(recordId)-\(version)",
+    dialogID: "withdraw-\(recordId)-\(version)", stateLabel: stateLabel,
     submittedOn: dateOnly(submittedAt), note: note ?? "", hasNote: !(note ?? "").isEmpty)
 }
