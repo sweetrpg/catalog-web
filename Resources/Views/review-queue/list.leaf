@@ -3,12 +3,7 @@
 		<section class="page-header">
 			<span class="section-label">#(meta.l10n.review_queue.section)</span>
 			<h2>#(meta.l10n.review_queue.title)</h2>
-			<div class="tag-cloud" role="navigation" aria-label="#(meta.l10n.review_queue.types_aria)">
-				#for(tab in tabs):
-					<a class="tag #if(tab.isActive): tag-accent #else: tag-outline #endif" href="#(tab.url)" #if(tab.isActive): aria-current="page" #endif>#(tab.label)#if(tab.hasCount): (#(tab.count))#endif</a>
-				#endfor
-			</div>
-			<p><a href="#(meta.basePath)/review-queue/unfinished">#(meta.l10n.review_queue.unfinished_link)</a></p>
+			#extend("partials/review-tabs")
 		</section>
 
 		#if(loadFailed):

@@ -115,6 +115,7 @@ struct UnfinishedReviewsTests {
         try await req.view.render(
           "review-queue/unfinished",
           UnfinishedContext(
+            tabs: [],
             plans: [
               LeafUnfinishedPlan(
                 title: "vol-9", volumeID: "vol-9", version: 2, actionLabel: "Reject",
