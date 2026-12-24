@@ -41,7 +41,19 @@ extension Request {
     }
     let notice = buildDraftNotice(
       drafts: drafts ?? [], now: now, table: I18n.table(for: self), basePath: basePath,
-      returnTo: "\(basePath)\(url.path)", keepDays: backendConfig.draftTTLDays)
+      returnTo: draftReturnTarget, keepDays: backendConfig.draftTTLDays)
     return (notice, false)
+  }
+
+  /// Where the notice's buttons send the visitor back to, query string included. A page rendered
+  /// from a POST (a 422 re-render) has no GET route at its own URL, so those return to the
+  /// page the form was on (the Referer's path) or, without one, to My submissions.
+  var draftReturnTarget: String {
+    if method == .GET || method == .HEAD { return "\(basePath)\(url.string)" }
+    let fallback = "\(basePath)/my-submissions?type=volume"
+    guard let referer = headers.first(name: .referer), let parts = URLComponents(string: referer)
+    else { return fallback }
+    let path = parts.percentEncodedPath + (parts.percentEncodedQuery.map { "?\($0)" } ?? "")
+    return sameSitePath(path, fallback: fallback)
   }
 }

@@ -157,11 +157,13 @@ struct DraftNoticeTests {
     _ app: Application, roles: [String], at date: Date? = nil
   ) async throws -> String {
     var out = ""
-    app.get("check") { req async -> String in
+    // A route per call: a second registration at the same path would never be reached.
+    let path = "check-\(UUID().uuidString)"
+    app.get(.constant(path)) { req async -> String in
       let found = await req.draftNotice(for: user(roles), now: date ?? Date())
       return "\(found.notice?.message ?? "none")|\(found.checkFailed)"
     }
-    try await app.testing().test(.GET, "check") { out = $0.body.string }
+    try await app.testing().test(.GET, path) { out = $0.body.string }
     return out
   }
 
@@ -213,15 +215,15 @@ struct DraftNoticeTests {
   @Test("forgetting the list makes the next check fetch again")
   func forgetting() async throws {
     try await withFake { app, counts in
-      var forgotten = false
+      let forgotten = NIOLockedValueBox(false)
       app.get("forget") { req async -> String in
         await req.forgetDraftList(for: user(["submitter"]))
-        forgotten = true
+        forgotten.withLockedValue { $0 = true }
         return "ok"
       }
       _ = try await check(app, roles: ["submitter"])
       try await app.testing().test(.GET, "forget") { _ in }
-      #expect(forgotten)
+      #expect(forgotten.withLockedValue { $0 })
       app.get("check2") { req async -> String in
         _ = await req.draftNotice(for: user(["submitter"]))
         return "ok"
@@ -270,6 +272,33 @@ struct DraftNoticeTests {
     #expect(body.contains("name=\"returnTo\" value=\"/catalog/browse\""))
     #expect(body.contains("data-confirm-dialog=\"draft-notice-drf-1\""))
     #expect(body.contains("Keep for 30 more days"))
+    #expect(body.contains(">Continue<"))
+  }
+
+  @Test("a page rendered from a POST returns to the Referer's page, not its own POST-only URL")
+  func returnTargetForPost() async throws {
+    try await withFake { app, _ in
+      app.get("page") { req async -> String in req.draftReturnTarget }
+      app.post("page") { req async -> String in req.draftReturnTarget }
+      var got: [String] = []
+      try await app.testing().test(.GET, "page?type=volume&p=2") { got.append($0.body.string) }
+      try await app.testing().test(
+        .POST, "page",
+        beforeRequest: {
+          $0.headers.replaceOrAdd(name: .referer, value: "https://x.test/volumes/new?a=1")
+        }
+      ) { got.append($0.body.string) }
+      try await app.testing().test(
+        .POST, "page",
+        beforeRequest: { $0.headers.replaceOrAdd(name: .referer, value: "https://x.test") }
+      ) { got.append($0.body.string) }
+      try await app.testing().test(.POST, "page") { got.append($0.body.string) }
+      #expect(
+        got == [
+          "/page?type=volume&p=2", "/volumes/new?a=1", "/my-submissions?type=volume",
+          "/my-submissions?type=volume",
+        ])
+    }
   }
 
   @Test("an expired notice offers Continue and Dismiss but no Keep")
