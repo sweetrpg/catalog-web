@@ -338,47 +338,6 @@ struct CombinedReviewTests: CombinedReviewFixture {
     }
   }
 
-  @Test("a submission that ends with nothing applied needs a mode before anything is posted")
-  func modeRequired() async throws {
-    try await withFake { app, seen in
-      try register(app, roles: ["editor"])
-      let none = try completeForm(options: [-1, -1, -1, -1])
-      try await submit(app, form: none) { res in
-        #expect(res.status == .unprocessableEntity)
-        let body = res.body.string
-        #expect(body.contains("Nothing from at least one submission"))
-        #expect(body.contains("Nothing from this submission would be applied"))
-        #expect(body.contains("name=\"m_5\" value=\"return\" required"))
-      }
-      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
-      try await submit(
-        app,
-        form: try completeForm(
-          options: [-1, -1, -1, -1], modes: ["m_5": "return", "m_6": "remove"])
-      ) {
-        #expect($0.status == .seeOther)
-      }
-      let post = try #require(seen.withLockedValue { $0.last })
-      let sent = try JSONDecoder().decode(CombinedDecisionBody.self, from: Data(post.body.utf8))
-      #expect(sent.modes == ["5": "return", "6": "remove"])
-    }
-  }
-
-  @Test("which submissions end with nothing applied follows the kind of field")
-  func nothingApplied() throws {
-    let view = try self.view
-    func ended(_ options: [Int]) -> [Int] {
-      var choices: [String: Int] = [:]
-      for (slot, option) in zip(view.slots, options) { choices[slotSignature(slot)] = option }
-      return versionsWithNothingApplied(view, choices: choices)
-    }
-    #expect(ended([-1, -1, -1, -1]) == [5, 6])
-    #expect(ended([0, -1, -1, -1]) == [])
-    #expect(ended([-1, 0, -1, -1]) == [6])
-    #expect(ended([-1, -1, 0, -1]) == [5])
-    #expect(ended([-1, -1, -1, 0]) == [])
-  }
-
   @Test("a record that has no edits waiting at submit goes back to the queue with a notice")
   func preFetchGone() async throws {
     try await withFake(gets: [.notFound]) { app, seen in

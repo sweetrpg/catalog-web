@@ -620,7 +620,6 @@
   "unfinished.record": "Record",
   "unfinished.submissions": "Submissions",
   "unfinished.combined_load_failed": "The unfinished combined reviews could not be loaded, so this list may be incomplete. Nothing has changed.",
-  "combined_review.err_modeRequired": "Nothing from at least one submission would be applied. Choose what happens to each one marked below, then apply again. Nothing has changed.",
   "combined_review.mode_required": "Nothing from this submission would be applied. Choose what happens to it.",
   "combined_review.state_live": "Live",
   "combined_review.state_partially_accepted": "Partly accepted",
@@ -686,5 +685,6 @@
   "draft.field_credits": "The credits",
   "draft.field_associations": "The linked records",
   "draft.field_samples": "The sample images",
-  "volume_new.err_too_big": "Something you entered is too long, or a list has too many entries. Shorten it and submit again. Nothing was created."
+  "volume_new.err_too_big": "Something you entered is too long, or a list has too many entries. Shorten it and submit again. Nothing was created.",
+  "combined_review.preview_state_needs_mode": "Nothing from it would be applied: choose what happens to it"
 }

@@ -193,6 +193,8 @@ struct CombinedReviewContext: Content {
   let hasError: Bool
   let preview: LeafPreview?
   let hasPreview: Bool
+  /// Apply is offered only for a preview with nothing left to choose.
+  let canApply: Bool
   let fingerprint: String
   let backURL: String
   let user: LeafUser
@@ -244,7 +246,7 @@ struct CombinedPageState {
   var error: CombinedFailure?
   /// After a reload, slots the form was not built from are marked new.
   var markNew = false
-  /// Submissions that need a mode before the decision can be sent.
+  /// Submissions the preview says need a mode before the decision can be applied.
   var modeRequired: Set<Int> = []
   /// What the decision would do, and the fingerprint Apply must carry.
   var preview: CombinedPreview?
@@ -330,7 +332,8 @@ func combinedReviewContext(
     unfinished: view.unfinished,
     errorMessage: state.error.flatMap { table[$0.messageKey] } ?? "", hasError: state.error != nil,
     preview: state.preview.map { previewContext($0, text: text, versionLabel: versionLabel) },
-    hasPreview: state.preview != nil, fingerprint: state.fingerprint,
+    hasPreview: state.preview != nil, canApply: state.preview != nil && state.modeRequired.isEmpty,
+    fingerprint: state.fingerprint,
     backURL: backURL, user: user, meta: meta)
 }
 

@@ -140,7 +140,7 @@
 			<div class="detail-block review-actions">
 				<p>#(meta.l10n.combined_review.preview_action_help)</p>
 				<button type="submit" name="intent" value="preview" class="btn btn-secondary">#(meta.l10n.combined_review.preview_button)</button>
-				#if(hasPreview):
+				#if(canApply):
 					<p>#(meta.l10n.combined_review.apply_help)</p>
 					<button type="submit" name="intent" value="apply" class="btn btn-primary">#(meta.l10n.combined_review.apply)</button>
 				#endif
