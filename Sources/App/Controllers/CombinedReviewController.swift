@@ -102,28 +102,9 @@ struct CombinedReviewController: RouteCollection {
       }
       let fingerprint = decisionFingerprint(body)
       if form.raw["intent"] == "preview" {
-        let shown: CombinedPreviewOutcome
-        do {
-          shown = try await req.catalogAPI.previewCombinedReview(
-            type: target.type, recordID: target.recordID, body: body, token: token)
-        } catch {
-          req.logger.warning("combined-review-preview: no answer: \(error)")
-          shown = .failed(.unavailable)
-        }
-        switch shown {
-        case .preview(let preview):
-          return try await render(
-            req, target: target, view: view, meta: meta,
-            state: CombinedPageState(form: form, preview: preview, fingerprint: fingerprint))
-        case .signInRequired:
-          return req.redirect(to: meta.loginURL)
-        case .failed(.notFound):
-          return req.redirect(
-            to: "\(req.basePath)/review-queue?type=\(target.type)&notice=combined_gone")
-        case .failed(let refused):
-          return try await refusal(
-            refused, req: req, target: target, view: view, meta: meta, form: form, body: body)
-        }
+        return try await preview(
+          req, target: target, view: view, meta: meta, form: form, body: body,
+          fingerprint: fingerprint)
       }
       // Apply sends only what a preview just showed.
       guard form.raw["preview_fp"] == fingerprint else {
@@ -158,6 +139,35 @@ struct CombinedReviewController: RouteCollection {
         return try await refusal(
           refused, req: req, target: target, view: view, meta: meta, form: form, body: body)
       }
+    }
+  }
+
+  /// Shows what a decision would do, stored nowhere. Failures end as they do for Apply.
+  private func preview(
+    _ req: Request, target: Target, view: CombinedReviewView, meta: PageMeta, form: CombinedForm,
+    body: CombinedDecisionBody, fingerprint: String
+  ) async throws -> Response {
+    let shown: CombinedPreviewOutcome
+    do {
+      shown = try await req.catalogAPI.previewCombinedReview(
+        type: target.type, recordID: target.recordID, body: body, token: target.user.accessToken)
+    } catch {
+      req.logger.warning("combined-review-preview: no answer: \(error)")
+      shown = .failed(.unavailable)
+    }
+    switch shown {
+    case .preview(let preview):
+      return try await render(
+        req, target: target, view: view, meta: meta,
+        state: CombinedPageState(form: form, preview: preview, fingerprint: fingerprint))
+    case .signInRequired:
+      return req.redirect(to: meta.loginURL)
+    case .failed(.notFound):
+      return req.redirect(
+        to: "\(req.basePath)/review-queue?type=\(target.type)&notice=combined_gone")
+    case .failed(let refused):
+      return try await refusal(
+        refused, req: req, target: target, view: view, meta: meta, form: form, body: body)
     }
   }
 

@@ -217,6 +217,15 @@ struct CombinedPreview: Decodable, Sendable, Equatable {
     let field: String
     let key: String?
     let content: JSONValue?
+
+    init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: Keys.self)
+      field = try container.decodeIfPresent(String.self, forKey: .field) ?? ""
+      key = try container.decodeIfPresent(String.self, forKey: .key)
+      content = try container.decodeIfPresent(JSONValue.self, forKey: .content)
+    }
+
+    private enum Keys: String, CodingKey { case field, key, content }
   }
 
   struct Change: Decodable, Sendable, Equatable {
@@ -226,9 +235,21 @@ struct CombinedPreview: Decodable, Sendable, Equatable {
     /// `applied`, `replaced`, or `not_applied`.
     let outcome: String
     let result: JSONValue?
+
+    init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: Keys.self)
+      field = try container.decodeIfPresent(String.self, forKey: .field) ?? ""
+      key = try container.decodeIfPresent(String.self, forKey: .key)
+      proposed = try container.decodeIfPresent(JSONValue.self, forKey: .proposed)
+      outcome = try container.decodeIfPresent(String.self, forKey: .outcome) ?? ""
+      result = try container.decodeIfPresent(JSONValue.self, forKey: .result)
+    }
+
+    private enum Keys: String, CodingKey { case field, key, proposed, outcome, result }
   }
 
   struct Submission: Decodable, Sendable, Equatable {
+    /// 0 when catalog-api sent none; such a submission is dropped from the page.
     let version: Int
     /// What the submission becomes: `partially_accepted`, `returned`, or `rejected`.
     let state: String
@@ -236,7 +257,7 @@ struct CombinedPreview: Decodable, Sendable, Equatable {
 
     init(from decoder: Decoder) throws {
       let container = try decoder.container(keyedBy: Keys.self)
-      version = try container.decode(Int.self, forKey: .version)
+      version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 0
       state = try container.decodeIfPresent(String.self, forKey: .state) ?? ""
       changes = try container.decodeIfPresent([Change].self, forKey: .changes) ?? []
     }
@@ -261,7 +282,10 @@ struct CombinedPreview: Decodable, Sendable, Equatable {
     result = try container.decodeIfPresent([Content].self, forKey: .result) ?? []
     coverFrom = try container.decodeIfPresent(String.self, forKey: .coverFrom)
     samplesFrom = try container.decodeIfPresent([String].self, forKey: .samplesFrom) ?? []
-    submissions = try container.decodeIfPresent([Submission].self, forKey: .submissions) ?? []
+    submissions =
+      (try container.decodeIfPresent([Submission].self, forKey: .submissions) ?? []).filter {
+        $0.version != 0
+      }
   }
 
   private enum Keys: String, CodingKey {
@@ -298,7 +322,9 @@ func decisionFingerprint(_ body: CombinedDecisionBody) -> String {
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.sortedKeys]
   var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-  for byte in (try? encoder.encode(body)) ?? Data() {
+  // An encode failure gives a value no form can carry back, so Apply is refused.
+  guard let encoded = try? encoder.encode(body) else { return UUID().uuidString }
+  for byte in encoded {
     hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3
   }
   return String(hash, radix: 16)
