@@ -14,12 +14,16 @@ struct ReviewEditsTests {
     "oldestSubmittedAt":"2026-12-01T10:00:00Z","unfinished":true},
     {"type":"publisher","recordId":"pub-2","name":"","current":1,"submissions":1},
     {"type":"studio","recordId":"st-1","name":"Wrong Type","current":1,"submissions":1},
-    {"type":"publisher","recordId":"a.b","name":"Bad Id <b>x</b>","current":1,"submissions":1}],
-    "total":7}
+    {"type":"publisher","recordId":"a.b","name":"Bad Id","current":1,"submissions":1},
+    {"type":"publisher","recordId":"pub-3","name":"  <b>x</b>  ","current":"2","submissions":1.0,
+    "oldestSubmittedAt":"soon"},
+    {"type":"publisher","recordId":"pub-4","name":"   ","current":1,"submissions":1,
+    "oldestSubmittedAt":"2026-12-02T01:02:03.456Z"}],
+    "total":9}
     """
 
   private func withFake(
-    edits: (HTTPStatus, String)? = nil,
+    edits: (HTTPStatus, String)? = nil, editsDelay: Duration = .zero,
     _ test: (Application, NIOLockedValueBox<[String]>) async throws -> Void
   ) async throws {
     I18n.ensureLoaded()
@@ -32,6 +36,7 @@ struct ReviewEditsTests {
       seen.withLockedValue {
         $0.append(req.url.string + "|" + (req.headers.bearerAuthorization?.token ?? ""))
       }
+      if editsDelay > .zero { try? await Task.sleep(for: editsDelay) }
       return Response(
         status: reply.0, headers: ["content-type": "application/json"],
         body: .init(string: reply.1))
@@ -91,13 +96,42 @@ struct ReviewEditsTests {
         #expect(body.contains("href=\"/review-queue/publisher/pub-2/combined\""))
         #expect(!body.contains("Wrong Type") && !body.contains("Bad Id"))
         #expect(!body.contains("a.b/combined"))
-        // Seven in total, two listed.
-        #expect(body.contains("5 more records are not listed here."))
+        // Nine in total, six returned, four listed: three are not returned (not five).
+        #expect(body.contains("3 more records are not listed here."))
+        // Names are escaped; a whitespace-only name falls back to the ID; a bad date shows nothing.
+        #expect(body.contains("&lt;b&gt;x&lt;/b&gt;") && !body.contains("<b>x</b>"))
+        #expect(body.contains(">pub-4</a>") && body.contains("2026-12-02"))
+        #expect(body.contains("Version 2"))
       }
       let call = try #require(
         seen.withLockedValue { $0.first { $0.contains("/review-queue/edits") } })
       #expect(
         call.contains("type=publisher") && call.contains("limit=50") && call.hasSuffix("|tok-9"))
+    }
+  }
+
+  @Test("a slow catalog-api list costs the queue three seconds at most and reads as failed")
+  func slowList() async throws {
+    try await withFake(editsDelay: .seconds(5)) { app, _ in
+      try register(app, roles: ["editor"])
+      let started = ContinuousClock.now
+      try await app.testing().test(.GET, "review-queue?type=publisher") { res in
+        #expect(res.status == .ok)
+        #expect(res.body.string.contains("could not be loaded. The new submissions above"))
+        #expect(res.body.string.contains("Nothing is waiting for review."))
+      }
+      #expect(ContinuousClock.now - started < .seconds(4.5))
+    }
+  }
+
+  @Test("an expired session on the list goes to sign in")
+  func signIn() async throws {
+    try await withFake(edits: (.unauthorized, "{}")) { app, _ in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.GET, "review-queue?type=publisher") {
+        #expect($0.status == .seeOther)
+        #expect($0.headers.first(name: .location)?.hasPrefix("/auth/login?return_to=") == true)
+      }
     }
   }
 

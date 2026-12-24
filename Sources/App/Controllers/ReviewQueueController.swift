@@ -31,8 +31,13 @@ struct ReviewQueueController: RouteCollection {
 
       async let totals = req.catalogAPI.fetchReviewQueueTotals(
         reviewer: user.sub, token: user.accessToken, limit: .seconds(3))
-      async let edits = req.catalogAPI.fetchPendingEdits(
-        type: type, start: 0, limit: Self.editsLimit, token: user.accessToken)
+      // Bounded like the totals: a slow answer is a failed section, never a stalled queue.
+      let client = req.catalogAPI
+      async let edits: PendingEditsLoad =
+        await withTimeout(.seconds(3)) {
+          await client.fetchPendingEdits(
+            type: type, start: 0, limit: Self.editsLimit, token: user.accessToken)
+        } ?? .failed
       var page: PendingQueuePage?
       do {
         page = try await req.catalogAPI.fetchPendingQueue(
@@ -43,6 +48,7 @@ struct ReviewQueueController: RouteCollection {
       }
       let counts = await totals
       let editsLoad = await edits
+      if editsLoad == .signInRequired { return req.redirect(to: meta.loginURL) }
       // Only a known notice is shown; the query value is never echoed.
       let notice =
         req.query[String.self, at: "notice"] == "combined_gone"
@@ -54,7 +60,7 @@ struct ReviewQueueController: RouteCollection {
         editRows = editsPage.items.compactMap {
           LeafPendingEdit($0, type: type, basePath: req.basePath, table: table)
         }
-        editsMore = max(0, editsPage.total - editRows.count)
+        editsMore = editsPage.notReturned
       }
 
       let context = ReviewQueueContext(

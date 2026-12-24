@@ -203,6 +203,7 @@ extension CatalogAPIClientService {
         switch response.status {
         case .ok: return .page(try response.content.decode(PendingEditsPage.self))
         case .notFound: return .notAvailable
+        case .unauthorized: return .signInRequired
         default: return .failed
         }
       } catch {

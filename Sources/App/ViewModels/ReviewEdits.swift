@@ -17,10 +17,21 @@ struct PendingEdit: Decodable, Sendable, Equatable {
     type = try container.decodeIfPresent(String.self, forKey: .type) ?? ""
     recordId = try container.decodeIfPresent(String.self, forKey: .recordId) ?? ""
     name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
-    current = try container.decodeIfPresent(Int.self, forKey: .current) ?? 0
-    submissions = try container.decodeIfPresent(Int.self, forKey: .submissions) ?? 0
+    current = Self.lenientInt(container, .current)
+    submissions = Self.lenientInt(container, .submissions)
     oldestSubmittedAt = try container.decodeIfPresent(String.self, forKey: .oldestSubmittedAt)
     unfinished = try container.decodeIfPresent(Bool.self, forKey: .unfinished) ?? false
+  }
+
+  /// A count as an integer, a decimal, or text; anything else is 0, so one odd row does not fail
+  /// the page.
+  private static func lenientInt(_ container: KeyedDecodingContainer<Keys>, _ key: Keys) -> Int {
+    if let value = try? container.decodeIfPresent(Int.self, forKey: key) { return value }
+    if let value = try? container.decodeIfPresent(Double.self, forKey: key) { return Int(value) }
+    if let value = try? container.decodeIfPresent(String.self, forKey: key) {
+      return Int(value) ?? 0
+    }
+    return 0
   }
 
   private enum Keys: String, CodingKey {
@@ -31,6 +42,10 @@ struct PendingEdit: Decodable, Sendable, Equatable {
 struct PendingEditsPage: Decodable, Sendable, Equatable {
   let items: [PendingEdit]
   let total: Int
+
+  /// Records beyond the ones the page returned. Counted from what came back, not from what was
+  /// shown, so a row left out for an unsafe ID does not make the number wrong.
+  var notReturned: Int { max(0, total - items.count) }
 
   init(items: [PendingEdit], total: Int) {
     self.items = items
@@ -52,6 +67,8 @@ struct PendingEditsPage: Decodable, Sendable, Equatable {
 enum PendingEditsLoad: Equatable {
   case page(PendingEditsPage)
   case notAvailable
+  /// The token is no longer accepted: the reviewer signs in again.
+  case signInRequired
   case failed
 }
 
@@ -70,13 +87,31 @@ struct LeafPendingEdit: Content {
     guard edit.type == type, reviewQueueTypes.contains(type), isValidRecordID(edit.recordId) else {
       return nil
     }
-    name = edit.name.isEmpty ? edit.recordId : edit.name
+    let trimmed = edit.name.trimmingCharacters(in: .whitespacesAndNewlines)
+    name = trimmed.isEmpty ? edit.recordId : trimmed
     currentLabel = filled(
       table["review_queue.edits_current"] ?? "Version {version}", ["version": "\(edit.current)"])
     submissions = edit.submissions
-    oldestOn = String((edit.oldestSubmittedAt ?? "").prefix(10))
+    oldestOn = Self.dateLabel(edit.oldestSubmittedAt)
     hasOldest = !oldestOn.isEmpty
     unfinished = edit.unfinished
     reviewURL = "\(basePath)/review-queue/\(type)/\(edit.recordId)/combined"
+  }
+}
+
+extension LeafPendingEdit {
+  /// A UTC calendar date from an RFC 3339 timestamp, with or without fractional seconds; empty
+  /// when it cannot be read, so a bad value shows nothing instead of a slice of text.
+  static func dateLabel(_ raw: String?) -> String {
+    guard let raw else { return "" }
+    let plain = ISO8601DateFormatter()
+    let fractional = ISO8601DateFormatter()
+    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    guard let date = plain.date(from: raw) ?? fractional.date(from: raw) else { return "" }
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(identifier: "UTC")
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter.string(from: date)
   }
 }
