@@ -1,4 +1,28 @@
 
+## 0.61.0 - 2026-12-24
+
+### Added
+- Preview a combined review before applying it
+- Reserve a draft slot before a submitter's session or uploads
+- Renew drafts on save, release on discard, limit field sizes
+- Show what a review did with a decided submission
+- Use catalog-api's needs_mode instead of guessing which submissions need one
+
+
+### Changed
+- Split the combined review submit into steps
+
+
+### Fixed
+- Keep a partly missing preview readable, and split the tests
+- Let a returned version keep its slot, and read the draft TTL once
+- Say plainly when no combined review decided a submission
+- Link the result page to its record and limit the row link
+- Renew drafts off the request, count scalars, and limit the edit submit
+- Register a draft renewal before it can finish, and prune the throttle
+
+
+
 ## 0.60.0 - 2026-12-24
 
 ### Added
