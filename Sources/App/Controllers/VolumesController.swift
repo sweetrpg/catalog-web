@@ -756,6 +756,7 @@ struct VolumesController: RouteCollection {
           // catalog-api ends the session itself but only logs a failed delete, so a copy that
           // survives would be applied to the next resubmit of this volume.
           await req.editSessions.delete(userID: user.sub, recordType: recordTypeVolume)
+          await req.forgetDraftList(for: user)
           await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
           return req.redirect(to: "\(req.basePath)/my-submissions?type=volume")
         case .failed(let failure):
@@ -1191,6 +1192,7 @@ struct VolumesController: RouteCollection {
       // My submissions, where it can be discarded again.
       if let draftID = discarded?.reservationId {
         await req.catalogAPI.releaseVolumeDraft(id: draftID, token: user.accessToken)
+        await req.forgetDraftList(for: user)
       }
       req.logger.info(
         "discardSession: session discarded",

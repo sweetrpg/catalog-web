@@ -102,6 +102,8 @@ enum WithdrawFailure: String, Equatable, CaseIterable {
   case outcomeUnknown
   /// A draft could not be discarded; it stays listed.
   case draftNotDiscarded
+  /// A draft could not be kept; its expiry is unchanged.
+  case draftNotKept
 
   /// 422, because the ingress replaces 400, 401, 403, 404, 409, 413, 500, 502, 503, and 504 with
   /// the generic error page, which would hide the message.
@@ -117,6 +119,7 @@ enum WithdrawFailure: String, Equatable, CaseIterable {
     case .tooManyRequests: "my_submissions.err_too_many"
     case .outcomeUnknown: "my_submissions.err_unknown_outcome"
     case .draftNotDiscarded: "my_submissions.err_draft_not_discarded"
+    case .draftNotKept: "my_submissions.err_draft_not_kept"
     }
   }
 }
