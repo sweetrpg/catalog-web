@@ -62,3 +62,39 @@ extension CatalogAPIClientService {
     }
   }
 }
+
+extension CatalogAPIClientService {
+  /// What reading one submission's outcome gave.
+  enum OutcomeLoad {
+    case outcome(SubmissionOutcome)
+    case notFound
+    case signInRequired
+    case failed
+  }
+
+  /// What a review decided for one of the caller's submissions. A transport error propagates.
+  func loadSubmissionOutcome(type: String, recordID: String, version: Int, token: String)
+    async throws -> OutcomeLoad
+  {
+    try await withSpan("fetch-submission-outcome") { _ in
+      guard let plural = submissionRoutePlurals[type], isValidRecordID(recordID) else {
+        return .notFound
+      }
+      let response = try await req.client.get(
+        URI(
+          string:
+            "\(req.backendConfig.catalogAPIURL)/\(plural)/\(recordID)/versions/\(version)/outcome")
+      ) { $0.headers.bearerAuthorization = BearerAuthorization(token: token) }
+      switch response.status {
+      case .ok:
+        guard let outcome = try? response.content.decode(SubmissionOutcome.self) else {
+          return .failed
+        }
+        return .outcome(outcome)
+      case .notFound: return .notFound
+      case .unauthorized: return .signInRequired
+      default: return .failed
+      }
+    }
+  }
+}

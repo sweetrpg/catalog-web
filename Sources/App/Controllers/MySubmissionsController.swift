@@ -16,6 +16,8 @@ struct MySubmissionsController: RouteCollection {
 
   func boot(routes: RoutesBuilder) throws {
     routes.get("my-submissions", use: show)
+    routes.post("my-submissions", "drafts", ":draftID", "discard", use: discardDraft)
+    routes.get("my-submissions", ":type", ":recordID", ":version", "outcome", use: outcome)
     routes.post("my-submissions", ":type", ":recordID", ":version", "withdraw") {
       try await act(.withdraw, req: $0)
     }
@@ -37,6 +39,76 @@ struct MySubmissionsController: RouteCollection {
       let requested = req.query[String.self, at: "type"] ?? "volume"
       let type = reviewQueueTypes.contains(requested) ? requested : "volume"
       return try await render(req, type: type, user: user, meta: meta, error: nil)
+    }
+  }
+
+  /// Discards one of the caller's drafts, or dismisses an expired one: the slot is released and,
+  /// if it is the slot of the caller's current edit session, that session goes too. A draft that
+  /// could not be released stays listed with the reason.
+  @Sendable
+  func discardDraft(req: Request) async throws -> Response {
+    try await withSpan("my-submissions-discard-draft") { _ in
+      let meta = await PageMeta.make(req)
+      guard let user = await resolveUser(req) else { return req.redirect(to: meta.loginURL) }
+      guard canEdit(user.roles) else { throw Abort(.forbidden) }
+      guard let draftID = req.parameters.get("draftID"), isValidRecordID(draftID) else {
+        throw Abort(.notFound)
+      }
+      let back = "\(req.basePath)/my-submissions?type=volume"
+      // Only the caller's own drafts: an id that is not in their list is not theirs to discard.
+      guard let drafts = try? await req.catalogAPI.fetchMyVolumeDrafts(token: user.accessToken)
+      else {
+        return try await render(
+          req, type: "volume", user: user, meta: meta, error: .draftNotDiscarded)
+      }
+      guard drafts.contains(where: { $0.id == draftID }) else { return req.redirect(to: back) }
+      let session = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
+      guard await req.catalogAPI.discardVolumeDraft(id: draftID, token: user.accessToken) else {
+        return try await render(
+          req, type: "volume", user: user, meta: meta, error: .draftNotDiscarded)
+      }
+      if session?.reservationId == draftID {
+        await req.editSessions.delete(userID: user.sub, recordType: recordTypeVolume)
+      }
+      return req.redirect(to: back)
+    }
+  }
+
+  /// What a review did with one of the caller's submissions. Read on demand, one call, so the list
+  /// never fetches an outcome per row. A version with no recorded result, or one that is not the
+  /// caller's, reads the same; a failed read is a notice on the page, not an error status.
+  @Sendable
+  func outcome(req: Request) async throws -> Response {
+    try await withSpan("my-submission-outcome") { _ in
+      let meta = await PageMeta.make(req)
+      guard let user = await resolveUser(req) else { return req.redirect(to: meta.loginURL) }
+      guard canEdit(user.roles) else { throw Abort(.forbidden) }
+      guard let type = req.parameters.get("type"), reviewQueueTypes.contains(type),
+        let recordID = req.parameters.get("recordID"), isValidRecordID(recordID),
+        let version = req.parameters.get("version", as: Int.self), version > 0
+      else { throw Abort(.notFound) }
+      let loaded: CatalogAPIClientService.OutcomeLoad
+      do {
+        loaded = try await req.catalogAPI.loadSubmissionOutcome(
+          type: type, recordID: recordID, version: version, token: user.accessToken)
+      } catch {
+        req.logger.warning("my-submission-outcome: no answer: \(error)")
+        loaded = .failed
+      }
+      let table = I18n.table(for: req)
+      var found: SubmissionOutcome?
+      switch loaded {
+      case .signInRequired: return req.redirect(to: meta.loginURL)
+      case .outcome(let outcome): found = outcome
+      case .notFound, .failed: found = nil
+      }
+      var failed = false
+      if case .failed = loaded { failed = true }
+      let context = submissionOutcomeContext(
+        found, type: type, recordID: recordID, version: version, failed: failed, table: table,
+        backURL: "\(req.basePath)/my-submissions?type=\(type)", basePath: req.basePath,
+        user: LeafUser(user), meta: meta)
+      return try await req.view.render("my-submission-outcome", context).encodeResponse(for: req)
     }
   }
 
@@ -130,7 +202,9 @@ struct MySubmissionsController: RouteCollection {
           ? "\(basePath)/volumes/new" : "\(basePath)/volumes/\($0.recordId)/edit",
         title: $0.recordId == "new"
           ? label("my_submissions.draft_new") : label("my_submissions.draft_edit"),
-        expiresOn: dateOnly($0.expiresAt), expired: $0.expired)
+        expiresOn: dateOnly($0.expiresAt), expired: $0.expired,
+        discardURL: "\(basePath)/my-submissions/drafts/\($0.id)/discard",
+        dialogID: "discard-draft-\($0.id)")
     }
     return MySubmissionsContext(
       type: type, typeLabel: label("review_queue.type_\(type)"),

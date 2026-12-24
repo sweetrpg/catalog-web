@@ -27,6 +27,8 @@ struct CreateVolumeBody: Content, Equatable {
   var credits: [Credit]
   var coverAssetId: String
   var sampleAssetIds: [String]
+  /// The session's draft slot, which the new volume takes.
+  var reservationId: String?
 
   /// `title`, `description` and `notes` come from the submitted form; everything else from the
   /// session. A missing session gives a body with those three alone.
@@ -52,7 +54,7 @@ struct CreateVolumeBody: Content, Equatable {
         return Credit(personId: personId, contributionType: type)
       },
       coverAssetId: session?.stagedCoverAssetId ?? "",
-      sampleAssetIds: session?.sampleAssetIds ?? [])
+      sampleAssetIds: session?.sampleAssetIds ?? [], reservationId: session?.reservationId)
   }
 }
 
@@ -67,6 +69,9 @@ enum CreateFailure: String, Equatable, CaseIterable {
   case sampleLimit
   case invalidRequest
   case busy
+  /// A field is longer, or a list longer, than catalog-api allows (`field_too_long`,
+  /// `too_many_items`, `body_too_large`).
+  case tooBig
   case stagedAssetChanged
   case unavailable
   /// The request may have reached catalog-api: the volume may exist.
@@ -83,6 +88,7 @@ enum CreateFailure: String, Equatable, CaseIterable {
     case .sampleLimit: "volume_new.err_sample_limit"
     case .invalidRequest: "volume_new.err_invalid"
     case .busy: "volume_new.err_busy"
+    case .tooBig: "volume_new.err_too_big"
     case .stagedAssetChanged: "volume_new.err_staged_changed"
     case .unavailable: "volume_new.err_unavailable"
     case .outcomeUnknown: "volume_new.err_unknown_outcome"
@@ -116,6 +122,8 @@ enum CreateOutcome: Equatable {
       return .failed(.forbidden)
     case .badRequest, .conflict:
       return .failed(failure(forErrorCode: json?["error"] as? String))
+    case .payloadTooLarge:
+      return .failed(.tooBig)
     case .gatewayTimeout:
       // The gateway gave up waiting; catalog-api may still have created the volume.
       return .failed(.outcomeUnknown)
@@ -133,6 +141,7 @@ enum CreateOutcome: Equatable {
     case "sample_limit_exceeded": .sampleLimit
     case "draft_exists", "draft_invalid", "draft_busy": .busy
     case "staged_asset_changed": .stagedAssetChanged
+    case "field_too_long", "too_many_items", "body_too_large": .tooBig
     default: .invalidRequest
     }
   }

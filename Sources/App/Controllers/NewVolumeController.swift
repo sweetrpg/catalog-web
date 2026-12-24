@@ -33,6 +33,9 @@ func sessionStoreAvailable(configured: Bool, probe: () async -> Bool) async -> B
 /// signed-in `editor`/`admin` publishes at once, so a `submitter` is told the volume is reviewed.
 /// Entered values autosave into the volume edit session with record ID `new`.
 struct NewVolumeController: RouteCollection {
+  /// The signed-in visitor; tests supply their own.
+  var resolveUser: @Sendable (Request) async -> SessionUser? = { await $0.currentUser }
+
   func boot(routes: RoutesBuilder) throws {
     routes.get("volumes", "new", use: newVolumeForm)
     routes.post("volumes", "new", use: submitNewVolume)
@@ -44,7 +47,8 @@ struct NewVolumeController: RouteCollection {
   /// has matched, so those paths would 404; each is registered here with `volumeID` set to `new`
   /// and handed to the same handler the edit page uses.
   private func bindNewVolumeRoutes(_ routes: RoutesBuilder) {
-    let volumes = VolumesController()
+    var volumes = VolumesController()
+    volumes.resolveUser = resolveUser
     let session: [(String, @Sendable (Request) async throws -> Response)] = [
       ("fields", volumes.autosaveSessionFields),
       ("associations", volumes.autosaveSessionAssociations),
@@ -78,7 +82,7 @@ struct NewVolumeController: RouteCollection {
   func newVolumeForm(req: Request) async throws -> Response {
     try await withSpan("volume-new-form") { _ in
       let meta = await PageMeta.make(req)
-      guard let user = await req.currentUser else {
+      guard let user = await resolveUser(req) else {
         return req.redirect(to: meta.loginURL)
       }
       guard canEdit(user.roles) else { throw Abort(.forbidden) }
@@ -86,6 +90,13 @@ struct NewVolumeController: RouteCollection {
       let (session, available) = await loadNewSession(req: req, userSub: user.sub)
       if let session, session.recordId != newVolumeRecordID {
         return try await renderConflict(req: req, user: user, other: session, meta: meta)
+      }
+      // Drafts and uploads need a slot first. A session already has its own, and asking again
+      // returns the same one, so a reload never collides with itself.
+      if available, session == nil,
+        case .failed(let failure) = await req.reserveDraft(for: user, recordID: newVolumeRecordID)
+      {
+        return try await req.draftUnavailableResponse(failure, user: user, meta: meta)
       }
 
       return try await renderForm(
@@ -127,7 +138,7 @@ struct NewVolumeController: RouteCollection {
   func submitNewVolume(req: Request) async throws -> Response {
     try await withSpan("volume-new-submit") { _ in
       let meta = await PageMeta.make(req)
-      guard let user = await req.currentUser else {
+      guard let user = await resolveUser(req) else {
         return req.redirect(to: meta.loginURL)
       }
       guard canEdit(user.roles) else { throw Abort(.forbidden) }
@@ -143,9 +154,18 @@ struct NewVolumeController: RouteCollection {
           values: input, titleError: true)
       }
 
-      let body = CreateVolumeBody.make(
+      var body = CreateVolumeBody.make(
         title: input.title, description: input.description, notes: input.notes,
         session: session)
+      // Opening the form took a slot even if nothing was ever autosaved. Send it, or the new
+      // volume would ask for a second free slot on top of the one already held (asking again
+      // returns the same one). If none can be had, catalog-api decides.
+      if body.reservationId == nil,
+        case .reserved(let id) = await req.reserveDraft(
+          for: user, recordID: newVolumeRecordID)
+      {
+        body.reservationId = id
+      }
       let outcome: CreateOutcome
       do {
         outcome = try await req.catalogAPI.createVolume(body: body, token: user.accessToken)

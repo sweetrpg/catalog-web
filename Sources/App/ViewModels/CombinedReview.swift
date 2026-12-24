@@ -191,9 +191,48 @@ struct CombinedReviewContext: Content {
   let unfinished: Bool
   let errorMessage: String
   let hasError: Bool
+  let preview: LeafPreview?
+  let hasPreview: Bool
+  /// Apply is offered only for a preview with nothing left to choose.
+  let canApply: Bool
+  let fingerprint: String
   let backURL: String
   let user: LeafUser
   let meta: PageMeta
+}
+
+struct LeafPreviewResult: Content {
+  let label: String
+  let item: String
+  let hasItem: Bool
+  let text: String
+}
+
+struct LeafPreviewChange: Content {
+  let label: String
+  let item: String
+  let hasItem: Bool
+  let proposed: String
+  let outcome: String
+  let result: String
+}
+
+struct LeafPreviewSubmission: Content {
+  let label: String
+  let state: String
+  let changes: [LeafPreviewChange]
+  let hasChanges: Bool
+}
+
+struct LeafPreview: Content {
+  let headline: String
+  let creditsNote: String
+  let hasCreditsNote: Bool
+  let imagesNote: String
+  let hasImagesNote: Bool
+  let results: [LeafPreviewResult]
+  let hasResults: Bool
+  let submissions: [LeafPreviewSubmission]
 }
 
 /// A locale string with `{name}` placeholders filled in.
@@ -207,8 +246,11 @@ struct CombinedPageState {
   var error: CombinedFailure?
   /// After a reload, slots the form was not built from are marked new.
   var markNew = false
-  /// Submissions that need a mode before the decision can be sent.
+  /// Submissions the preview says need a mode before the decision can be applied.
   var modeRequired: Set<Int> = []
+  /// What the decision would do, and the fingerprint Apply must carry.
+  var preview: CombinedPreview?
+  var fingerprint = ""
 }
 
 /// The page's rows for one view. `table` is the request's locale table.
@@ -289,5 +331,51 @@ func combinedReviewContext(
     slots: slots, hasSlots: !slots.isEmpty, entries: entries, hasEntries: !entries.isEmpty,
     unfinished: view.unfinished,
     errorMessage: state.error.flatMap { table[$0.messageKey] } ?? "", hasError: state.error != nil,
+    preview: state.preview.map { previewContext($0, text: text, versionLabel: versionLabel) },
+    hasPreview: state.preview != nil, canApply: state.preview != nil && state.modeRequired.isEmpty,
+    fingerprint: state.fingerprint,
     backURL: backURL, user: user, meta: meta)
+}
+
+/// The rows of a preview.
+private func previewContext(
+  _ preview: CombinedPreview, text: (String, String) -> String,
+  versionLabel: (Int) -> String
+) -> LeafPreview {
+  func item(_ key: String?) -> String {
+    (key ?? "").replacingOccurrences(of: "\u{0}", with: " / ")
+  }
+  let headline =
+    preview.promotedVersion.map {
+      filled(
+        text("preview_promoted", "{version} goes live as it is."), ["version": versionLabel($0)])
+    }
+    ?? (preview.changesCurrent
+      ? text("preview_derived", "A new version is created from your choices.")
+      : text("preview_nothing", "Nothing changes. No version is created."))
+  let images = !(preview.coverFrom ?? "").isEmpty || !preview.samplesFrom.isEmpty
+  return LeafPreview(
+    headline: headline, creditsNote: text("preview_credits", "Credits change."),
+    hasCreditsNote: preview.creditsChanged,
+    imagesNote: text("preview_images", "The chosen images replace the live ones."),
+    hasImagesNote: images,
+    results: preview.result.map {
+      LeafPreviewResult(
+        label: text("field_\($0.field)", $0.field), item: item($0.key),
+        hasItem: !item($0.key).isEmpty, text: $0.content?.text ?? "")
+    },
+    hasResults: !preview.result.isEmpty,
+    submissions: preview.submissions.sorted { $0.version < $1.version }.map { submission in
+      LeafPreviewSubmission(
+        label: versionLabel(submission.version),
+        state: text("preview_state_\(submission.state)", submission.state),
+        changes: submission.changes.map {
+          LeafPreviewChange(
+            label: text("field_\($0.field)", $0.field), item: item($0.key),
+            hasItem: !item($0.key).isEmpty, proposed: $0.proposed?.text ?? "",
+            outcome: text("preview_outcome_\($0.outcome)", $0.outcome),
+            result: $0.result?.text ?? "")
+        },
+        hasChanges: !submission.changes.isEmpty)
+    })
 }

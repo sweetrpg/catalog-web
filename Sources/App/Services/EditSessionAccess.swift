@@ -62,6 +62,17 @@ struct EditSession: Codable, Sendable {
   var sampleAssetIds: [String]?
   var createdAt: Date
   var updatedAt: Date
+  /// The draft slot reserved for this session (`POST /volume-drafts`); catalog-api reads it at
+  /// finalize. Absent for an editor or admin, when gating is off, and for a session older than
+  /// the reservation.
+  var reservationId: String?
+  /// Set only in memory, for the write that stores a slot just taken: if that write fails the
+  /// slot is given back. Never stored.
+  var slotJustTaken = false
+
+  private enum CodingKeys: String, CodingKey {
+    case recordId, fields, stagedCoverAssetId, sampleAssetIds, createdAt, updatedAt, reservationId
+  }
 
   /// Reads `key` as a string field, or `nil` if absent or a different shape.
   func stringField(_ key: String) -> String? {
@@ -153,13 +164,53 @@ struct EditSessionStore {
 
   /// Whether the session store answers a PING. `get` fails open and so cannot report an outage.
   func isReachable() async -> Bool {
-    (try? await request.redis(.editSession).ping().get()) != nil
+    if request.application.memoryEditSessions != nil { return true }
+    return (try? await request.redis(.editSession).ping().get()) != nil
   }
 
   /// Writes `session` for the caller's `recordType`, overwriting any existing one. Throws if
   /// Redis isn't configured or the write fails - unlike reads, a session write is a user-visible
   /// action ("start editing") that must not silently no-op.
-  func set(userID: String, recordType: String, session: EditSession) async throws {
+  ///
+  /// With `token` (the caller's), a failed write of a session whose slot was just taken gives
+  /// that slot back, so a reservation is never left without a session; and after a good write a
+  /// session holding an older slot restarts that slot's expiry, so saving and uploading keep the
+  /// draft alive. The renewal never fails the save.
+  func set(
+    userID: String, recordType: String, session: EditSession, token: String? = nil
+  ) async throws {
+    do {
+      try await write(userID: userID, recordType: recordType, session: session)
+    } catch {
+      if session.slotJustTaken, let token, let draftID = session.reservationId {
+        await request.catalogAPI.releaseVolumeDraft(id: draftID, token: token)
+      }
+      throw error
+    }
+    if let token, !session.slotJustTaken, let draftID = session.reservationId {
+      request.application.draftRenewals.renew(
+        draftID: draftID, token: token, client: request.application.client,
+        baseURL: request.backendConfig.catalogAPIURL, logger: request.application.logger)
+    }
+  }
+
+  /// Saves the caller's volume session, giving back a slot just taken if the write fails and
+  /// renewing an older slot if it succeeds.
+  /// A write that fails (the store is full or unreachable) is a form error that says the draft
+  /// could not be saved, not an unrelated server error.
+  func save(_ session: EditSession, for user: SessionUser) async throws {
+    do {
+      try await set(
+        userID: user.sub, recordType: recordTypeVolume, session: session, token: user.accessToken)
+    } catch {
+      request.logger.warning("editSessions.save: write failed: \(error)")
+      let table = I18n.table(for: request)
+      throw Abort(
+        formErrorStatus, reason: table["draft.err_save_failed"] ?? "Your draft could not be saved")
+    }
+  }
+
+  private func write(userID: String, recordType: String, session: EditSession) async throws {
     request.logger.debug(
       "EditSessionAccess.set: enter",
       metadata: [
@@ -188,8 +239,11 @@ struct EditSessionStore {
           metadata: ["userID": "\(userID)", "recordType": "\(recordType)"])
         throw Abort(.internalServerError, reason: "Failed to encode edit session")
       }
-      _ = try await request.redis(.editSession).set(
-        key(userID: userID, recordType: recordType), to: json
+      // Idle sessions expire with the draft (DRAFT_TTL_DAYS, 30 by default), and each write
+      // restarts the clock.
+      _ = try await request.redis(.editSession).setex(
+        key(userID: userID, recordType: recordType), to: json,
+        expirationInSeconds: request.backendConfig.draftTTLDays * 86400
       ).get()
       request.logger.debug(
         "EditSessionAccess.set: done",

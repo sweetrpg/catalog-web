@@ -7,123 +7,7 @@ import VaporTesting
 @testable import App
 
 @Suite("Combined review page")
-struct CombinedReviewTests {
-  private let viewJSON = """
-    {"current":4,
-    "submissions":[{"version":6,"submittedBy":"u2","submittedAt":"2026-12-02T00:00:00Z"},
-    {"version":5,"submittedBy":"u1","submittedAt":"2026-12-01T00:00:00Z"}],
-    "slots":[
-    {"field":"title","kind":"value","current":"Rusthaven",
-    "proposals":[{"content":"Rusthaven 2e","by":[5]},{"content":"Rust Haven","by":[6]}],
-    "liveChanged":[6],"needsChoice":true},
-    {"field":"publisher_ids","key":"pub-9","kind":"item","current":null,
-    "proposals":[{"content":"pub-9","by":[5]}],"needsChoice":true},
-    {"field":"tags","key":"horror","kind":"name","current":"horror",
-    "proposals":[{"content":null,"by":[6]}],"needsChoice":true},
-    {"field":"zzz_unknown","kind":"value","current":null,
-    "proposals":[{"content":{"ids":["s1"],"titles":["Alpha","Beta"]},"by":[5,6]}],
-    "needsChoice":true}],
-    "entries":[{"type":"person","id":"per-1","version":1,"state":"submitted"}],
-    "token":"abc","unfinished":true}
-    """
-
-  private struct Seen {
-    let method: String
-    let path: String
-    let authorization: String?
-    let body: String
-  }
-
-  private struct Post {
-    var status: HTTPStatus = .ok
-    var body = #"{"version":5}"#
-    /// Closes the connection mid-response.
-    var drop = false
-  }
-
-  private static func dropped() -> Response {
-    Response(
-      status: .ok, headers: ["content-length": "100"],
-      body: .init(stream: { writer in _ = writer.write(.error(Abort(.internalServerError))) }))
-  }
-
-  private func withFake(
-    status: HTTPStatus = .ok, gets: [HTTPStatus]? = nil, bodies: [String]? = nil,
-    dropGet: Bool = false,
-    body: String? = nil, post: Post = Post(),
-    _ test: (Application, NIOLockedValueBox<[Seen]>) async throws -> Void
-  ) async throws {
-    I18n.ensureLoaded()
-    let seen = NIOLockedValueBox<[Seen]>([])
-    let fake = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
-    fake.http.server.configuration.hostname = "127.0.0.1"
-    fake.http.server.configuration.port = 0
-    let payload = body ?? viewJSON
-    let getCount = NIOLockedValueBox(0)
-    fake.get(":plural", ":id", "review") { req async -> Response in
-      let call = getCount.withLockedValue { count -> Int in
-        defer { count += 1 }
-        return count
-      }
-      let status = gets.map { $0[min(call, $0.count - 1)] } ?? status
-      let payload = bodies.map { $0[min(call, $0.count - 1)] } ?? payload
-      seen.withLockedValue {
-        $0.append(
-          Seen(
-            method: "GET", path: req.url.path,
-            authorization: req.headers.bearerAuthorization?.token,
-            body: ""))
-      }
-      if dropGet { return Self.dropped() }
-      return Response(
-        status: status, headers: ["content-type": "application/json"], body: .init(string: payload))
-    }
-    fake.post(":plural", ":id", "review") { req async -> Response in
-      seen.withLockedValue {
-        $0.append(
-          Seen(
-            method: "POST", path: req.url.path,
-            authorization: req.headers.bearerAuthorization?.token,
-            body: req.body.string ?? ""))
-      }
-      if post.drop { return Self.dropped() }
-      return Response(
-        status: post.status, headers: ["content-type": "application/json"],
-        body: .init(string: post.body))
-    }
-    do { try await fake.startup() } catch {
-      try? await fake.asyncShutdown()
-      throw error
-    }
-    let port = try #require(fake.http.server.shared.localAddress?.port)
-    do {
-      try await withApp { app in
-        app.views.use(.leaf)
-        app.backendConfig = BackendConfig(
-          catalogAPIURL: "http://127.0.0.1:\(port)", gameSystemsAPIURL: "unused",
-          profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil,
-          volumeTagsLimit: 20)
-        try await test(app, seen)
-      }
-    } catch {
-      try? await fake.asyncShutdown()
-      throw error
-    }
-    try await fake.asyncShutdown()
-  }
-
-  private func register(_ app: Application, roles: [String]?) throws {
-    var controller = CombinedReviewController()
-    controller.resolveUser = { _ in
-      roles.map {
-        SessionUser(
-          sub: "rev", name: "Reviewer", email: nil, roles: $0, accessToken: "tok-9",
-          expiry: Date().addingTimeInterval(3600))
-      }
-    }
-    try app.register(collection: controller)
-  }
-
+struct CombinedReviewTests: CombinedReviewFixture {
   @Test("a reviewer sees every slot, its proposals, who made them, and the live-change warning")
   func rendersSlots() async throws {
     try await withFake { app, seen in
@@ -224,32 +108,6 @@ struct CombinedReviewTests {
 
   // MARK: deciding
 
-  private var view: CombinedReviewView {
-    get throws { try JSONDecoder().decode(CombinedReviewView.self, from: Data(viewJSON.utf8)) }
-  }
-
-  /// A complete form for `viewJSON`: slot `i` takes `options[i]`.
-  private func completeForm(
-    token: String = "abc", options: [Int] = [1, -1, 0, 0], modes: [String: String] = [:]
-  ) throws -> [String: String] {
-    var form = ["token": token, "decision_person_per-1": "publish", "entry_person_per-1": "1"]
-    for (index, slot) in try view.slots.enumerated() {
-      form["sig_\(index)"] = slotSignature(slot)
-      form["c_\(index)"] = "\(options[index])"
-    }
-    for (name, value) in modes { form[name] = value }
-    return form
-  }
-
-  private func submit(
-    _ app: Application, form: [String: String], after: (TestingHTTPResponse) async throws -> Void
-  ) async throws {
-    try await app.testing().test(
-      .POST, "review-queue/volume/vol-1/combined",
-      beforeRequest: { try $0.content.encode(form, as: .urlEncodedForm) },
-      afterResponse: { try await after($0) })
-  }
-
   @Test("a complete form posts one decision with the token, choices, modes, notes, and entries")
   func decides() async throws {
     try await withFake { app, seen in
@@ -348,7 +206,7 @@ struct CombinedReviewTests {
       (.internalServerError, "could not complete"),
     ])
   func refusals(status: HTTPStatus, message: String) async throws {
-    try await withFake(post: Post(status: status, body: #"{"error":"x"}"#)) { app, _ in
+    try await withFake(post: FakePost(status: status, body: #"{"error":"x"}"#)) { app, _ in
       try register(app, roles: ["editor"])
       try await submit(app, form: try completeForm()) { res in
         #expect(res.status == .unprocessableEntity)
@@ -359,7 +217,7 @@ struct CombinedReviewTests {
 
   @Test("a rejected token sends the reviewer to sign in")
   func signIn() async throws {
-    try await withFake(post: Post(status: .unauthorized, body: "{}")) { app, _ in
+    try await withFake(post: FakePost(status: .unauthorized, body: "{}")) { app, _ in
       try register(app, roles: ["editor"])
       try await submit(app, form: try completeForm()) { res in
         #expect(res.status == .seeOther)
@@ -370,7 +228,7 @@ struct CombinedReviewTests {
 
   @Test("a decision whose credits are incomplete returns to the record's review page")
   func creditsIncomplete() async throws {
-    try await withFake(post: Post(body: #"{"version":5,"creditsIncomplete":true}"#)) { app, _ in
+    try await withFake(post: FakePost(body: #"{"version":5,"creditsIncomplete":true}"#)) { app, _ in
       try register(app, roles: ["editor"])
       try await submit(app, form: try completeForm()) { res in
         #expect(res.status == .seeOther)
@@ -480,47 +338,6 @@ struct CombinedReviewTests {
     }
   }
 
-  @Test("a submission that ends with nothing applied needs a mode before anything is posted")
-  func modeRequired() async throws {
-    try await withFake { app, seen in
-      try register(app, roles: ["editor"])
-      let none = try completeForm(options: [-1, -1, -1, -1])
-      try await submit(app, form: none) { res in
-        #expect(res.status == .unprocessableEntity)
-        let body = res.body.string
-        #expect(body.contains("Nothing from at least one submission"))
-        #expect(body.contains("Nothing from this submission would be applied"))
-        #expect(body.contains("name=\"m_5\" value=\"return\" required"))
-      }
-      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
-      try await submit(
-        app,
-        form: try completeForm(
-          options: [-1, -1, -1, -1], modes: ["m_5": "return", "m_6": "remove"])
-      ) {
-        #expect($0.status == .seeOther)
-      }
-      let post = try #require(seen.withLockedValue { $0.last })
-      let sent = try JSONDecoder().decode(CombinedDecisionBody.self, from: Data(post.body.utf8))
-      #expect(sent.modes == ["5": "return", "6": "remove"])
-    }
-  }
-
-  @Test("which submissions end with nothing applied follows the kind of field")
-  func nothingApplied() throws {
-    let view = try self.view
-    func ended(_ options: [Int]) -> [Int] {
-      var choices: [String: Int] = [:]
-      for (slot, option) in zip(view.slots, options) { choices[slotSignature(slot)] = option }
-      return versionsWithNothingApplied(view, choices: choices)
-    }
-    #expect(ended([-1, -1, -1, -1]) == [5, 6])
-    #expect(ended([0, -1, -1, -1]) == [])
-    #expect(ended([-1, 0, -1, -1]) == [6])
-    #expect(ended([-1, -1, 0, -1]) == [5])
-    #expect(ended([-1, -1, -1, 0]) == [])
-  }
-
   @Test("a record that has no edits waiting at submit goes back to the queue with a notice")
   func preFetchGone() async throws {
     try await withFake(gets: [.notFound]) { app, seen in
@@ -592,7 +409,7 @@ struct CombinedReviewTests {
   @Test("any 2xx from catalog-api counts as decided")
   func anyTwoXX() async throws {
     for status in [HTTPStatus.accepted, .noContent] {
-      try await withFake(post: Post(status: status, body: "")) { app, _ in
+      try await withFake(post: FakePost(status: status, body: "")) { app, _ in
         try register(app, roles: ["editor"])
         try await submit(app, form: try completeForm()) { #expect($0.status == .seeOther) }
       }
@@ -603,7 +420,11 @@ struct CombinedReviewTests {
   func duplicatedFields() async throws {
     try await withFake { app, seen in
       try register(app, roles: ["editor"])
-      var pairs = try completeForm().map { "\($0.key)=\($0.value)" }
+      var form = try completeForm()
+      if case .body(let body) = parseCombinedDecision(try view, form: CombinedForm(form)) {
+        form["preview_fp"] = decisionFingerprint(body)
+      }
+      var pairs = form.map { "\($0.key)=\($0.value)" }
       pairs.append("token=abc")
       var headers = HTTPHeaders()
       headers.contentType = .urlEncodedForm
@@ -658,7 +479,7 @@ struct CombinedReviewTests {
   @Test("a concurrent submit that loses to another one lands on the queue with the notice")
   func concurrentLoser() async throws {
     for status in [HTTPStatus.notFound] {
-      try await withFake(gets: [.ok], post: Post(status: status, body: "{}")) { app, seen in
+      try await withFake(gets: [.ok], post: FakePost(status: status, body: "{}")) { app, seen in
         try register(app, roles: ["editor"])
         try await submit(app, form: try completeForm()) { res in
           #expect(res.status == .seeOther)
@@ -684,7 +505,7 @@ struct CombinedReviewTests {
 
   @Test("a post that drops the connection says the outcome is unknown and keeps the choices")
   func transportErrorOnPost() async throws {
-    try await withFake(post: Post(drop: true)) { app, _ in
+    try await withFake(post: FakePost(drop: true)) { app, _ in
       try register(app, roles: ["editor"])
       try await submit(app, form: try completeForm()) { res in
         #expect(res.status == .unprocessableEntity)
@@ -700,7 +521,7 @@ struct CombinedReviewTests {
       viewJSON
       .replacingOccurrences(of: #""token":"abc""#, with: #""token":"def""#)
       .replacingOccurrences(of: "Rusthaven 2e", with: "Rusthaven Third")
-    try await withFake(bodies: [viewJSON, changed], post: Post(status: .conflict, body: "{}")) {
+    try await withFake(bodies: [viewJSON, changed], post: FakePost(status: .conflict, body: "{}")) {
       app, _ in
       try register(app, roles: ["editor"])
       try await submit(app, form: try completeForm()) { res in
