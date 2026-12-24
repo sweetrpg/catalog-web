@@ -125,3 +125,62 @@ extension CatalogAPIClientService {
     }
   }
 }
+
+extension CatalogAPIClientService {
+  /// One page of combined reviews that stopped partway (reviewers only).
+  func fetchUnfinishedCombined(start: Int, limit: Int, token: String) async throws
+    -> UnfinishedCombinedPage
+  {
+    try await withSpan("fetch-unfinished-combined") { _ in
+      let uri = URI(
+        string:
+          "\(req.backendConfig.catalogAPIURL)/review-queue/unfinished-combined?start=\(start)&limit=\(limit)"
+      )
+      let response = try await req.client.get(uri) {
+        $0.headers.bearerAuthorization = BearerAuthorization(token: token)
+      }
+      guard response.status == .ok else {
+        throw Abort(response.status, reason: "catalog-api unfinished combined plans failed")
+      }
+      return try response.content.decode(UnfinishedCombinedPage.self)
+    }
+  }
+
+  /// Repeats a stored combined decision (the request body is ignored). A transport error
+  /// propagates: the plan may have advanced.
+  func resumeCombined(_ plan: UnfinishedCombinedPlan, token: String) async throws
+    -> UnfinishedOutcome
+  {
+    try await sendCombined(plan, token: token, span: "resume-combined-plan") { uri, headers in
+      try await req.client.post(uri) { $0.headers = headers }
+    }
+  }
+
+  /// Drops a combined plan that has not passed its commit point.
+  func cancelCombined(_ plan: UnfinishedCombinedPlan, token: String) async throws
+    -> UnfinishedOutcome
+  {
+    try await sendCombined(plan, token: token, span: "cancel-combined-plan") { uri, headers in
+      try await req.client.delete(uri) { $0.headers = headers }
+    }
+  }
+
+  private func sendCombined(
+    _ plan: UnfinishedCombinedPlan, token: String, span: String,
+    _ send: (URI, HTTPHeaders) async throws -> ClientResponse
+  ) async throws -> UnfinishedOutcome {
+    try await withSpan(span) { _ in
+      guard let plural = submissionRoutePlurals[plan.type], isValidRecordID(plan.recordId) else {
+        throw Abort(.notFound)
+      }
+      var headers = HTTPHeaders()
+      headers.bearerAuthorization = BearerAuthorization(token: token)
+      let response = try await send(
+        URI(string: "\(req.backendConfig.catalogAPIURL)/\(plural)/\(plan.recordId)/review"),
+        headers)
+      var buffer = response.body ?? ByteBuffer()
+      let data = buffer.readData(length: buffer.readableBytes) ?? Data()
+      return UnfinishedOutcome.classify(status: response.status, body: data)
+    }
+  }
+}
