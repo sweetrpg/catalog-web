@@ -184,3 +184,32 @@ extension CatalogAPIClientService {
     }
   }
 }
+
+extension CatalogAPIClientService {
+  /// The published records of one type with edits waiting, oldest first as catalog-api orders
+  /// them (reviewers only). A catalog-api without the list answers 404, which is not a failure.
+  func fetchPendingEdits(type: String, start: Int, limit: Int, token: String) async
+    -> PendingEditsLoad
+  {
+    await withSpan("fetch-pending-edits") { _ in
+      guard reviewQueueTypes.contains(type) else { return .failed }
+      do {
+        let response = try await req.client.get(
+          URI(
+            string:
+              "\(req.backendConfig.catalogAPIURL)/review-queue/edits?type=\(type)&start=\(start)&limit=\(limit)"
+          )
+        ) { $0.headers.bearerAuthorization = BearerAuthorization(token: token) }
+        switch response.status {
+        case .ok: return .page(try response.content.decode(PendingEditsPage.self))
+        case .notFound: return .notAvailable
+        case .unauthorized: return .signInRequired
+        default: return .failed
+        }
+      } catch {
+        req.logger.warning("fetch-pending-edits: failed: \(error)")
+        return .failed
+      }
+    }
+  }
+}
