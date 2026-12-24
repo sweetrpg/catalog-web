@@ -263,4 +263,73 @@ struct CombinedPreviewTests: CombinedReviewFixture {
       }
     }
   }
+
+  private let needsModeJSON = """
+    {"changesCurrent":true,"submissions":[
+    {"version":5,"state":"needs_mode","changes":[]},
+    {"version":6,"state":"partially_accepted","changes":[]}]}
+    """
+
+  @Test("a preview that says a submission needs a mode marks it and offers no Apply")
+  func needsModeBlocksApply() async throws {
+    try await withFake(preview: FakePost(body: needsModeJSON)) { app, seen in
+      try register(app, roles: ["editor"])
+      var form = try completeForm(options: [-1, -1, -1, -1])
+      form["intent"] = "preview"
+      try await submit(app, form: form, previewed: false) { res in
+        #expect(res.status == .ok)
+        let body = res.body.string
+        #expect(body.contains("choose what happens to it"))
+        #expect(body.contains("Nothing from this submission would be applied"))
+        #expect(body.contains("name=\"m_5\" value=\"return\" required"))
+        #expect(!body.contains("name=\"m_6\" value=\"return\" required"))
+        #expect(!body.contains("value=\"apply\""))
+        #expect(body.contains("value=\"preview\""))
+      }
+      #expect(seen.withLockedValue { $0.contains { $0.method == "PREVIEW" } })
+      #expect(seen.withLockedValue { !$0.contains { $0.method == "POST" } })
+    }
+  }
+
+  @Test("with the mode chosen the preview no longer needs one and Apply is offered")
+  func modeChosenOffersApply() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      var form = try completeForm(options: [-1, -1, -1, -1], modes: ["m_5": "return"])
+      form["intent"] = "preview"
+      try await submit(app, form: form, previewed: false) { res in
+        #expect(res.status == .ok)
+        #expect(res.body.string.contains("value=\"apply\""))
+      }
+      let call = try #require(seen.withLockedValue { $0.first { $0.method == "PREVIEW" } })
+      let sent = try JSONDecoder().decode(CombinedDecisionBody.self, from: Data(call.body.utf8))
+      #expect(sent.modes == ["5": "return"])
+    }
+  }
+
+  @Test("a new, unknown preview state still shows and does not block Apply")
+  func unknownStateDoesNotBlock() async throws {
+    let json = #"{"submissions":[{"version":5,"state":"something_new","changes":[]}]}"#
+    try await withFake(preview: FakePost(body: json)) { app, _ in
+      try register(app, roles: ["editor"])
+      var form = try completeForm()
+      form["intent"] = "preview"
+      try await submit(app, form: form, previewed: false) { res in
+        #expect(res.body.string.contains("something_new"))
+        #expect(res.body.string.contains("value=\"apply\""))
+      }
+    }
+  }
+
+  @Test("a decision sent without a needed mode is refused by catalog-api and says so")
+  func applyWithoutModeIsRefused() async throws {
+    try await withFake(post: FakePost(status: .badRequest, body: #"{"error":"invalid_choice"}"#)) {
+      app, _ in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm(options: [-1, -1, -1, -1])) {
+        #expect($0.status == .unprocessableEntity)
+        #expect($0.body.string.contains("needs a return or remove choice"))
+      }
+    }
+  }
 }

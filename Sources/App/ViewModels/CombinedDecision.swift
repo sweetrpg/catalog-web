@@ -28,8 +28,6 @@ struct CombinedDecisionDone: Codable, Sendable {
 /// catalog-api's own message.
 enum CombinedFailure: String, Equatable, CaseIterable {
   case choicesRequired
-  /// A submission that ends with nothing applied needs a mode.
-  case modeRequired
   /// catalog-api refused a decision that sent no mode at all.
   case modeMissing
   /// Apply without a preview of exactly these choices.
@@ -135,32 +133,6 @@ enum CombinedParsed: Equatable {
   /// The form was built from another state of the record.
   case stale
   case failed(CombinedFailure)
-  /// Submissions that end with nothing applied and have no mode.
-  case modeRequired([Int])
-}
-
-/// Interim guard: catalog-data's `CombinedPlan.Resolve` is the source of truth for what a choice
-/// applies, and catalog-api still refuses a decision that lacks a mode. Replace this with the
-/// per-submission outcome of the preview route once it exists.
-///
-/// The submitted versions none of whose changes the choices apply. A value field applies or
-/// replaces every proposal when a proposal is chosen; a list item applies only the proposals for
-/// the chosen option; a tag or property name applies a chosen removal for its own submissions,
-/// and otherwise replaces every proposal. Keeping the current value applies nothing.
-func versionsWithNothingApplied(_ view: CombinedReviewView, choices: [String: Int]) -> [Int] {
-  var applied = Set<Int>()
-  for slot in view.slots {
-    guard let option = choices[slotSignature(slot)], option >= 0, option < slot.proposals.count
-    else { continue }
-    let chosen = slot.proposals[option]
-    let everyone = slot.proposals.flatMap(\.by)
-    switch slot.kind {
-    case "item": applied.formUnion(chosen.by)
-    case "name": applied.formUnion((chosen.content?.isNull ?? true) ? chosen.by : everyone)
-    default: applied.formUnion(everyone)
-    }
-  }
-  return view.submissions.map(\.version).filter { !applied.contains($0) }.sorted()
 }
 
 func parseCombinedDecision(_ view: CombinedReviewView, form: CombinedForm) -> CombinedParsed {
@@ -187,10 +159,6 @@ func parseCombinedDecision(_ view: CombinedReviewView, form: CombinedForm) -> Co
   case .incomplete: return .failed(.decisionsRequired)
   }
   let versions = Set(view.submissions.map(\.version))
-  let missing = versionsWithNothingApplied(view, choices: form.choices).filter {
-    form.modes[$0] == nil
-  }
-  if !missing.isEmpty { return .modeRequired(missing) }
   return .body(
     CombinedDecisionBody(
       token: view.token, choices: choices,
@@ -263,6 +231,14 @@ struct CombinedPreview: Decodable, Sendable, Equatable {
     }
 
     private enum Keys: String, CodingKey { case version, state, changes }
+  }
+
+  /// The state catalog-api gives a submission with nothing applied and no mode.
+  static let needsModeState = "needs_mode"
+
+  /// The submissions that need a return or remove choice before the decision can be applied.
+  var versionsNeedingMode: [Int] {
+    submissions.filter { $0.state == Self.needsModeState }.map(\.version).sorted()
   }
 
   let changesCurrent: Bool
