@@ -159,8 +159,15 @@ struct NewVolumeController: RouteCollection {
         await req.editSessions.delete(userID: user.sub, recordType: recordTypeVolume)
         await req.catalogAPI.invalidateEntityListCache(path: "/volumes")
         var location = "\(req.basePath)/volumes/\(id)"
-        if missingCredits + unattached > 0 {
-          location += "?missingCredits=\(missingCredits)&unattached=\(unattached)"
+        if missingCredits.count + unattached.count > 0 {
+          location += "?missingCredits=\(missingCredits.count)&unattached=\(unattached.count)"
+          let token = UUID().uuidString
+          await req.cacheService.set(
+            CreatedNotice.key(token),
+            value: CreatedNotice(
+              userID: user.sub, credits: missingCredits, assets: unattached),
+            ttlSeconds: CreatedNotice.ttlSeconds)
+          location += "&notice=\(token)"
         }
         return req.redirect(to: location)
       case .submitted:

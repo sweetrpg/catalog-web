@@ -8,11 +8,19 @@
 			<p class="empty-state-inline">#(meta.l10n.common.just_proposed)</p>
 		#endif
 
-		#if(missingCredits > 0):
+		#if(hasMissingCreditLines):
+			<div class="form-error" role="status">#(meta.l10n.volume.created_missing_list)
+				<ul>#for(line in missingCreditLines):<li>#(line)</li>#endfor</ul>
+			</div>
+		#elseif(missingCredits > 0):
 			<p class="form-error" role="status">#(meta.l10n.volume.created_missing_credits_prefix) #(missingCredits) #(meta.l10n.volume.created_missing_credits_suffix)</p>
 		#endif
 
-		#if(unattachedAssets > 0):
+		#if(hasUnattachedAssetLines):
+			<div class="form-error" role="status">#(meta.l10n.volume.created_unattached_list)
+				<ul>#for(line in unattachedAssetLines):<li>#(line)</li>#endfor</ul>
+			</div>
+		#elseif(unattachedAssets > 0):
 			<p class="form-error" role="status">#(meta.l10n.volume.created_unattached_prefix) #(unattachedAssets) #(meta.l10n.volume.created_unattached_suffix)</p>
 		#endif
 
