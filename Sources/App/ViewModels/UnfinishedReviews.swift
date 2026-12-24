@@ -145,6 +145,9 @@ struct UnfinishedContext: Content {
   let tabs: [LeafQueueTab]
   let plans: [LeafUnfinishedPlan]
   let hasPlans: Bool
+  var combined: [LeafUnfinishedCombined] = []
+  var hasCombined = false
+  var isEmpty = false
   let loadFailed: Bool
   let errorMessage: String
   let hasError: Bool
@@ -152,4 +155,83 @@ struct UnfinishedContext: Content {
   let backURL: String
   let user: LeafUser?
   let meta: PageMeta
+}
+
+/// A combined review that stopped partway (`GET /review-queue/unfinished-combined`). Resuming
+/// repeats the stored decision; cancelling drops one that has not reached its commit point.
+struct UnfinishedCombinedPlan: Decodable, Equatable, Sendable {
+  let type: String
+  let recordId: String
+  let startedBy: String
+  let startedAt: String?
+  let submitted: [Int]
+  let canCancel: Bool
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: Keys.self)
+    type = try container.decode(String.self, forKey: .type)
+    recordId = try container.decode(String.self, forKey: .recordId)
+    startedBy = try container.decodeIfPresent(String.self, forKey: .startedBy) ?? ""
+    startedAt = try container.decodeIfPresent(String.self, forKey: .startedAt)
+    submitted = try container.decodeIfPresent([Int].self, forKey: .submitted) ?? []
+    canCancel = try container.decodeIfPresent(Bool.self, forKey: .canCancel) ?? false
+  }
+
+  init(
+    type: String, recordId: String, startedBy: String = "", startedAt: String? = nil,
+    submitted: [Int] = [], canCancel: Bool = false
+  ) {
+    self.type = type
+    self.recordId = recordId
+    self.startedBy = startedBy
+    self.startedAt = startedAt
+    self.submitted = submitted
+    self.canCancel = canCancel
+  }
+
+  private enum Keys: String, CodingKey {
+    case type, submitted
+    case recordId = "record_id"
+    case startedBy = "started_by"
+    case startedAt = "started_at"
+    case canCancel = "can_cancel"
+  }
+}
+
+/// A page of combined plans: `{items, total}`, or a bare list.
+struct UnfinishedCombinedPage: Decodable, Sendable {
+  let items: [UnfinishedCombinedPlan]
+  let total: Int
+
+  init(items: [UnfinishedCombinedPlan]) {
+    self.items = items
+    total = items.count
+  }
+
+  init(from decoder: Decoder) throws {
+    if let list = try? [UnfinishedCombinedPlan](from: decoder) {
+      items = list
+      total = list.count
+      return
+    }
+    let container = try decoder.container(keyedBy: Keys.self)
+    let items = try container.decodeIfPresent([UnfinishedCombinedPlan].self, forKey: .items) ?? []
+    self.items = items
+    total = try container.decodeIfPresent(Int.self, forKey: .total) ?? items.count
+  }
+
+  private enum Keys: String, CodingKey { case items, total }
+}
+
+struct LeafUnfinishedCombined: Content {
+  let typeLabel: String
+  let recordID: String
+  let startedBy: String
+  let startedAt: String
+  let hasStartedAt: Bool
+  let submissions: String
+  let canCancel: Bool
+  let resumeURL: String
+  let cancelURL: String
+  let reviewURL: String
 }

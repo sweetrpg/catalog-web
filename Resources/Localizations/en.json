@@ -596,5 +596,8 @@
   "combined_review.state_returned": "Returned",
   "combined_review.state_published": "Published",
   "combined_review.state_rejected": "Rejected",
-  "combined_review.state_withdrawn": "Withdrawn"
+  "combined_review.state_withdrawn": "Withdrawn",
+  "unfinished.combined_heading": "Combined reviews",
+  "unfinished.record": "Record",
+  "unfinished.submissions": "Submissions"
 }

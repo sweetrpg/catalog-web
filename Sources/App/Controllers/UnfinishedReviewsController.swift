@@ -6,6 +6,9 @@ import Vapor
 /// resume repeats the stored plan, cancel drops one that has not passed its commit point. Editor
 /// and admin only.
 struct UnfinishedReviewsController: RouteCollection {
+  /// The signed-in visitor; tests supply their own.
+  var resolveUser: @Sendable (Request) async -> SessionUser? = { await $0.currentUser }
+
   /// Plans read to find one; the list is short, and catalog-api has no lookup by volume.
   private static let pageSize = 100
 
@@ -14,6 +17,8 @@ struct UnfinishedReviewsController: RouteCollection {
     path.get(use: list)
     path.post(":volumeID", ":version", "resume", use: resume)
     path.post(":volumeID", ":version", "cancel", use: cancel)
+    path.post("combined", ":type", ":recordID", "resume", use: resumeCombined)
+    path.post("combined", ":type", ":recordID", "cancel", use: cancelCombined)
   }
 
   private enum Access {
@@ -22,7 +27,7 @@ struct UnfinishedReviewsController: RouteCollection {
   }
 
   private func access(_ req: Request, meta: PageMeta) async throws -> Access {
-    guard let user = await req.currentUser else {
+    guard let user = await resolveUser(req) else {
       return .redirect(req.redirect(to: meta.loginURL))
     }
     guard canReview(user.roles) else { throw Abort(.forbidden) }
@@ -51,6 +56,58 @@ struct UnfinishedReviewsController: RouteCollection {
   func cancel(req: Request) async throws -> Response {
     try await act(req, span: "unfinished-cancel") { client, plan, token in
       try await client.cancelPlan(plan, token: token)
+    }
+  }
+
+  @Sendable
+  func resumeCombined(req: Request) async throws -> Response {
+    try await actCombined(req, span: "unfinished-combined-resume") { client, plan, token in
+      try await client.resumeCombined(plan, token: token)
+    }
+  }
+
+  @Sendable
+  func cancelCombined(req: Request) async throws -> Response {
+    try await actCombined(req, span: "unfinished-combined-cancel") { client, plan, token in
+      try await client.cancelCombined(plan, token: token)
+    }
+  }
+
+  /// Finds the combined plan named in the path and applies `action` to it, like `act`.
+  private func actCombined(
+    _ req: Request, span: String,
+    _ action:
+      @escaping @Sendable (CatalogAPIClientService, UnfinishedCombinedPlan, String) async throws ->
+      UnfinishedOutcome
+  ) async throws -> Response {
+    try await withSpan(span) { _ in
+      let meta = await PageMeta.make(req)
+      let user: SessionUser
+      switch try await access(req, meta: meta) {
+      case .redirect(let redirect): return redirect
+      case .reviewer(let found): user = found
+      }
+      guard let type = req.parameters.get("type"), reviewQueueTypes.contains(type),
+        let recordID = req.parameters.get("recordID"), isValidRecordID(recordID)
+      else { throw Abort(.notFound) }
+      let page = try await req.catalogAPI.fetchUnfinishedCombined(
+        start: 0, limit: Self.pageSize, token: user.accessToken)
+      guard let plan = page.items.first(where: { $0.type == type && $0.recordId == recordID })
+      else { return try await render(req, user: user, meta: meta, error: .notFound) }
+      let outcome: UnfinishedOutcome
+      do {
+        outcome = try await action(req.catalogAPI, plan, user.accessToken)
+      } catch {
+        req.logger.warning("\(span): no answer: \(error)")
+        outcome = .failed(.outcomeUnknown)
+      }
+      switch outcome {
+      case .done:
+        await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
+        return req.redirect(to: "\(req.basePath)/review-queue/unfinished")
+      case .failed(let failure):
+        return try await render(req, user: user, meta: meta, error: failure)
+      }
     }
   }
 
@@ -106,6 +163,14 @@ struct UnfinishedReviewsController: RouteCollection {
     } catch {
       req.logger.warning("unfinished-reviews: list failed: \(error)")
     }
+    var combinedPage: UnfinishedCombinedPage?
+    do {
+      combinedPage = try await req.catalogAPI.fetchUnfinishedCombined(
+        start: 0, limit: Self.pageSize, token: user.accessToken)
+    } catch {
+      // Older catalog-api releases have no combined list; the volume plans still show.
+      req.logger.warning("unfinished-reviews: combined list failed: \(error)")
+    }
     let base = "\(req.basePath)/review-queue"
     let counts = await totals
     let plans = (page?.items ?? []).map { plan in
@@ -118,11 +183,26 @@ struct UnfinishedReviewsController: RouteCollection {
         cancelURL: "\(base)/unfinished/\(path)/cancel",
         reviewURL: "\(base)/volumes/\(plan.recordId)/versions/\(plan.version)")
     }
+    let combined = (combinedPage?.items ?? []).map { plan in
+      let path = "combined/\(plan.type)/\(plan.recordId)"
+      return LeafUnfinishedCombined(
+        typeLabel: table["combined_review.type_\(plan.type)"] ?? plan.type, recordID: plan.recordId,
+        startedBy: submitterLabel(plan.startedBy), startedAt: plan.startedAt ?? "",
+        hasStartedAt: plan.startedAt != nil,
+        submissions: plan.submitted.sorted().map {
+          (table["combined_review.version_label"] ?? "Version {version}").replacingOccurrences(
+            of: "{version}", with: "\($0)")
+        }.joined(separator: ", "),
+        canCancel: plan.canCancel, resumeURL: "\(base)/unfinished/\(path)/resume",
+        cancelURL: "\(base)/unfinished/\(path)/cancel",
+        reviewURL: "\(base)/\(plan.type)/\(plan.recordId)/combined")
+    }
     let context = UnfinishedContext(
       tabs: reviewQueueTabs(
-        basePath: req.basePath, table: table, counts: counts, unfinished: page?.total,
-        active: "unfinished"),
-      plans: plans, hasPlans: !plans.isEmpty, loadFailed: page == nil,
+        basePath: req.basePath, table: table, counts: counts,
+        unfinished: page.map { $0.total + (combinedPage?.total ?? 0) }, active: "unfinished"),
+      plans: plans, hasPlans: !plans.isEmpty, combined: combined, hasCombined: !combined.isEmpty,
+      isEmpty: plans.isEmpty && combined.isEmpty, loadFailed: page == nil,
       errorMessage: error.flatMap { table[$0.messageKey] } ?? "", hasError: error != nil,
       retryURL: "\(base)/unfinished", backURL: "\(base)?type=volume", user: LeafUser(user),
       meta: meta)

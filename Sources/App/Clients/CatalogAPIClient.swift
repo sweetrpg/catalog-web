@@ -848,7 +848,11 @@ struct CatalogAPIClientService {
     async let license = fetchPendingQueue(type: "license", start: 0, limit: 1, token: token)
     // The unfinished count rides along for the tab row; it is not a pending record, so a failure
     // here leaves it out instead of failing the totals.
-    let unfinished = try? await fetchUnfinishedPlans(start: 0, limit: 1, token: token).total
+    async let volumePlans = try? await fetchUnfinishedPlans(start: 0, limit: 1, token: token).total
+    async let combinedPlans =
+      try? await fetchUnfinishedCombined(start: 0, limit: 1, token: token).total
+    let combinedTotal = await combinedPlans ?? 0
+    let unfinished = await volumePlans.map { $0 + combinedTotal }
     var totals = try await [
       "volume": volume.total, "publisher": publisher.total, "studio": studio.total,
       "person": person.total, "license": license.total,
