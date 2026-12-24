@@ -858,16 +858,22 @@ struct CatalogAPIClientService {
     async let volumePlans = try? await fetchUnfinishedPlans(start: 0, limit: 1, token: token).total
     async let combinedPlans = unfinishedCombinedTotal(token: token)
     // One call counts new and edited records; a catalog-api without it is counted type by type
-    // (new records only, since only the newer one reports edits).
-    var totals: [String: Int]
-    if let counted = try await fetchPendingCountTotals(token: token) {
-      totals = counted
-    } else {
-      totals = try await pendingTotalsByType(token: token)
+    // (new records only, since only the newer one reports edits). A failure is held until the
+    // unfinished lookups above have finished: throwing first would cancel them mid-request, and a
+    // cancelled request can hold up the next call on the shared client.
+    var counted: [String: Int]?
+    var failure: Error?
+    do {
+      counted = try await fetchPendingCountTotals(token: token)
+      if counted == nil { counted = try await pendingTotalsByType(token: token) }
+    } catch {
+      failure = error
     }
     let combinedTotal = await combinedPlans
-    totals[unfinishedTabType] = await volumePlans.flatMap { volumes in
-      combinedTotal.map { volumes + $0 }
+    let volumeTotal = await volumePlans
+    if let failure { throw failure }
+    var totals = counted ?? [:]
+    totals[unfinishedTabType] = volumeTotal.flatMap { volumes in combinedTotal.map { volumes + $0 }
     }
     return totals
   }
