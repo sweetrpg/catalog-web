@@ -5,7 +5,7 @@
 		<section class="page-header">
 			<span class="section-label">#(meta.l10n.review_queue.section)</span>
 			<h2>#(meta.l10n.combined_review.title)</h2>
-			<p>#(typeLabel) &middot; #(meta.l10n.combined_review.current_prefix)#(current)</p>
+			<p>#(typeLabel) &middot; #(currentLabel)</p>
 			<p>#(meta.l10n.combined_review.help)</p>
 		</section>
 
@@ -30,7 +30,7 @@
 							<input type="hidden" name="#(slot.sigName)" value="#(slot.sigValue)">
 							<p><strong>#(meta.l10n.combined_review.col_current)</strong> #if(slot.hasCurrent):#(slot.current)#else:<span class="muted">#(meta.l10n.combined_review.none)</span>#endif</p>
 							#if(slot.hasLiveChanged):
-								<p class="form-error" role="note">#(meta.l10n.combined_review.live_changed_prefix)#(slot.liveChanged)</p>
+								<p class="form-error" role="note">#(slot.liveChanged)</p>
 							#endif
 							<div role="radiogroup" aria-label="#(slot.label)">
 								<label><input type="radio" name="#(slot.choiceName)" value="-1" required#if(slot.keepSelected): checked#endif> #(meta.l10n.combined_review.keep_current)</label><br>
@@ -75,10 +75,13 @@
 				<p>#(meta.l10n.combined_review.submissions_help)</p>
 				#for(submission in submissions):
 					<fieldset class="detail-block">
-						<legend>#(meta.l10n.combined_review.version) #(submission.version): <span title="#(submission.submitterTitle)">#(submission.submitter)</span>#if(submission.hasSubmittedAt): (#(submission.submittedAt))#endif</legend>
+						<legend>#(submission.label): <span title="#(submission.submitterTitle)">#(submission.submitter)</span>#if(submission.hasSubmittedAt): (#(submission.submittedAt))#endif</legend>
+						#if(submission.modeRequired):
+							<p class="form-error" role="alert">#(meta.l10n.combined_review.mode_required)</p>
+						#endif
 						<div role="radiogroup" aria-label="#(meta.l10n.combined_review.mode_aria)">
 							#for(mode in submission.modes):
-								<label><input type="radio" name="#(submission.modeName)" value="#(mode.value)"#if(mode.isSelected): checked#endif> #(mode.label)</label><br>
+								<label><input type="radio" name="#(submission.modeName)" value="#(mode.value)"#if(submission.modeRequired): required#endif#if(mode.isSelected): checked#endif> #(mode.label)</label><br>
 							#endfor
 						</div>
 						<label>#(meta.l10n.combined_review.note_label)

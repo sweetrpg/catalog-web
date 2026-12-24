@@ -394,4 +394,112 @@ struct CombinedReviewTests {
     #expect(Set(slots.map(slotSignature)).count == slots.count)
     #expect(slotSignature(slots[0]) == slotSignature(slots[0]))
   }
+
+  @Test("null lists, a missing token, and missing flags still render")
+  func nullsAndMissing() async throws {
+    let json = """
+      {"current":2,"submissions":null,"slots":[
+      {"field":"title","kind":"value","current":"A","proposals":null,"liveChanged":null},
+      {"field":"notes","proposals":[{"content":"B","by":null}]}],"entries":null}
+      """
+    try await withFake(body: json) { app, _ in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.GET, "review-queue/volume/vol-1/combined") { res in
+        #expect(res.status == .ok)
+        #expect(res.body.string.contains("Current version 2"))
+        #expect(res.body.string.contains(">B"))
+      }
+    }
+  }
+
+  @Test("an unreadable catalog-api body is a bad gateway, not a server error")
+  func unreadable() async throws {
+    try await withFake(body: #"{"slots":{"not":"a list"}}"#) { app, _ in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.GET, "review-queue/volume/vol-1/combined") {
+        #expect($0.status == .badGateway)
+      }
+    }
+  }
+
+  @Test("cover and sample slots show their asset ids, and odd content shapes do not break the page")
+  func imageAndOddSlots() async throws {
+    let json = """
+      {"current":1,"submissions":[],"entries":[],"slots":[
+      {"field":"cover_asset_id","kind":"value","current":"vol-1","proposals":[{"content":"stg-9","by":[2]}]},
+      {"field":"sample_asset_ids","kind":"value","current":null,
+      "proposals":[{"content":["stg-1","stg-2"],"by":[2]}]},
+      {"field":"systems","kind":"value","current":{"titles":"not a list"},
+      "proposals":[{"content":7,"by":[2]}]}]}
+      """
+    try await withFake(body: json) { app, _ in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.GET, "review-queue/volume/vol-1/combined") { res in
+        #expect(res.status == .ok)
+        let body = res.body.string
+        #expect(body.contains("Cover image") && body.contains("stg-9"))
+        #expect(body.contains("Sample images") && body.contains("stg-1, stg-2"))
+        #expect(body.contains("titles: not a list"))
+        #expect(body.contains("> 7 <span"))
+      }
+    }
+  }
+
+  @Test("a viewer is refused and an anonymous visitor is sent to sign in before any path check")
+  func accessOrder() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["viewer"])
+      try await app.testing().test(.GET, "review-queue/volume/vol-1/combined") {
+        #expect($0.status == .forbidden)
+      }
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+    try await withFake { app, _ in
+      try register(app, roles: nil)
+      try await app.testing().test(.GET, "review-queue/book/a.b/combined") {
+        #expect($0.status == .seeOther)
+      }
+    }
+  }
+
+  @Test("a submission that ends with nothing applied needs a mode before anything is posted")
+  func modeRequired() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      let none = try completeForm(options: [-1, -1, -1, -1])
+      try await submit(app, form: none) { res in
+        #expect(res.status == .unprocessableEntity)
+        let body = res.body.string
+        #expect(body.contains("Nothing from at least one submission"))
+        #expect(body.contains("Nothing from this submission would be applied"))
+        #expect(body.contains("name=\"m_5\" value=\"return\" required"))
+      }
+      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+      try await submit(
+        app,
+        form: try completeForm(
+          options: [-1, -1, -1, -1], modes: ["m_5": "return", "m_6": "remove"])
+      ) {
+        #expect($0.status == .seeOther)
+      }
+      let post = try #require(seen.withLockedValue { $0.last })
+      let sent = try JSONDecoder().decode(CombinedDecisionBody.self, from: Data(post.body.utf8))
+      #expect(sent.modes == ["5": "return", "6": "remove"])
+    }
+  }
+
+  @Test("which submissions end with nothing applied follows the kind of field")
+  func nothingApplied() throws {
+    let view = try self.view
+    func ended(_ options: [Int]) -> [Int] {
+      var choices: [String: Int] = [:]
+      for (slot, option) in zip(view.slots, options) { choices[slotSignature(slot)] = option }
+      return versionsWithNothingApplied(view, choices: choices)
+    }
+    #expect(ended([-1, -1, -1, -1]) == [5, 6])
+    #expect(ended([0, -1, -1, -1]) == [])
+    #expect(ended([-1, 0, -1, -1]) == [6])
+    #expect(ended([-1, -1, 0, -1]) == [5])
+    #expect(ended([-1, -1, -1, 0]) == [])
+  }
 }

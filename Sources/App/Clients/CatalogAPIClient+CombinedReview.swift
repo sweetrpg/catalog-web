@@ -20,7 +20,12 @@ extension CatalogAPIClientService {
       guard response.status == .ok else {
         throw Abort(response.status == .notFound ? .notFound : .badGateway)
       }
-      return try response.content.decode(CombinedReviewView.self)
+      do {
+        return try response.content.decode(CombinedReviewView.self)
+      } catch {
+        req.logger.warning("fetch-combined-review: unreadable response: \(error)")
+        throw Abort(.badGateway)
+      }
     }
   }
 

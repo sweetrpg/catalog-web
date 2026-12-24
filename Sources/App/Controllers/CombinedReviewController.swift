@@ -27,13 +27,13 @@ struct CombinedReviewController: RouteCollection {
 
   /// The route's type and ID, and a reviewer, or the response that sends the visitor elsewhere.
   private func resolve(_ req: Request, meta: PageMeta) async throws -> Resolved {
-    guard let type = req.parameters.get("type"), reviewQueueTypes.contains(type),
-      let recordID = req.parameters.get("recordID"), isValidRecordID(recordID)
-    else { throw Abort(.notFound) }
     guard let user = await resolveUser(req) else {
       return .redirect(req.redirect(to: meta.loginURL))
     }
     guard canReview(user.roles) else { throw Abort(.forbidden) }
+    guard let type = req.parameters.get("type"), reviewQueueTypes.contains(type),
+      let recordID = req.parameters.get("recordID"), isValidRecordID(recordID)
+    else { throw Abort(.notFound) }
     return .found(Target(type: type, recordID: recordID, user: user))
   }
 
@@ -75,6 +75,10 @@ struct CombinedReviewController: RouteCollection {
         return try await render(
           req, target: target, view: view, meta: meta,
           state: CombinedPageState(form: form, error: failure))
+      case .modeRequired(let versions):
+        return try await render(
+          req, target: target, view: view, meta: meta,
+          state: CombinedPageState(form: form, error: .modeRequired, modeRequired: Set(versions)))
       }
       let outcome: CombinedOutcome
       do {
