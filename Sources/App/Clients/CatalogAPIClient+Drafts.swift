@@ -59,4 +59,21 @@ extension CatalogAPIClientService {
       }
     }
   }
+
+  /// Restarts a draft's expiry because the caller asked to keep it. Unlike the renewal that rides
+  /// on a save, this is explicit, so the caller needs to know whether it worked.
+  func keepVolumeDraft(id: String, token: String) async -> Bool {
+    guard isValidRecordID(id) else { return false }
+    return await withSpan("keep-volume-draft") { _ in
+      do {
+        let response = try await req.client.put(
+          URI(string: "\(req.backendConfig.catalogAPIURL)/volume-drafts/\(id)/renew")
+        ) { $0.headers.bearerAuthorization = BearerAuthorization(token: token) }
+        return response.status == .ok
+      } catch {
+        req.logger.warning("keep-volume-draft: failed", metadata: ["draftID": "\(id)"])
+        return false
+      }
+    }
+  }
 }

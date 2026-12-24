@@ -170,6 +170,12 @@ struct ReviewQueueContext: Content {
   /// A one-line notice from the page that sent the reviewer here, if any.
   var noticeMessage = ""
   var hasNotice = false
+  /// Published records of this type with edits waiting, linked to their combined review.
+  var edits: [LeafPendingEdit] = []
+  var hasEdits = false
+  /// How many more records there are than are listed.
+  var editsMore = 0
+  var editsFailed = false
   let user: LeafUser?
   let meta: PageMeta
 }

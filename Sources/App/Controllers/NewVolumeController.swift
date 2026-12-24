@@ -177,6 +177,7 @@ struct NewVolumeController: RouteCollection {
       switch outcome {
       case .published(let id, let missingCredits, let unattached):
         await req.editSessions.delete(userID: user.sub, recordType: recordTypeVolume)
+        await req.forgetDraftList(for: user)
         await req.catalogAPI.invalidateEntityListCache(path: "/volumes")
         var location = "\(req.basePath)/volumes/\(id)"
         if missingCredits.count + unattached.count > 0 {
@@ -192,6 +193,7 @@ struct NewVolumeController: RouteCollection {
         return req.redirect(to: location)
       case .submitted:
         await req.editSessions.delete(userID: user.sub, recordType: recordTypeVolume)
+        await req.forgetDraftList(for: user)
         let view = try await req.view.render(
           "volumes/new-submitted", NewVolumeSubmittedContext(user: LeafUser(user), meta: meta))
         return try await view.encodeResponse(for: req)

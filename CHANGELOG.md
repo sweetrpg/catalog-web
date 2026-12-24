@@ -1,4 +1,17 @@
 
+## 0.62.0 - 2026-12-24
+
+### Added
+- List published records with edits waiting on the review queue
+- Warn a submitter before a draft expires, and say after it has
+
+
+### Fixed
+- Bound the edits list, sign in on 401, and count and format it correctly
+- Return draft notice buttons to a page that exists, and tighten its tests
+
+
+
 ## 0.61.0 - 2026-12-24
 
 ### Added

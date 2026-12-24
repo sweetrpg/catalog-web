@@ -18,6 +18,7 @@ extension Request {
         recordID: recordID, revisesVersion: revisesVersion, token: user.accessToken)
     }
     if result == nil { logger.warning("reserveDraft: no answer") }
+    if case .reserved = result { await forgetDraftList(for: user) }
     return result ?? .failed(.unavailable)
   }
 

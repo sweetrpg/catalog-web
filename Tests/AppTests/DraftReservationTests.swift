@@ -123,6 +123,8 @@ struct DraftReservationTests {
         app.views.use(.leaf)
         app.memoryEditSessions = NIOLockedValueBox([:])
         app.memoryCache = NIOLockedValueBox([:])
+        // Long enough that a slow connect on a busy runner is not read as a hung renewal.
+        app.draftRenewals = DraftRenewals(timeout: .seconds(30))
         app.editSessionRedisConfigured = true
         app.backendConfig = BackendConfig(
           catalogAPIURL: "http://127.0.0.1:\(port)", gameSystemsAPIURL: "unused",
