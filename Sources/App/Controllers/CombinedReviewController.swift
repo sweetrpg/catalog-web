@@ -99,7 +99,8 @@ struct CombinedReviewController: RouteCollection {
         return req.redirect(to: next)
       case .signInRequired:
         return req.redirect(to: meta.loginURL)
-      case .failed(let failure):
+      case .failed(let refused):
+        let failure = refused == .invalidChoice && body.modes.isEmpty ? .modeMissing : refused
         // A stale decision shows the record as it is now, with the choices that still apply.
         let fresh =
           failure == .stale

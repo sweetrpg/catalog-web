@@ -30,6 +30,8 @@ enum CombinedFailure: String, Equatable, CaseIterable {
   case choicesRequired
   /// A submission that ends with nothing applied needs a mode.
   case modeRequired
+  /// catalog-api refused a decision that sent no mode at all.
+  case modeMissing
   case decisionsRequired
   /// The record changed since the page loaded, or another review of it is running.
   case stale
@@ -133,6 +135,10 @@ enum CombinedParsed: Equatable {
   case modeRequired([Int])
 }
 
+/// Interim guard: catalog-data's `CombinedPlan.Resolve` is the source of truth for what a choice
+/// applies, and catalog-api still refuses a decision that lacks a mode. Replace this with the
+/// per-submission outcome of the preview route once it exists.
+///
 /// The submitted versions none of whose changes the choices apply. A value field applies or
 /// replaces every proposal when a proposal is chosen; a list item applies only the proposals for
 /// the chosen option; a tag or property name applies a chosen removal for its own submissions,

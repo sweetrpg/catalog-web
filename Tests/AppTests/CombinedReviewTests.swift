@@ -324,7 +324,7 @@ struct CombinedReviewTests {
     "catalog-api refusals re-render as 422 with their own message",
     arguments: [
       (HTTPStatus.conflict, "changed since the page loaded"),
-      (.badRequest, "A choice was refused"),
+      (.badRequest, "needs a return or remove choice"),
       (.notFound, "no edits waiting"),
       (.forbidden, "review this record"),
       (.internalServerError, "could not complete"),
