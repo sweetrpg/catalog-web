@@ -1,0 +1,71 @@
+#extend("base"):
+	#export("body"):
+		<a class="back-link" href="#(backURL)">&larr; #(meta.l10n.combined_review.back)</a>
+
+		<section class="page-header">
+			<span class="section-label">#(meta.l10n.review_queue.section)</span>
+			<h2>#(meta.l10n.combined_review.title)</h2>
+			<p>#(typeLabel) &middot; #(meta.l10n.combined_review.current_prefix)#(current)</p>
+			<p>#(meta.l10n.combined_review.help)</p>
+		</section>
+
+		#if(unfinished):
+			<p class="form-error" role="status">#(meta.l10n.combined_review.unfinished)</p>
+		#endif
+
+		<section class="detail-block" aria-labelledby="combined-submissions">
+			<h3 id="combined-submissions">#(meta.l10n.combined_review.submissions_heading)</h3>
+			<ul>
+				#for(submission in submissions):
+					<li>#(meta.l10n.combined_review.version) #(submission.version): <span title="#(submission.submitterTitle)">#(submission.submitter)</span>#if(submission.hasSubmittedAt): (#(submission.submittedAt))#endif</li>
+				#endfor
+			</ul>
+		</section>
+
+		<section class="detail-block" aria-labelledby="combined-changes">
+			<h3 id="combined-changes">#(meta.l10n.combined_review.changes_heading)</h3>
+			#if(hasSlots):
+				<table class="table">
+					<thead>
+						<tr>
+							<th scope="col">#(meta.l10n.combined_review.col_field)</th>
+							<th scope="col">#(meta.l10n.combined_review.col_current)</th>
+							<th scope="col">#(meta.l10n.combined_review.col_proposed)</th>
+						</tr>
+					</thead>
+					<tbody>
+						#for(slot in slots):
+							<tr>
+								<th scope="row">#(slot.label)#if(slot.hasItem): <span class="muted">#(slot.item)</span>#endif</th>
+								<td>#if(slot.hasCurrent):#(slot.current)#else:<span class="muted">#(meta.l10n.combined_review.none)</span>#endif</td>
+								<td>
+									<ul>
+										#for(proposal in slot.proposals):
+											<li>#if(proposal.isRemoval):<em>#(proposal.text)</em>#else:#(proposal.text)#endif <span class="muted">(#(proposal.by))</span></li>
+										#endfor
+									</ul>
+									#if(slot.hasLiveChanged):
+										<p class="form-error" role="note">#(meta.l10n.combined_review.live_changed_prefix)#(slot.liveChanged)</p>
+									#endif
+								</td>
+							</tr>
+						#endfor
+					</tbody>
+				</table>
+			#else:
+				<p>#(meta.l10n.combined_review.no_changes)</p>
+			#endif
+		</section>
+
+		#if(hasEntries):
+			<section class="detail-block" aria-labelledby="combined-entries">
+				<h3 id="combined-entries">#(meta.l10n.combined_review.entries_heading)</h3>
+				<ul>
+					#for(entry in entries):
+						<li>#(entry.typeLabel) #(entry.id) <span class="tag tag-neutral">#(entry.state)</span></li>
+					#endfor
+				</ul>
+			</section>
+		#endif
+	#endexport
+#endextend
