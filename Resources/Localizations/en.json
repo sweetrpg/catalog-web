@@ -647,5 +647,14 @@
   "combined_review.preview_outcome_not_applied": "Not applied",
   "combined_review.preview_button": "Preview",
   "combined_review.preview_action_help": "Preview first. You can apply the decision once you have seen what it does.",
-  "combined_review.err_previewRequired": "The choices changed after the preview, or there was no preview. Preview again, then apply. Nothing has changed."
+  "combined_review.err_previewRequired": "The choices changed after the preview, or there was no preview. Preview again, then apply. Nothing has changed.",
+  "draft.section": "Draft",
+  "draft.title": "Your draft could not be started",
+  "draft.my_submissions": "Go to my submissions",
+  "draft.back": "Back to volumes",
+  "draft.err_signInRequired": "Sign in again to continue.",
+  "draft.err_notFound": "This volume could not be found.",
+  "draft.err_exists": "You already have a draft of another volume. Finish or discard it on My submissions, then start this one. Nothing was saved.",
+  "draft.err_capReached": "All of your submission slots are in use, so a new draft cannot be started. Withdraw or wait for a submission on My submissions to free one. Nothing was saved.",
+  "draft.err_unavailable": "Drafts are unavailable right now, so nothing was started or saved. Try again in a moment."
 }

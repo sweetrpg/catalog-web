@@ -62,6 +62,10 @@ struct EditSession: Codable, Sendable {
   var sampleAssetIds: [String]?
   var createdAt: Date
   var updatedAt: Date
+  /// The draft slot reserved for this session (`POST /volume-drafts`); catalog-api reads it at
+  /// finalize. Absent for an editor or admin, when gating is off, and for a session older than
+  /// the reservation.
+  var reservationId: String?
 
   /// Reads `key` as a string field, or `nil` if absent or a different shape.
   func stringField(_ key: String) -> String? {
@@ -101,6 +105,13 @@ struct EditSessionStore {
     decoder.dateDecodingStrategy = .iso8601
     return decoder
   }()
+
+  /// How long an idle session lasts, matching catalog-api's `DRAFT_TTL_DAYS` (30 by default,
+  /// at most 3650).
+  static var sessionTTLSeconds: Int {
+    let days = Int(ProcessInfo.processInfo.environment["DRAFT_TTL_DAYS"] ?? "") ?? 30
+    return (1...3650).contains(days) ? days * 86400 : 30 * 86400
+  }
 
   private func key(userID: String, recordType: String) -> RedisKey {
     RedisKey("edit-session:\(userID):\(recordType)")
@@ -153,7 +164,8 @@ struct EditSessionStore {
 
   /// Whether the session store answers a PING. `get` fails open and so cannot report an outage.
   func isReachable() async -> Bool {
-    (try? await request.redis(.editSession).ping().get()) != nil
+    if request.application.memoryEditSessions != nil { return true }
+    return (try? await request.redis(.editSession).ping().get()) != nil
   }
 
   /// Writes `session` for the caller's `recordType`, overwriting any existing one. Throws if
@@ -188,8 +200,11 @@ struct EditSessionStore {
           metadata: ["userID": "\(userID)", "recordType": "\(recordType)"])
         throw Abort(.internalServerError, reason: "Failed to encode edit session")
       }
-      _ = try await request.redis(.editSession).set(
-        key(userID: userID, recordType: recordType), to: json
+      // Idle sessions expire with the draft (DRAFT_TTL_DAYS, 30 by default), and each write
+      // restarts the clock.
+      _ = try await request.redis(.editSession).setex(
+        key(userID: userID, recordType: recordType), to: json,
+        expirationInSeconds: Self.sessionTTLSeconds
       ).get()
       request.logger.debug(
         "EditSessionAccess.set: done",

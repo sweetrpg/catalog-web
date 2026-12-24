@@ -224,7 +224,7 @@ struct VolumesController: RouteCollection {
       guard let volumeID = req.parameters.get("volumeID") else {
         throw Abort(.badRequest)
       }
-      guard let user = await req.currentUser else {
+      guard let user = await resolveUser(req) else {
         req.logger.warning("addToLibrary: no session", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.unauthorized)
       }
@@ -251,7 +251,7 @@ struct VolumesController: RouteCollection {
       guard let volumeID = req.parameters.get("volumeID") else {
         throw Abort(.badRequest)
       }
-      guard let user = await req.currentUser else {
+      guard let user = await resolveUser(req) else {
         req.logger.warning("removeFromLibrary: no session", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.unauthorized)
       }
@@ -287,7 +287,7 @@ struct VolumesController: RouteCollection {
           "volume-version-history: volume not found", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.notFound)
       }
-      let sessionUser = await req.currentUser
+      let sessionUser = await resolveUser(req)
       let roles = sessionUser?.roles ?? []
       // GET /volumes/:id/versions has no role/auth requirement server-side (unlike accept/
       // reject/retract, which do) - gating this fetch on having a session access token meant an
@@ -338,7 +338,7 @@ struct VolumesController: RouteCollection {
       req.logger.debug(
         "volume-version-detail: enter",
         metadata: ["volumeID": "\(volumeID)", "version": "\(version)"])
-      let sessionUser = await req.currentUser
+      let sessionUser = await resolveUser(req)
       guard let token = sessionUser?.accessToken else {
         req.logger.warning(
           "volume-version-detail: no session token", metadata: ["volumeID": "\(volumeID)"])
@@ -391,7 +391,7 @@ struct VolumesController: RouteCollection {
       req.logger.debug(
         "volume-restore-version: enter",
         metadata: ["volumeID": "\(volumeID)", "version": "\(version)"])
-      guard let user = await req.currentUser, canRollback(user.roles) else {
+      guard let user = await resolveUser(req), canRollback(user.roles) else {
         req.logger.warning(
           "volume-restore-version: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
@@ -422,7 +422,7 @@ struct VolumesController: RouteCollection {
         throw Abort(.badRequest)
       }
       req.logger.debug("volume-delete: enter", metadata: ["volumeID": "\(volumeID)"])
-      guard let user = await req.currentUser, canDelete(user.roles) else {
+      guard let user = await resolveUser(req), canDelete(user.roles) else {
         req.logger.warning("volume-delete: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
       }
@@ -444,7 +444,7 @@ struct VolumesController: RouteCollection {
         throw Abort(.badRequest)
       }
       req.logger.debug("volume-restore-deleted: enter", metadata: ["volumeID": "\(volumeID)"])
-      guard let user = await req.currentUser, canDelete(user.roles) else {
+      guard let user = await resolveUser(req), canDelete(user.roles) else {
         req.logger.warning(
           "volume-restore-deleted: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
@@ -466,10 +466,11 @@ struct VolumesController: RouteCollection {
   /// - a session exists for a *different* volume - returns `nil`, and the caller (`editForm`)
   ///   renders the continue-or-discard prompt instead of the edit page. A session for a
   ///   *different record type* never reaches this branch, since `recordTypeVolume` is fixed.
-  private func loadOrStartSession(req: Request, userSub: String, volume: VolumeViewModel)
+  private func loadOrStartSession(req: Request, user: SessionUser, volume: VolumeViewModel)
     async throws -> EditSession?
   {
     try await withSpan("volume-load-or-start-session") { _ in
+      let userSub = user.sub
       req.logger.debug(
         "loadOrStartSession: enter", metadata: ["userID": "\(userSub)", "volumeID": "\(volume.id)"])
 
@@ -494,15 +495,32 @@ struct VolumesController: RouteCollection {
         "loadOrStartSession: starting new session",
         metadata: ["userID": "\(userSub)", "volumeID": "\(volume.id)"])
 
+      // A draft slot comes first: without one no session is written and no upload is offered.
+      var reservationID: String?
+      switch await req.reserveDraft(for: user, recordID: volume.id) {
+      case .notRequired: break
+      case .reserved(let id): reservationID = id
+      case .failed(let failure): throw DraftStartFailure(failure: failure)
+      }
       let now = Date()
-      let fresh = EditSession(
+      var fresh = EditSession(
         recordId: volume.id,
         fields: [
           "title": .string(volume.title), "description": .string(volume.description),
           "notes": .string(volume.notes),
         ],
         stagedCoverAssetId: nil, sampleAssetIds: nil, createdAt: now, updatedAt: now)
-      try await req.editSessions.set(userID: userSub, recordType: recordTypeVolume, session: fresh)
+      fresh.reservationId = reservationID
+      do {
+        try await req.editSessions.set(
+          userID: userSub, recordType: recordTypeVolume, session: fresh)
+      } catch {
+        // The slot was taken for a session that was never written: give it back.
+        if let reservationID {
+          await req.catalogAPI.releaseVolumeDraft(id: reservationID, token: user.accessToken)
+        }
+        throw error
+      }
 
       req.logger.info(
         "loadOrStartSession: new session started",
@@ -522,7 +540,7 @@ struct VolumesController: RouteCollection {
         req.logger.warning("editForm: volumeID missing")
         throw Abort(.badRequest)
       }
-      guard let user = await req.currentUser, canEdit(user.roles) else {
+      guard let user = await resolveUser(req), canEdit(user.roles) else {
         req.logger.warning("editForm: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
       }
@@ -532,8 +550,19 @@ struct VolumesController: RouteCollection {
       }
       volume = await req.catalogAPI.resolveDeletedReferences(volume)
 
-      guard let session = try await loadOrStartSession(req: req, userSub: user.sub, volume: volume)
-      else {
+      let started: EditSession?
+      do {
+        started = try await loadOrStartSession(req: req, user: user, volume: volume)
+      } catch let refused as DraftStartFailure {
+        req.logger.warning(
+          "editForm: no draft slot", metadata: ["reason": "\(refused.failure.rawValue)"])
+        if refused.failure == .signInRequired {
+          throw Abort.redirect(to: await PageMeta.make(req).loginURL)
+        }
+        return try await req.draftUnavailableView(
+          refused.failure, user: user, meta: await PageMeta.make(req))
+      }
+      guard let session = started else {
         let existing = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
         let otherVolume: VolumeViewModel?
         if let otherID = existing?.recordId, otherID != newVolumeRecordID {
@@ -816,6 +845,24 @@ struct VolumesController: RouteCollection {
     let tags: [String]?
   }
 
+  /// The first save of a new volume starts its session, so it carries the draft slot the form
+  /// reserved when it opened (asking again returns the same one). A later save, or a session
+  /// that already has one, is left alone. No slot means no session: the save is refused as a
+  /// form error, never as a status the ingress would replace.
+  private func attachDraftToFirstSave(
+    req: Request, user: SessionUser, stored: EditSession?, session: inout EditSession
+  ) async throws {
+    guard stored == nil, session.recordId == newVolumeRecordID else { return }
+    switch await req.reserveDraft(for: user, recordID: newVolumeRecordID) {
+    case .notRequired: return
+    case .reserved(let id): session.reservationId = id
+    case .failed(let failure):
+      req.logger.warning("autosave: no draft slot", metadata: ["reason": "\(failure.rawValue)"])
+      throw Abort(
+        formErrorStatus, reason: I18n.table(for: req)[failure.messageKey] ?? failure.rawValue)
+    }
+  }
+
   @Sendable
   func autosaveSessionFields(req: Request) async throws -> Response {
     try await withSpan("volume-autosave-session-fields") { _ in
@@ -825,7 +872,7 @@ struct VolumesController: RouteCollection {
       }
       req.logger.debug(
         "autosaveSessionFields: enter", metadata: ["volumeID": "\(volumeID)"])
-      guard let user = await req.currentUser, canEdit(user.roles) else {
+      guard let user = await resolveUser(req), canEdit(user.roles) else {
         req.logger.warning(
           "autosaveSessionFields: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
@@ -837,6 +884,7 @@ struct VolumesController: RouteCollection {
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
         throw Abort(.notFound)
       }
+      try await attachDraftToFirstSave(req: req, user: user, stored: stored, session: &session)
 
       let input = try req.content.decode(AutosaveFieldsInput.self)
       if let title = input.title { session.fields["title"] = .string(title) }
@@ -874,7 +922,7 @@ struct VolumesController: RouteCollection {
       }
       req.logger.debug(
         "autosaveSessionAssociations: enter", metadata: ["volumeID": "\(volumeID)"])
-      guard let user = await req.currentUser, canEdit(user.roles) else {
+      guard let user = await resolveUser(req), canEdit(user.roles) else {
         req.logger.warning(
           "autosaveSessionAssociations: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
@@ -886,6 +934,7 @@ struct VolumesController: RouteCollection {
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
         throw Abort(.notFound)
       }
+      try await attachDraftToFirstSave(req: req, user: user, stored: stored, session: &session)
 
       let input = try req.content.decode(AutosaveAssociationsInput.self)
       if let systemIds = input.systemIds { session.fields["systemIds"] = .stringArray(systemIds) }
@@ -926,7 +975,7 @@ struct VolumesController: RouteCollection {
       }
       req.logger.debug(
         "autosaveSessionCredits: enter", metadata: ["volumeID": "\(volumeID)"])
-      guard let user = await req.currentUser, canEdit(user.roles) else {
+      guard let user = await resolveUser(req), canEdit(user.roles) else {
         req.logger.warning(
           "autosaveSessionCredits: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
@@ -938,6 +987,7 @@ struct VolumesController: RouteCollection {
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
         throw Abort(.notFound)
       }
+      try await attachDraftToFirstSave(req: req, user: user, stored: stored, session: &session)
 
       let input = try req.content.decode(AutosaveCreditsInput.self)
       session.fields["credits"] = .objectArray(
@@ -977,7 +1027,7 @@ struct VolumesController: RouteCollection {
       }
       req.logger.debug(
         "autosaveSessionProperties: enter", metadata: ["volumeID": "\(volumeID)"])
-      guard let user = await req.currentUser, canEdit(user.roles) else {
+      guard let user = await resolveUser(req), canEdit(user.roles) else {
         req.logger.warning(
           "autosaveSessionProperties: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
@@ -989,6 +1039,7 @@ struct VolumesController: RouteCollection {
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
         throw Abort(.notFound)
       }
+      try await attachDraftToFirstSave(req: req, user: user, stored: stored, session: &session)
 
       let input = try req.content.decode(AutosavePropertiesInput.self)
       session.fields["properties"] = .objectArray(
@@ -1020,7 +1071,7 @@ struct VolumesController: RouteCollection {
       }
       req.logger.debug(
         "autosaveSessionSamples: enter", metadata: ["volumeID": "\(volumeID)"])
-      guard let user = await req.currentUser, canEdit(user.roles) else {
+      guard let user = await resolveUser(req), canEdit(user.roles) else {
         req.logger.warning(
           "autosaveSessionSamples: forbidden", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.forbidden)
@@ -1032,6 +1083,7 @@ struct VolumesController: RouteCollection {
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
         throw Abort(.notFound)
       }
+      try await attachDraftToFirstSave(req: req, user: user, stored: stored, session: &session)
 
       let input = try req.content.decode(AutosaveSamplesInput.self)
       let owner = sanitizedAssetUserID(user.sub)
@@ -1077,7 +1129,7 @@ struct VolumesController: RouteCollection {
         "setSessionStagedCover: enter", metadata: ["volumeID": "\(volumeID)"])
       // A new volume's cover is part of the create, so every write role may stage one; changing
       // an existing volume's cover stays editor/admin only.
-      guard let user = await req.currentUser,
+      guard let user = await resolveUser(req),
         volumeID == newVolumeRecordID ? canEdit(user.roles) : canUploadCover(user.roles)
       else {
         req.logger.warning(
@@ -1091,6 +1143,7 @@ struct VolumesController: RouteCollection {
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
         throw Abort(.notFound)
       }
+      try await attachDraftToFirstSave(req: req, user: user, stored: stored, session: &session)
 
       let input = try req.content.decode(SetStagedCoverInput.self)
       guard
@@ -1150,7 +1203,7 @@ struct VolumesController: RouteCollection {
         req.logger.warning("discardSession: volumeID missing")
         throw Abort(.badRequest)
       }
-      guard let user = await req.currentUser, canEdit(user.roles) else {
+      guard let user = await resolveUser(req), canEdit(user.roles) else {
         req.logger.warning(
           "discardSession: forbidden",
           metadata: ["volumeID": "\(volumeID)"])
@@ -1194,7 +1247,7 @@ struct VolumesController: RouteCollection {
       req.logger.debug(
         "acceptVersionReview: enter",
         metadata: ["volumeID": "\(volumeID)", "version": "\(version)"])
-      guard let user = await req.currentUser, canReview(user.roles) else {
+      guard let user = await resolveUser(req), canReview(user.roles) else {
         req.logger.warning(
           "acceptVersionReview: forbidden",
           metadata: ["volumeID": "\(volumeID)", "version": "\(version)"])
@@ -1243,7 +1296,7 @@ struct VolumesController: RouteCollection {
       req.logger.debug(
         "rejectVersionReview: enter",
         metadata: ["volumeID": "\(volumeID)", "version": "\(version)"])
-      guard let user = await req.currentUser, canReview(user.roles) else {
+      guard let user = await resolveUser(req), canReview(user.roles) else {
         req.logger.warning(
           "rejectVersionReview: forbidden",
           metadata: ["volumeID": "\(volumeID)", "version": "\(version)"])
@@ -1301,7 +1354,7 @@ struct VolumesController: RouteCollection {
       guard req.parameters.get("volumeID") != nil else {
         throw Abort(.badRequest, reason: "volumeID is missing")
       }
-      guard let user = await req.currentUser, canCreateEntities(user.roles) else {
+      guard let user = await resolveUser(req), canCreateEntities(user.roles) else {
         throw Abort(.forbidden)
       }
 

@@ -27,6 +27,8 @@ struct CreateVolumeBody: Content, Equatable {
   var credits: [Credit]
   var coverAssetId: String
   var sampleAssetIds: [String]
+  /// The session's draft slot, which the new volume takes.
+  var reservationId: String?
 
   /// `title`, `description` and `notes` come from the submitted form; everything else from the
   /// session. A missing session gives a body with those three alone.
@@ -52,7 +54,7 @@ struct CreateVolumeBody: Content, Equatable {
         return Credit(personId: personId, contributionType: type)
       },
       coverAssetId: session?.stagedCoverAssetId ?? "",
-      sampleAssetIds: session?.sampleAssetIds ?? [])
+      sampleAssetIds: session?.sampleAssetIds ?? [], reservationId: session?.reservationId)
   }
 }
 
