@@ -620,7 +620,6 @@
   "unfinished.record": "Record",
   "unfinished.submissions": "Submissions",
   "unfinished.combined_load_failed": "The unfinished combined reviews could not be loaded, so this list may be incomplete. Nothing has changed.",
-  "combined_review.err_modeRequired": "Nothing from at least one submission would be applied. Choose what happens to each one marked below, then apply again. Nothing has changed.",
   "combined_review.mode_required": "Nothing from this submission would be applied. Choose what happens to it.",
   "combined_review.state_live": "Live",
   "combined_review.state_partially_accepted": "Partly accepted",
@@ -669,5 +668,6 @@
   "draft.err_notFound": "This volume could not be found.",
   "draft.err_exists": "You already have a draft of another volume. Finish or discard it on My submissions, then start this one. Nothing was saved.",
   "draft.err_capReached": "All of your submission slots are in use, so a new draft cannot be started. Withdraw or wait for a submission on My submissions to free one. Nothing was saved.",
-  "draft.err_unavailable": "Drafts are unavailable right now, so nothing was started or saved. Try again in a moment."
+  "draft.err_unavailable": "Drafts are unavailable right now, so nothing was started or saved. Try again in a moment.",
+  "combined_review.preview_state_needs_mode": "Nothing from it would be applied: choose what happens to it"
 }
