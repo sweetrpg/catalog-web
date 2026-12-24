@@ -16,6 +16,7 @@ struct MySubmissionsController: RouteCollection {
 
   func boot(routes: RoutesBuilder) throws {
     routes.get("my-submissions", use: show)
+    routes.get("my-submissions", ":type", ":recordID", ":version", "outcome", use: outcome)
     routes.post("my-submissions", ":type", ":recordID", ":version", "withdraw") {
       try await act(.withdraw, req: $0)
     }
@@ -37,6 +38,44 @@ struct MySubmissionsController: RouteCollection {
       let requested = req.query[String.self, at: "type"] ?? "volume"
       let type = reviewQueueTypes.contains(requested) ? requested : "volume"
       return try await render(req, type: type, user: user, meta: meta, error: nil)
+    }
+  }
+
+  /// What a review did with one of the caller's submissions. Read on demand, one call, so the list
+  /// never fetches an outcome per row. A version with no recorded result, or one that is not the
+  /// caller's, reads the same; a failed read is a notice on the page, not an error status.
+  @Sendable
+  func outcome(req: Request) async throws -> Response {
+    try await withSpan("my-submission-outcome") { _ in
+      let meta = await PageMeta.make(req)
+      guard let user = await resolveUser(req) else { return req.redirect(to: meta.loginURL) }
+      guard canEdit(user.roles) else { throw Abort(.forbidden) }
+      guard let type = req.parameters.get("type"), reviewQueueTypes.contains(type),
+        let recordID = req.parameters.get("recordID"), isValidRecordID(recordID),
+        let version = req.parameters.get("version", as: Int.self), version > 0
+      else { throw Abort(.notFound) }
+      let loaded: CatalogAPIClientService.OutcomeLoad
+      do {
+        loaded = try await req.catalogAPI.loadSubmissionOutcome(
+          type: type, recordID: recordID, version: version, token: user.accessToken)
+      } catch {
+        req.logger.warning("my-submission-outcome: no answer: \(error)")
+        loaded = .failed
+      }
+      let table = I18n.table(for: req)
+      var found: SubmissionOutcome?
+      switch loaded {
+      case .signInRequired: return req.redirect(to: meta.loginURL)
+      case .outcome(let outcome): found = outcome
+      case .notFound, .failed: found = nil
+      }
+      var failed = false
+      if case .failed = loaded { failed = true }
+      let context = submissionOutcomeContext(
+        found, type: type, recordID: recordID, version: version, failed: failed, table: table,
+        backURL: "\(req.basePath)/my-submissions?type=\(type)", basePath: req.basePath,
+        user: LeafUser(user), meta: meta)
+      return try await req.view.render("my-submission-outcome", context).encodeResponse(for: req)
     }
   }
 
