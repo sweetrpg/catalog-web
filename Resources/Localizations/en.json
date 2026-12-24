@@ -656,5 +656,22 @@
   "draft.err_notFound": "This volume could not be found.",
   "draft.err_exists": "You already have a draft of another volume. Finish or discard it on My submissions, then start this one. Nothing was saved.",
   "draft.err_capReached": "All of your submission slots are in use, so a new draft cannot be started. Withdraw or wait for a submission on My submissions to free one. Nothing was saved.",
-  "draft.err_unavailable": "Drafts are unavailable right now, so nothing was started or saved. Try again in a moment."
+  "draft.err_unavailable": "Drafts are unavailable right now, so nothing was started or saved. Try again in a moment.",
+  "my_submissions.err_draft_not_discarded": "The draft could not be discarded, so it is still listed. Nothing else changed. Try again.",
+  "my_submissions.draft_discard": "Discard",
+  "my_submissions.draft_dismiss": "Dismiss",
+  "my_submissions.draft_discard_confirm": "Discard this draft? Its saved changes and uploads are lost.",
+  "my_submissions.draft_discard_accept": "Discard draft",
+  "draft.err_save_failed": "Your draft could not be saved right now. Your last change was not kept. Try again in a moment.",
+  "draft.err_too_long": "{field} is longer than {limit} characters, so nothing was saved.",
+  "draft.err_too_many": "{field} has more than {limit} entries, so nothing was saved.",
+  "draft.field_title": "The title",
+  "draft.field_description": "The description",
+  "draft.field_notes": "The notes",
+  "draft.field_tags": "The tags",
+  "draft.field_properties": "The properties",
+  "draft.field_credits": "The credits",
+  "draft.field_associations": "The linked records",
+  "draft.field_samples": "The sample images",
+  "volume_new.err_too_big": "Something you entered is too long, or a list has too many entries. Shorten it and submit again. Nothing was created."
 }

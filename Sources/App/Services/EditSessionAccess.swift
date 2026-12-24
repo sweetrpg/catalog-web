@@ -173,7 +173,9 @@ struct EditSessionStore {
   /// action ("start editing") that must not silently no-op.
   ///
   /// With `token` (the caller's), a failed write of a session whose slot was just taken gives
-  /// that slot back, so a reservation is never left without a session.
+  /// that slot back, so a reservation is never left without a session; and after a good write a
+  /// session holding an older slot restarts that slot's expiry, so saving and uploading keep the
+  /// draft alive. The renewal never fails the save.
   func set(
     userID: String, recordType: String, session: EditSession, token: String? = nil
   ) async throws {
@@ -184,6 +186,28 @@ struct EditSessionStore {
         await request.catalogAPI.releaseVolumeDraft(id: draftID, token: token)
       }
       throw error
+    }
+    if let token, !session.slotJustTaken, let draftID = session.reservationId {
+      let client = request.catalogAPI
+      _ = await withTimeout(.seconds(3)) {
+        await client.renewVolumeDraft(id: draftID, token: token)
+      }
+    }
+  }
+
+  /// Saves the caller's volume session, giving back a slot just taken if the write fails and
+  /// renewing an older slot if it succeeds.
+  /// A write that fails (the store is full or unreachable) is a form error that says the draft
+  /// could not be saved, not an unrelated server error.
+  func save(_ session: EditSession, for user: SessionUser) async throws {
+    do {
+      try await set(
+        userID: user.sub, recordType: recordTypeVolume, session: session, token: user.accessToken)
+    } catch {
+      request.logger.warning("editSessions.save: write failed: \(error)")
+      let table = I18n.table(for: request)
+      throw Abort(
+        formErrorStatus, reason: table["draft.err_save_failed"] ?? "Your draft could not be saved")
     }
   }
 

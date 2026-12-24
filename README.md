@@ -43,6 +43,12 @@ in-cluster DNS names that won't resolve outside the cluster - set `CATALOG_API_U
 see `BackendConfig.swift`) in a local `.env` to point at a reachable endpoint, e.g. the public dev
 ingress.
 
+Draft settings: `DRAFT_TTL_DAYS` (a whole number from 1 to 3650, default 30, read once at start)
+is how many idle days a volume draft and its edit session last. Set it to the same value as
+catalog-api's setting of the same name. A value outside the range is logged once and 30 is used.
+`EDIT_SESSION_REDIS_HOST`, `_PORT`, `_PASS`, and `_DB` (default 2) point at the Redis that holds
+edit sessions; without a host, drafts cannot be saved.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow and this repo's `AGENTS.md`

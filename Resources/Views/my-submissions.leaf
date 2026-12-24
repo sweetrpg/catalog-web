@@ -103,7 +103,19 @@
 				#if(hasDrafts):
 					<ul>
 						#for(draft in drafts):
-							<li><a href="#(draft.url)">#(draft.title)</a> &ndash; #if(draft.expired):#(meta.l10n.my_submissions.draft_expired)#else:#(meta.l10n.my_submissions.draft_expires)#endif #(draft.expiresOn)</li>
+							<li>
+								<a href="#(draft.url)">#(draft.title)</a> &ndash; #if(draft.expired):#(meta.l10n.my_submissions.draft_expired)#else:#(meta.l10n.my_submissions.draft_expires)#endif #(draft.expiresOn)
+								<form method="post" action="#(draft.discardURL)" data-confirm-host class="inline-form">
+									<button type="submit" class="btn btn-secondary" data-confirm-dialog="#(draft.dialogID)">#if(draft.expired):#(meta.l10n.my_submissions.draft_dismiss)#else:#(meta.l10n.my_submissions.draft_discard)#endif</button>
+									<dialog id="#(draft.dialogID)" class="confirm-dialog" aria-labelledby="#(draft.dialogID)-text">
+										<p id="#(draft.dialogID)-text">#(meta.l10n.my_submissions.draft_discard_confirm)</p>
+										<div class="confirm-dialog-actions">
+											<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.my_submissions.confirm_cancel)</button>
+											<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.my_submissions.draft_discard_accept)</button>
+										</div>
+									</dialog>
+								</form>
+							</li>
 						#endfor
 					</ul>
 				#else:
