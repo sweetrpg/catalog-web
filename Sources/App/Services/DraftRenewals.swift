@@ -9,8 +9,16 @@ import Vapor
 final class DraftRenewals: Sendable {
   /// Seconds between renewals of one draft.
   static let interval: TimeInterval = 600
-  /// How long a renewal may take before it is given up on.
-  static let timeout: Duration = .seconds(3)
+  /// How long a renewal may take by default before it is given up on.
+  static let defaultTimeout: Duration = .seconds(3)
+
+  /// How long a renewal may take before it is given up on. Tests on a loaded machine lengthen it
+  /// so a slow connect is not mistaken for a hung renewal.
+  let timeout: Duration
+
+  init(timeout: Duration = DraftRenewals.defaultTimeout) {
+    self.timeout = timeout
+  }
 
   private struct State {
     var lastStarted: [String: Date] = [:]
@@ -37,7 +45,7 @@ final class DraftRenewals: Sendable {
       let id = UUID()
       state.pending[id] = Task { [self] in
         let renewed =
-          await withTimeout(Self.timeout) {
+          await withTimeout(timeout) {
             let response = try await client.put(
               URI(string: "\(baseURL)/volume-drafts/\(draftID)/renew")
             ) { $0.headers.bearerAuthorization = BearerAuthorization(token: token) }
@@ -67,9 +75,12 @@ extension Application {
   }
 
   var draftRenewals: DraftRenewals {
-    if let existing = storage[DraftRenewalsKey.self] { return existing }
-    let created = DraftRenewals()
-    storage[DraftRenewalsKey.self] = created
-    return created
+    get {
+      if let existing = storage[DraftRenewalsKey.self] { return existing }
+      let created = DraftRenewals()
+      storage[DraftRenewalsKey.self] = created
+      return created
+    }
+    set { storage[DraftRenewalsKey.self] = newValue }
   }
 }
