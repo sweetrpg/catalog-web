@@ -46,12 +46,15 @@ struct WithTimeoutTests {
     let took = await elapsed {
       value = await withTimeout(.milliseconds(50)) {
         // Awaiting a detached task's value does not stop the wait when this one is cancelled.
-        try await Task.detached { try await Task.sleep(for: .milliseconds(800)) }.value
+        try await Task.detached { try await Task.sleep(for: .seconds(3)) }.value
         return 1
       }
     }
     #expect(value == nil)
-    #expect(took < 0.6)
+    // Released near the limit, far short of the 3 s the work takes; the slack covers a loaded
+    // runner, and the lower bound shows it waited for the limit rather than returning at once.
+    #expect(took >= 0.04)
+    #expect(took < 1.5)
   }
 
   @Test("the review totals give up within their limit when catalog-api cannot answer")
