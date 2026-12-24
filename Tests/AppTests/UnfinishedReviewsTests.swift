@@ -67,6 +67,8 @@ struct UnfinishedReviewsTests {
       (.conflict, "{\"error\":\"something_new\"}", .failed(.refused)),
       (.badRequest, "{\"error\":\"reject_mode_required\"}", .failed(.refused)),
       (.forbidden, "", .failed(.forbidden)),
+      (.unauthorized, "", .signInRequired),
+      (.badRequest, "{\"error\":\"invalid_request\"}", .failed(.notFound)),
       (.gatewayTimeout, "", .failed(.outcomeUnknown)),
       (.internalServerError, "", .failed(.unavailable)),
     ])

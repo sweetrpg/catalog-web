@@ -599,5 +599,6 @@
   "combined_review.state_withdrawn": "Withdrawn",
   "unfinished.combined_heading": "Combined reviews",
   "unfinished.record": "Record",
-  "unfinished.submissions": "Submissions"
+  "unfinished.submissions": "Submissions",
+  "unfinished.combined_load_failed": "The unfinished combined reviews could not be loaded, so this list may be incomplete. Nothing has changed."
 }

@@ -104,6 +104,8 @@ enum UnfinishedFailure: String, Equatable, CaseIterable {
 
 enum UnfinishedOutcome: Equatable {
   case done
+  /// The token is no longer accepted: the reviewer signs in again.
+  case signInRequired
   case failed(UnfinishedFailure)
 
   /// Reads the response to a resume (`200`) or a cancel (`200` or `204`). Errors are
@@ -112,10 +114,13 @@ enum UnfinishedOutcome: Equatable {
     let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
     switch status {
     case .ok, .noContent: return .done
-    case .unauthorized, .forbidden: return .failed(.forbidden)
+    case .unauthorized: return .signInRequired
+    case .forbidden: return .failed(.forbidden)
     case .notFound: return .failed(.notFound)
     case .conflict, .badRequest:
       switch json?["error"] as? String {
+      // The plan finished between the list and the request, so there is nothing to act on.
+      case "invalid_request" where status == .badRequest: return .failed(.notFound)
       case "cannot_cancel": return .failed(.cannotCancel)
       case "review_in_progress": return .failed(.inProgress)
       case "stale_review": return .failed(.staleReview)
@@ -148,6 +153,8 @@ struct UnfinishedContext: Content {
   var combined: [LeafUnfinishedCombined] = []
   var hasCombined = false
   var isEmpty = false
+  /// The combined list could not be read (other than an older catalog-api without it).
+  var combinedLoadFailed = false
   let loadFailed: Bool
   let errorMessage: String
   let hasError: Bool

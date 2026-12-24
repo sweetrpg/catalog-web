@@ -225,4 +225,75 @@ struct UnfinishedCombinedTests {
     let sparse = try JSONDecoder().decode(UnfinishedCombinedPage.self, from: Data("{}".utf8))
     #expect(sparse.items.isEmpty && sparse.total == 0)
   }
+
+  @Test(
+    "a combined list that fails for any reason but a missing route says so and hides the count",
+    arguments: [HTTPStatus.internalServerError, .forbidden, .unauthorized])
+  func listFailureIsLoud(status: HTTPStatus) async throws {
+    try await withFake(list: Reply(status: status)) { app, _ in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.GET, "review-queue/unfinished") { res in
+        #expect(res.status == .ok)
+        let body = res.body.string
+        #expect(body.contains("could not be loaded, so this list may be incomplete"))
+        #expect(!body.contains("No review is waiting"))
+        #expect(!body.contains("Unfinished ("))
+      }
+    }
+  }
+
+  @Test("the unfinished tab counts combined plans with the volume plans")
+  func tabCount() async throws {
+    try await withFake { app, _ in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.GET, "review-queue/unfinished") {
+        #expect($0.body.string.contains("Unfinished (2)"))
+      }
+    }
+  }
+
+  @Test("the start time shows as a date")
+  func startedAtIsADate() async throws {
+    try await withFake { app, _ in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.GET, "review-queue/unfinished") {
+        #expect($0.body.string.contains("(2026-12-02)"))
+        #expect(!$0.body.string.contains("T00:00:00Z"))
+      }
+    }
+  }
+
+  @Test("an expired session while resuming goes to sign in, and a failed list re-renders as 422")
+  func actionReadFailures() async throws {
+    try await withFake(list: Reply(status: .unauthorized)) { app, seen in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.POST, "review-queue/unfinished/combined/publisher/pub-1/resume")
+      {
+        #expect($0.status == .seeOther)
+        #expect($0.headers.first(name: .location)?.hasPrefix("/auth/login") == true)
+      }
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+    try await withFake(list: Reply(status: .internalServerError)) { app, seen in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.POST, "review-queue/unfinished/combined/publisher/pub-1/resume")
+      {
+        #expect($0.status == .unprocessableEntity)
+        #expect($0.body.string.contains("could not complete"))
+      }
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+  }
+
+  @Test("an expired session on the action itself goes to sign in")
+  func actionUnauthorized() async throws {
+    try await withFake(action: Reply(status: .unauthorized)) { app, _ in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.POST, "review-queue/unfinished/combined/publisher/pub-1/resume")
+      {
+        #expect($0.status == .seeOther)
+        #expect($0.headers.first(name: .location)?.hasPrefix("/auth/login") == true)
+      }
+    }
+  }
 }

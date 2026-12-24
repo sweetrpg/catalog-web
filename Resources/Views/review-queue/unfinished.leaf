@@ -18,6 +18,9 @@
 			<p class="form-error" role="alert">#(meta.l10n.unfinished.load_failed)</p>
 			<p><a class="btn btn-secondary" href="#(retryURL)">#(meta.l10n.review_queue.retry)</a></p>
 		#else:
+			#if(combinedLoadFailed):
+				<p class="form-error" role="alert">#(meta.l10n.unfinished.combined_load_failed)</p>
+			#endif
 			#if(isEmpty):
 				<p class="empty-state">#(meta.l10n.unfinished.empty)</p>
 			#else:

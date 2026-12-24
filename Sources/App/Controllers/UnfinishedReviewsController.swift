@@ -90,8 +90,16 @@ struct UnfinishedReviewsController: RouteCollection {
       guard let type = req.parameters.get("type"), reviewQueueTypes.contains(type),
         let recordID = req.parameters.get("recordID"), isValidRecordID(recordID)
       else { throw Abort(.notFound) }
-      let page = try await req.catalogAPI.fetchUnfinishedCombined(
-        start: 0, limit: Self.pageSize, token: user.accessToken)
+      let page: UnfinishedCombinedPage
+      do {
+        page = try await req.catalogAPI.fetchUnfinishedCombined(
+          start: 0, limit: Self.pageSize, token: user.accessToken)
+      } catch let failure as Abort where failure.status == .unauthorized {
+        return req.redirect(to: meta.loginURL)
+      } catch {
+        req.logger.warning("\(span): list failed: \(error)")
+        return try await render(req, user: user, meta: meta, error: .unavailable)
+      }
       guard let plan = page.items.first(where: { $0.type == type && $0.recordId == recordID })
       else { return try await render(req, user: user, meta: meta, error: .notFound) }
       let outcome: UnfinishedOutcome
@@ -105,6 +113,8 @@ struct UnfinishedReviewsController: RouteCollection {
       case .done:
         await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
         return req.redirect(to: "\(req.basePath)/review-queue/unfinished")
+      case .signInRequired:
+        return req.redirect(to: meta.loginURL)
       case .failed(let failure):
         return try await render(req, user: user, meta: meta, error: failure)
       }
@@ -144,6 +154,8 @@ struct UnfinishedReviewsController: RouteCollection {
       case .done:
         await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
         return req.redirect(to: "\(req.basePath)/review-queue/unfinished")
+      case .signInRequired:
+        return req.redirect(to: meta.loginURL)
       case .failed(let failure):
         return try await render(req, user: user, meta: meta, error: failure)
       }
@@ -164,12 +176,16 @@ struct UnfinishedReviewsController: RouteCollection {
       req.logger.warning("unfinished-reviews: list failed: \(error)")
     }
     var combinedPage: UnfinishedCombinedPage?
+    var combinedLoadFailed = false
     do {
       combinedPage = try await req.catalogAPI.fetchUnfinishedCombined(
         start: 0, limit: Self.pageSize, token: user.accessToken)
+    } catch let failure as Abort where failure.status == .notFound {
+      // An older catalog-api has no combined list: there are no combined plans to show.
+      combinedPage = UnfinishedCombinedPage(items: [])
     } catch {
-      // Older catalog-api releases have no combined list; the volume plans still show.
       req.logger.warning("unfinished-reviews: combined list failed: \(error)")
+      combinedLoadFailed = true
     }
     let base = "\(req.basePath)/review-queue"
     let counts = await totals
@@ -187,7 +203,7 @@ struct UnfinishedReviewsController: RouteCollection {
       let path = "combined/\(plan.type)/\(plan.recordId)"
       return LeafUnfinishedCombined(
         typeLabel: table["combined_review.type_\(plan.type)"] ?? plan.type, recordID: plan.recordId,
-        startedBy: submitterLabel(plan.startedBy), startedAt: plan.startedAt ?? "",
+        startedBy: submitterLabel(plan.startedBy), startedAt: dateOnly(plan.startedAt),
         hasStartedAt: plan.startedAt != nil,
         submissions: plan.submitted.sorted().map {
           (table["combined_review.version_label"] ?? "Version {version}").replacingOccurrences(
@@ -200,9 +216,11 @@ struct UnfinishedReviewsController: RouteCollection {
     let context = UnfinishedContext(
       tabs: reviewQueueTabs(
         basePath: req.basePath, table: table, counts: counts,
-        unfinished: page.map { $0.total + (combinedPage?.total ?? 0) }, active: "unfinished"),
+        unfinished: page.flatMap { volumes in combinedPage.map { volumes.total + $0.total } },
+        active: "unfinished"),
       plans: plans, hasPlans: !plans.isEmpty, combined: combined, hasCombined: !combined.isEmpty,
-      isEmpty: plans.isEmpty && combined.isEmpty, loadFailed: page == nil,
+      isEmpty: plans.isEmpty && combined.isEmpty && !combinedLoadFailed,
+      combinedLoadFailed: combinedLoadFailed, loadFailed: page == nil,
       errorMessage: error.flatMap { table[$0.messageKey] } ?? "", hasError: error != nil,
       retryURL: "\(base)/unfinished", backURL: "\(base)?type=volume", user: LeafUser(user),
       meta: meta)
