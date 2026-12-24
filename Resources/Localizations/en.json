@@ -620,5 +620,8 @@
   "combined_review.mode_required": "Nothing from this submission would be applied. Choose what happens to it.",
   "combined_review.state_live": "Live",
   "combined_review.state_partially_accepted": "Partly accepted",
-  "combined_review.err_modeMissing": "A submission needs a return or remove choice. Choose one for each submission, then apply again. Nothing has changed."
+  "combined_review.err_modeMissing": "A submission needs a return or remove choice. Choose one for each submission, then apply again. Nothing has changed.",
+  "combined_review.err_unreadable": "The record could not be read, so your decision was not checked or sent. Nothing has changed. Reload the review and decide again.",
+  "combined_review.reload": "Reload the review",
+  "review_queue.notice_combined_gone": "That record has no edits waiting for review. If you just applied a decision, it went through."
 }

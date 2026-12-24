@@ -40,7 +40,7 @@ struct CombinedReviewTests {
   }
 
   private func withFake(
-    status: HTTPStatus = .ok, body: String? = nil, post: Post = Post(),
+    status: HTTPStatus = .ok, gets: [HTTPStatus]? = nil, body: String? = nil, post: Post = Post(),
     _ test: (Application, NIOLockedValueBox<[Seen]>) async throws -> Void
   ) async throws {
     I18n.ensureLoaded()
@@ -49,7 +49,13 @@ struct CombinedReviewTests {
     fake.http.server.configuration.hostname = "127.0.0.1"
     fake.http.server.configuration.port = 0
     let payload = body ?? viewJSON
+    let getCount = NIOLockedValueBox(0)
     fake.get(":plural", ":id", "review") { req async -> Response in
+      let status = getCount.withLockedValue { count -> HTTPStatus in
+        defer { count += 1 }
+        guard let gets else { return status }
+        return gets[min(count, gets.count - 1)]
+      }
       seen.withLockedValue {
         $0.append(
           Seen(
@@ -501,5 +507,139 @@ struct CombinedReviewTests {
     #expect(ended([-1, 0, -1, -1]) == [6])
     #expect(ended([-1, -1, 0, -1]) == [5])
     #expect(ended([-1, -1, -1, 0]) == [])
+  }
+
+  @Test("a record that has no edits waiting at submit goes back to the queue with a notice")
+  func preFetchGone() async throws {
+    try await withFake(gets: [.notFound]) { app, seen in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm()) { res in
+        #expect(res.status == .seeOther)
+        #expect(
+          res.headers.first(name: .location) == "/review-queue?type=volume&notice=combined_gone")
+      }
+      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+    }
+  }
+
+  @Test("an expired session at submit goes to sign in, not an error page")
+  func preFetchSignIn() async throws {
+    try await withFake(gets: [.unauthorized]) { app, seen in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm()) { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location)?.hasPrefix("/auth/login?return_to=") == true)
+      }
+      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+    }
+  }
+
+  @Test("a record that cannot be read at submit re-renders as 422 and posts nothing")
+  func preFetchFails() async throws {
+    for status in [HTTPStatus.internalServerError, .forbidden, .badGateway] {
+      try await withFake(gets: [status]) { app, seen in
+        try register(app, roles: ["editor"])
+        try await submit(app, form: try completeForm()) { res in
+          #expect(res.status == .unprocessableEntity)
+          #expect(res.body.string.contains("could not be read"))
+        }
+        #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+      }
+    }
+  }
+
+  @Test("a double submit lands on the queue both times, and the decision is posted once")
+  func doubleSubmit() async throws {
+    try await withFake(gets: [.ok, .notFound]) { app, seen in
+      try register(app, roles: ["editor"])
+      let form = try completeForm()
+      try await submit(app, form: form) {
+        #expect($0.headers.first(name: .location) == "/review-queue?type=volume")
+      }
+      try await submit(app, form: form) {
+        #expect($0.status == .seeOther)
+        #expect($0.headers.first(name: .location)?.contains("notice=combined_gone") == true)
+      }
+      #expect(seen.withLockedValue { $0.filter { $0.method == "POST" }.count } == 1)
+    }
+  }
+
+  @Test("a view with no token posts nothing")
+  func emptyToken() async throws {
+    let json = viewJSON.replacingOccurrences(of: #""token":"abc","#, with: "")
+    try await withFake(body: json) { app, seen in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm(token: "")) { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains("could not complete"))
+      }
+      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+    }
+  }
+
+  @Test("any 2xx from catalog-api counts as decided")
+  func anyTwoXX() async throws {
+    for status in [HTTPStatus.accepted, .noContent] {
+      try await withFake(post: Post(status: status, body: "")) { app, _ in
+        try register(app, roles: ["editor"])
+        try await submit(app, form: try completeForm()) { #expect($0.status == .seeOther) }
+      }
+    }
+  }
+
+  @Test("a repeated form field is not read as a stale form")
+  func duplicatedFields() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      var pairs = try completeForm().map { "\($0.key)=\($0.value)" }
+      pairs.append("token=abc")
+      var headers = HTTPHeaders()
+      headers.contentType = .urlEncodedForm
+      try await app.testing().test(
+        .POST, "review-queue/volume/vol-1/combined", headers: headers,
+        body: ByteBuffer(string: pairs.joined(separator: "&"))
+      ) { #expect($0.status == .seeOther) }
+      #expect(seen.withLockedValue { $0.contains { $0.method == "POST" } })
+    }
+  }
+
+  @Test("an entry comment longer than the form allows is cut before it is sent")
+  func entryCommentClamped() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      var form = try completeForm()
+      form["comment_person_per-1"] = String(repeating: "c", count: 900)
+      try await submit(app, form: form) { #expect($0.status == .seeOther) }
+      let post = try #require(seen.withLockedValue { $0.last })
+      let sent = try JSONDecoder().decode(CombinedDecisionBody.self, from: Data(post.body.utf8))
+      #expect(sent.decisions?.first?.comment?.count == CombinedForm.maxCommentLength)
+    }
+  }
+
+  @Test("the queue shows the already-decided notice only when one is set")
+  func queueNotice() async throws {
+    var bodies: [String] = []
+    try await withApp { app in
+      app.views.use(.leaf)
+      I18n.ensureLoaded()
+      app.get("q") { req async throws -> View in
+        let on = req.query[String.self, at: "on"] == "1"
+        let table = I18n.table(for: req)
+        return try await req.view.render(
+          "review-queue/list",
+          ReviewQueueContext(
+            type: "volume", typeLabel: "Volumes", tabs: [], items: [], hasItems: false,
+            loadFailed: false, retryURL: "",
+            pagination: makePagination(
+              totalCount: 0, page: 1, basePath: "", path: "/review-queue", query: [:]),
+            noticeMessage: on ? (table["review_queue.notice_combined_gone"] ?? "") : "",
+            hasNotice: on, user: nil, meta: await PageMeta.make(req)))
+      }
+      for flag in ["1", "0"] {
+        try await app.testing().test(.GET, "q?on=\(flag)") { bodies.append($0.body.string) }
+      }
+    }
+    #expect(bodies[0].contains("no edits waiting for review"))
+    #expect(!bodies[1].contains("no edits waiting for review"))
   }
 }

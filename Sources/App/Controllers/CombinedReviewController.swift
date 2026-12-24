@@ -61,9 +61,29 @@ struct CombinedReviewController: RouteCollection {
       case .found(let found): target = found
       }
       let token = target.user.accessToken
-      let view = try await req.catalogAPI.fetchCombinedReview(
-        type: target.type, recordID: target.recordID, token: token)
-      let form = CombinedForm((try? req.content.decode([String: String].self)) ?? [:])
+      // Read the record the form was built from. Without it nothing can be checked or posted, so
+      // each way the read can fail has its own ending.
+      let loaded: CatalogAPIClientService.CombinedLoad
+      do {
+        loaded = try await req.catalogAPI.loadCombinedReview(
+          type: target.type, recordID: target.recordID, token: token)
+      } catch {
+        req.logger.warning("combined-review-decide: could not read the record: \(error)")
+        loaded = .failed
+      }
+      let view: CombinedReviewView
+      switch loaded {
+      case .view(let found): view = found
+      case .signInRequired: return req.redirect(to: meta.loginURL)
+      case .notFound:
+        // The record has no edits waiting: a first submit already settled it (a double click) or
+        // someone else did.
+        return req.redirect(
+          to: "\(req.basePath)/review-queue?type=\(target.type)&notice=combined_gone")
+      case .failed:
+        return try await renderUnavailable(req, target: target, meta: meta)
+      }
+      let form = CombinedForm(await formFields(req))
       let body: CombinedDecisionBody
       switch parseCombinedDecision(view, form: form) {
       case .body(let parsed): body = parsed
@@ -101,7 +121,8 @@ struct CombinedReviewController: RouteCollection {
         return req.redirect(to: meta.loginURL)
       case .failed(let refused):
         let failure = refused == .invalidChoice && body.modes.isEmpty ? .modeMissing : refused
-        // A stale decision shows the record as it is now, with the choices that still apply.
+        // A stale decision shows the record as it is now, with the choices that still apply. If
+        // the record cannot be read again, the page that was posted from is shown with the error.
         let fresh =
           failure == .stale
           ? (try? await req.catalogAPI.fetchCombinedReview(
@@ -112,6 +133,27 @@ struct CombinedReviewController: RouteCollection {
           state: CombinedPageState(form: form, error: failure, markNew: failure == .stale))
       }
     }
+  }
+
+  /// The form fields, the last value winning when a name repeats.
+  private func formFields(_ req: Request) async -> [String: String] {
+    if let fields = try? req.content.decode([String: [String]].self) {
+      return fields.compactMapValues(\.last)
+    }
+    return (try? req.content.decode([String: String].self)) ?? [:]
+  }
+
+  /// The record could not be read, so the decision was not checked or sent.
+  private func renderUnavailable(_ req: Request, target: Target, meta: PageMeta) async throws
+    -> Response
+  {
+    let context = CombinedUnavailableContext(
+      backURL: "\(req.basePath)/review-queue/\(target.type)/\(target.recordID)/combined",
+      user: LeafUser(target.user), meta: meta)
+    let response = try await req.view.render("review-queue/combined-unavailable", context)
+      .encodeResponse(for: req)
+    response.status = formErrorStatus
+    return response
   }
 
   private func render(

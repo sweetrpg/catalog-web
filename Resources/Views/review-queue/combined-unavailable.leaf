@@ -1,0 +1,10 @@
+#extend("base"):
+	#export("body"):
+		<section class="page-header">
+			<span class="section-label">#(meta.l10n.review_queue.section)</span>
+			<h2>#(meta.l10n.combined_review.title)</h2>
+		</section>
+		<p class="form-error" role="alert">#(meta.l10n.combined_review.err_unreadable)</p>
+		<p><a class="btn btn-secondary" href="#(backURL)">#(meta.l10n.combined_review.reload)</a></p>
+	#endexport
+#endextend

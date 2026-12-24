@@ -57,10 +57,11 @@ enum CombinedOutcome: Equatable {
   case failed(CombinedFailure)
 
   static func classify(status: HTTPStatus, body: Data) -> CombinedOutcome {
-    switch status {
-    case .ok:
+    if (200..<300).contains(status.code) {
       let done = try? JSONDecoder().decode(CombinedDecisionDone.self, from: body)
       return .done(creditsIncomplete: done?.creditsIncomplete ?? false)
+    }
+    switch status {
     case .unauthorized: return .signInRequired
     case .forbidden: return .failed(.forbidden)
     case .notFound: return .failed(.notFound)
@@ -101,6 +102,7 @@ struct CombinedForm: Equatable {
   var raw: [String: String] = [:]
 
   static let maxNoteLength = 2000
+  static let maxCommentLength = 500
 
   init() {}
 
@@ -173,7 +175,12 @@ func parseCombinedDecision(_ view: CombinedReviewView, form: CombinedForm) -> Co
   let references = view.entries.map { PendingReference(type: $0.type, id: $0.id, state: $0.state) }
   let decisions: [EntryDecision]
   switch parseEntryDecisions(entries: references, form: form.raw) {
-  case .decisions(let parsed): decisions = parsed
+  case .decisions(let parsed):
+    decisions = parsed.map {
+      EntryDecision(
+        type: $0.type, id: $0.id, decision: $0.decision,
+        comment: $0.comment.map { String($0.prefix(CombinedForm.maxCommentLength)) })
+    }
   case .stale: return .stale
   case .incomplete: return .failed(.decisionsRequired)
   }
@@ -194,4 +201,10 @@ func parseCombinedDecision(_ view: CombinedReviewView, form: CombinedForm) -> Co
           ("\($0.key)", $0.value)
         }),
       decisions: decisions.isEmpty ? nil : decisions))
+}
+
+struct CombinedUnavailableContext: Content {
+  let backURL: String
+  let user: LeafUser
+  let meta: PageMeta
 }
