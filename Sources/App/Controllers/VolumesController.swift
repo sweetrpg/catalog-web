@@ -750,7 +750,8 @@ struct VolumesController: RouteCollection {
       }
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        renewWith: user.accessToken)
 
       let basePath = "\(req.basePath)/volumes/\(volumeID)"
       req.logger.debug(
@@ -897,7 +898,8 @@ struct VolumesController: RouteCollection {
       }
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        renewWith: user.accessToken)
 
       return Response(status: .noContent)
     }
@@ -947,7 +949,8 @@ struct VolumesController: RouteCollection {
       }
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        renewWith: user.accessToken)
 
       return Response(status: .noContent)
     }
@@ -994,7 +997,8 @@ struct VolumesController: RouteCollection {
         input.credits.map { ["personId": $0.personId, "contributionType": $0.contributionType] })
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        renewWith: user.accessToken)
 
       return Response(status: .noContent)
     }
@@ -1046,7 +1050,8 @@ struct VolumesController: RouteCollection {
         input.properties.map(\.sessionEntry))
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        renewWith: user.accessToken)
 
       return Response(status: .noContent)
     }
@@ -1098,7 +1103,8 @@ struct VolumesController: RouteCollection {
       session.sampleAssetIds = input.sampleAssetIds
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        renewWith: user.accessToken)
       req.logger.info(
         "autosaveSessionSamples: samples updated",
         metadata: [
@@ -1159,7 +1165,8 @@ struct VolumesController: RouteCollection {
       session.stagedCoverAssetId = input.assetId.isEmpty ? nil : input.assetId
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        renewWith: user.accessToken)
       req.logger.info(
         "setSessionStagedCover: staged cover recorded",
         metadata: [
@@ -1213,7 +1220,13 @@ struct VolumesController: RouteCollection {
       let input = try req.content.decode(DiscardInput.self)
 
       let target = sameSitePath(input.redirect, fallback: "\(req.basePath)/volumes/\(volumeID)")
+      let discarded = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
       await req.editSessions.delete(userID: user.sub, recordType: recordTypeVolume)
+      // The session goes first, then its slot. If the release fails the draft stays listed on
+      // My submissions, where it can be discarded again.
+      if let draftID = discarded?.reservationId {
+        await req.catalogAPI.releaseVolumeDraft(id: draftID, token: user.accessToken)
+      }
       req.logger.info(
         "discardSession: session discarded",
         metadata: ["userID": "\(user.sub)", "redirect": "\(target)"])

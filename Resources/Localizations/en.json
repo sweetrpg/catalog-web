@@ -656,5 +656,10 @@
   "draft.err_notFound": "This volume could not be found.",
   "draft.err_exists": "You already have a draft of another volume. Finish or discard it on My submissions, then start this one. Nothing was saved.",
   "draft.err_capReached": "All of your submission slots are in use, so a new draft cannot be started. Withdraw or wait for a submission on My submissions to free one. Nothing was saved.",
-  "draft.err_unavailable": "Drafts are unavailable right now, so nothing was started or saved. Try again in a moment."
+  "draft.err_unavailable": "Drafts are unavailable right now, so nothing was started or saved. Try again in a moment.",
+  "my_submissions.err_draft_not_discarded": "The draft could not be discarded, so it is still listed. Nothing else changed. Try again.",
+  "my_submissions.draft_discard": "Discard",
+  "my_submissions.draft_dismiss": "Dismiss",
+  "my_submissions.draft_discard_confirm": "Discard this draft? Its saved changes and uploads are lost.",
+  "my_submissions.draft_discard_accept": "Discard draft"
 }

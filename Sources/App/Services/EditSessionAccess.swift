@@ -171,7 +171,23 @@ struct EditSessionStore {
   /// Writes `session` for the caller's `recordType`, overwriting any existing one. Throws if
   /// Redis isn't configured or the write fails - unlike reads, a session write is a user-visible
   /// action ("start editing") that must not silently no-op.
-  func set(userID: String, recordType: String, session: EditSession) async throws {
+  ///
+  /// With `renewWith` (the caller's token), a session that holds a draft slot also restarts that
+  /// slot's expiry after the write, so saving and uploading keep the draft alive. The renewal
+  /// never fails the save.
+  func set(
+    userID: String, recordType: String, session: EditSession, renewWith token: String? = nil
+  ) async throws {
+    try await write(userID: userID, recordType: recordType, session: session)
+    if let token, let draftID = session.reservationId {
+      let client = request.catalogAPI
+      _ = await withTimeout(.seconds(3)) {
+        await client.renewVolumeDraft(id: draftID, token: token)
+      }
+    }
+  }
+
+  private func write(userID: String, recordType: String, session: EditSession) async throws {
     request.logger.debug(
       "EditSessionAccess.set: enter",
       metadata: [

@@ -22,7 +22,13 @@ struct DraftReservationTests {
   }
 
   private func withFake(
-    reserve: Reply = Reply(),
+    reserve: Reply = Reply(), renew: Reply = Reply(body: "{}"),
+    release: Reply = Reply(status: .noContent, body: ""),
+    drafts: Reply = Reply(
+      body: """
+        [{"id":"drf-1","recordId":"new","expiresAt":"2027-01-10T00:00:00Z","expired":false},
+        {"id":"drf-2","recordId":"vol-9","expiresAt":"2026-12-01T00:00:00Z","expired":true}]
+        """),
     _ test: (Application, NIOLockedValueBox<[Seen]>) async throws -> Void
   ) async throws {
     I18n.ensureLoaded()
@@ -53,7 +59,25 @@ struct DraftReservationTests {
             method: "DELETE", path: req.url.path,
             authorization: req.headers.bearerAuthorization?.token, body: ""))
       }
-      return Response(status: .noContent)
+      if release.drop { return Self.dropped() }
+      return Response(status: release.status, body: .init(string: release.body))
+    }
+    fake.put("volume-drafts", ":id", "renew") { req async -> Response in
+      seen.withLockedValue {
+        $0.append(
+          Seen(
+            method: "PUT", path: req.url.path,
+            authorization: req.headers.bearerAuthorization?.token, body: ""))
+      }
+      if renew.drop { return Self.dropped() }
+      return Response(
+        status: renew.status, headers: ["content-type": "application/json"],
+        body: .init(string: renew.body))
+    }
+    fake.get("volume-drafts") { _ async -> Response in
+      Response(
+        status: drafts.status, headers: ["content-type": "application/json"],
+        body: .init(string: drafts.body))
     }
     fake.get("volumes", ":id") { req async -> Response in
       Response(
@@ -100,6 +124,12 @@ struct DraftReservationTests {
       await req.editSessions.get(userID: "abc", recordType: recordTypeVolume)?.reservationId
         ?? "none"
     }
+  }
+
+  private static func dropped() -> Response {
+    Response(
+      status: .ok, headers: ["content-length": "100"],
+      body: .init(stream: { writer in _ = writer.write(.error(Abort(.internalServerError))) }))
   }
 
   private func postedBodies(_ seen: NIOLockedValueBox<[Seen]>) -> [String] {
@@ -364,5 +394,245 @@ struct DraftReservationTests {
       try await app.testing().test(.GET, "volumes/vol-1/edit") { _ in }
       #expect(postedBodies(seen).isEmpty)
     }
+  }
+
+  // MARK: renew and release
+
+  private func store(_ app: Application, reservation: String?, recordID: String = "new") {
+    app.memoryEditSessions?.withLockedValue {
+      $0["edit-session:abc:volume"] = EditSession(
+        recordId: recordID, fields: [:], stagedCoverAssetId: nil, sampleAssetIds: nil,
+        createdAt: Date(), updatedAt: Date(), reservationId: reservation)
+    }
+  }
+
+  private func save(_ app: Application) async throws -> HTTPStatus {
+    var status = HTTPStatus.ok
+    try await app.testing().test(
+      .POST, "volumes/new/edit/session/fields",
+      beforeRequest: { try $0.content.encode(["title": "x"], as: .json) },
+      afterResponse: { status = $0.status })
+    return status
+  }
+
+  private func methods(_ seen: NIOLockedValueBox<[Seen]>) -> [String] {
+    seen.withLockedValue { $0.map { "\($0.method) \($0.path)" } }
+  }
+
+  @Test("a save renews the session's draft slot")
+  func saveRenews() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["submitter"])
+      store(app, reservation: "drf-1")
+      #expect(try await save(app) == .noContent)
+      #expect(methods(seen) == ["PUT /volume-drafts/drf-1/renew"])
+      #expect(seen.withLockedValue { $0.first?.authorization } == "tok-1")
+    }
+  }
+
+  @Test(
+    "a failed renewal never fails the save",
+    arguments: [HTTPStatus.conflict, .internalServerError, .unauthorized])
+  func renewFailsOpen(status: HTTPStatus) async throws {
+    try await withFake(renew: Reply(status: status, body: "{}")) { app, seen in
+      try register(app, roles: ["submitter"])
+      store(app, reservation: "drf-1")
+      #expect(try await save(app) == .noContent)
+      #expect(methods(seen) == ["PUT /volume-drafts/drf-1/renew"])
+    }
+  }
+
+  @Test("a dropped connection on the renewal never fails the save")
+  func renewDropFailsOpen() async throws {
+    try await withFake(renew: Reply(drop: true)) { app, _ in
+      try register(app, roles: ["submitter"])
+      store(app, reservation: "drf-1")
+      #expect(try await save(app) == .noContent)
+    }
+  }
+
+  @Test("a session with no slot renews nothing; a first save reserves, then renews once")
+  func noRenewWithoutSlot() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      store(app, reservation: nil)
+      #expect(try await save(app) == .noContent)
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+    try await withFake { app, seen in
+      try register(app, roles: ["submitter"])
+      #expect(try await save(app) == .noContent)
+      #expect(methods(seen) == ["POST /volume-drafts", "PUT /volume-drafts/drf-1/renew"])
+    }
+  }
+
+  private func discard(_ app: Application) async throws -> HTTPStatus {
+    var status = HTTPStatus.ok
+    try await app.testing().test(
+      .POST, "volumes/new/edit/session/discard",
+      beforeRequest: { try $0.content.encode(["redirect": "/volumes/new"], as: .urlEncodedForm) },
+      afterResponse: { status = $0.status })
+    return status
+  }
+
+  @Test("discarding a session deletes it, then releases its slot")
+  func discardReleases() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["submitter"])
+      store(app, reservation: "drf-1")
+      #expect(try await discard(app) == .seeOther)
+      #expect(methods(seen) == ["DELETE /volume-drafts/drf-1"])
+      try await app.testing().test(.GET, "dump") { #expect($0.body.string == "none") }
+    }
+  }
+
+  @Test("a release that fails still discards the session and redirects")
+  func discardReleaseFailureStillDiscards() async throws {
+    for reply in [Reply(status: .internalServerError, body: ""), Reply(drop: true)] {
+      try await withFake(release: reply) { app, seen in
+        try register(app, roles: ["submitter"])
+        store(app, reservation: "drf-1")
+        #expect(try await discard(app) == .seeOther)
+        #expect(methods(seen) == ["DELETE /volume-drafts/drf-1"])
+        try await app.testing().test(.GET, "dump") { #expect($0.body.string == "none") }
+      }
+    }
+  }
+
+  @Test("discarding a session with no slot releases nothing")
+  func discardWithoutSlot() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      store(app, reservation: nil)
+      #expect(try await discard(app) == .seeOther)
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+  }
+
+  // MARK: discarding from My submissions
+
+  private func registerMine(_ app: Application, roles: [String]?) throws {
+    var controller = MySubmissionsController()
+    controller.resolveUser = { _ in
+      roles.map {
+        SessionUser(
+          sub: "abc", name: "Person", email: nil, roles: $0, accessToken: "tok-1",
+          expiry: Date().addingTimeInterval(3600))
+      }
+    }
+    try app.register(collection: controller)
+    app.get("dump") { req async -> String in
+      await req.editSessions.get(userID: "abc", recordType: recordTypeVolume)?.reservationId
+        ?? "none"
+    }
+  }
+
+  private func discardDraft(_ app: Application, _ id: String) async throws -> TestingHTTPResponse {
+    var response: TestingHTTPResponse?
+    try await app.testing().test(.POST, "my-submissions/drafts/\(id)/discard") { response = $0 }
+    return try #require(response)
+  }
+
+  @Test("discarding one of your drafts releases it and the session that holds it")
+  func listDiscard() async throws {
+    try await withFake { app, seen in
+      try registerMine(app, roles: ["submitter"])
+      store(app, reservation: "drf-1")
+      let res = try await discardDraft(app, "drf-1")
+      #expect(res.status == .seeOther)
+      #expect(res.headers.first(name: .location) == "/my-submissions?type=volume")
+      #expect(methods(seen) == ["DELETE /volume-drafts/drf-1"])
+      try await app.testing().test(.GET, "dump") { #expect($0.body.string == "none") }
+    }
+  }
+
+  @Test("dismissing an expired draft leaves a session that holds another slot alone")
+  func listDismissKeepsOtherSession() async throws {
+    try await withFake { app, seen in
+      try registerMine(app, roles: ["submitter"])
+      store(app, reservation: "drf-1")
+      #expect(try await discardDraft(app, "drf-2").status == .seeOther)
+      #expect(methods(seen) == ["DELETE /volume-drafts/drf-2"])
+      try await app.testing().test(.GET, "dump") { #expect($0.body.string == "drf-1") }
+    }
+  }
+
+  @Test("a draft that is not in your list is never discarded")
+  func notYourDraft() async throws {
+    try await withFake { app, seen in
+      try registerMine(app, roles: ["submitter"])
+      let res = try await discardDraft(app, "drf-other")
+      #expect(res.status == .seeOther)
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+  }
+
+  @Test("a draft that cannot be released stays, with the reason and the session kept")
+  func listDiscardFailure() async throws {
+    try await withFake(release: Reply(status: .internalServerError, body: "")) { app, _ in
+      try registerMine(app, roles: ["submitter"])
+      store(app, reservation: "drf-1")
+      let res = try await discardDraft(app, "drf-1")
+      #expect(res.status == .unprocessableEntity)
+      #expect(res.body.string.contains("could not be discarded"))
+      try await app.testing().test(.GET, "dump") { #expect($0.body.string == "drf-1") }
+    }
+  }
+
+  @Test("with the draft list unreadable nothing is discarded")
+  func listUnreadable() async throws {
+    try await withFake(drafts: Reply(status: .internalServerError, body: "")) { app, seen in
+      try registerMine(app, roles: ["submitter"])
+      #expect(try await discardDraft(app, "drf-1").status == .unprocessableEntity)
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+  }
+
+  @Test("a bad draft id, a viewer, and an anonymous visitor reach nothing")
+  func discardGuards() async throws {
+    try await withFake { app, seen in
+      try registerMine(app, roles: ["submitter"])
+      #expect(try await discardDraft(app, "a.b").status == .notFound)
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+    try await withFake { app, seen in
+      try registerMine(app, roles: ["viewer"])
+      #expect(try await discardDraft(app, "drf-1").status == .forbidden)
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+    try await withFake { app, seen in
+      try registerMine(app, roles: nil)
+      #expect(try await discardDraft(app, "drf-1").status == .seeOther)
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+  }
+
+  @Test("the drafts list offers Discard for a live draft and Dismiss for an expired one")
+  func draftsListButtons() async throws {
+    var body = ""
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("t") { req async throws -> View in
+        let user = SessionUser(
+          sub: "abc", name: "P", email: nil, roles: ["submitter"], accessToken: "t",
+          expiry: Date().addingTimeInterval(3600))
+        let table = I18n.table(for: req)
+        return try await req.view.render(
+          "my-submissions",
+          MySubmissionsController.context(
+            type: "volume", table: table, basePath: "", caps: nil, open: nil, decided: nil,
+            drafts: [
+              VolumeDraft(
+                id: "drf-1", recordId: "new", expiresAt: "2027-01-10T00:00:00Z", expired: false),
+              VolumeDraft(
+                id: "drf-2", recordId: "vol-9", expiresAt: "2026-12-01T00:00:00Z", expired: true),
+            ], user: user, meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "t") { body = $0.body.string }
+    }
+    #expect(body.contains("action=\"/my-submissions/drafts/drf-1/discard\""))
+    #expect(body.contains("action=\"/my-submissions/drafts/drf-2/discard\""))
+    #expect(body.contains(">Discard<") && body.contains(">Dismiss<"))
+    #expect(body.contains("data-confirm-dialog=\"discard-draft-drf-1\""))
   }
 }

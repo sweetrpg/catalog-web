@@ -36,4 +36,44 @@ extension CatalogAPIClientService {
       }
     }
   }
+
+  /// Restarts a draft's expiry. Best effort: a save must never fail because the renewal did, so
+  /// every failure is only logged. Returns whether catalog-api renewed it.
+  @discardableResult
+  func renewVolumeDraft(id: String, token: String) async -> Bool {
+    guard isValidRecordID(id) else { return false }
+    return await withSpan("renew-volume-draft") { _ in
+      do {
+        let response = try await req.client.put(
+          URI(string: "\(req.backendConfig.catalogAPIURL)/volume-drafts/\(id)/renew")
+        ) { $0.headers.bearerAuthorization = BearerAuthorization(token: token) }
+        if response.status != .ok {
+          req.logger.warning(
+            "renew-volume-draft: refused",
+            metadata: ["draftID": "\(id)", "status": "\(response.status.code)"])
+        }
+        return response.status == .ok
+      } catch {
+        req.logger.warning("renew-volume-draft: failed", metadata: ["draftID": "\(id)"])
+        return false
+      }
+    }
+  }
+
+  /// Discards a draft the caller chose to drop. A draft that is already gone counts as
+  /// discarded (catalog-api answers 204); `false` means it may still be listed.
+  func discardVolumeDraft(id: String, token: String) async -> Bool {
+    guard isValidRecordID(id) else { return false }
+    return await withSpan("discard-volume-draft") { _ in
+      do {
+        let response = try await req.client.delete(
+          URI(string: "\(req.backendConfig.catalogAPIURL)/volume-drafts/\(id)")
+        ) { $0.headers.bearerAuthorization = BearerAuthorization(token: token) }
+        return (200..<300).contains(response.status.code)
+      } catch {
+        req.logger.warning("discard-volume-draft: failed", metadata: ["draftID": "\(id)"])
+        return false
+      }
+    }
+  }
 }
