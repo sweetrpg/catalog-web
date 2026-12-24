@@ -23,4 +23,25 @@ extension CatalogAPIClientService {
       return try response.content.decode(CombinedReviewView.self)
     }
   }
+
+  /// Decides every submitted edit of a record at once, or resumes a stored decision (reviewers
+  /// only). A transport error propagates: the plan may be stored.
+  func decideCombinedReview(
+    type: String, recordID: String, body: CombinedDecisionBody, token: String
+  ) async throws -> CombinedOutcome {
+    try await withSpan("decide-combined-review") { _ in
+      guard let plural = submissionRoutePlurals[type], isValidRecordID(recordID) else {
+        throw Abort(.notFound)
+      }
+      let response = try await req.client.post(
+        URI(string: "\(req.backendConfig.catalogAPIURL)/\(plural)/\(recordID)/review")
+      ) {
+        $0.headers.bearerAuthorization = BearerAuthorization(token: token)
+        try $0.content.encode(body, as: .json)
+      }
+      var buffer = response.body ?? ByteBuffer()
+      let data = buffer.readData(length: buffer.readableBytes) ?? Data()
+      return CombinedOutcome.classify(status: response.status, body: data)
+    }
+  }
 }

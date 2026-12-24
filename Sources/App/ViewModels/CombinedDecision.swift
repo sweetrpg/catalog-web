@@ -1,0 +1,162 @@
+import Foundation
+import Vapor
+
+/// Reject modes catalog-api takes for a submission that has nothing applied.
+let combinedRejectModes = ["return", "remove"]
+
+/// One choice in a decision: the proposal's index, or -1 to keep the current content.
+struct CombinedChoiceBody: Codable, Equatable, Sendable {
+  let field: String
+  let key: String?
+  let option: Int
+}
+
+struct CombinedDecisionBody: Codable, Equatable, Sendable {
+  let token: String
+  let choices: [CombinedChoiceBody]
+  let modes: [String: String]
+  let notes: [String: String]
+  let decisions: [EntryDecision]?
+}
+
+struct CombinedDecisionDone: Codable, Sendable {
+  let version: Int?
+  let creditsIncomplete: Bool?
+}
+
+/// Why a decision did not complete. Each case has a `combined_review.err_*` string; none carries
+/// catalog-api's own message.
+enum CombinedFailure: String, Equatable, CaseIterable {
+  case choicesRequired
+  case decisionsRequired
+  /// The record changed since the page loaded, or another review of it is running.
+  case stale
+  case invalidChoice
+  case forbidden
+  case notFound
+  case unavailable
+  /// The request may have reached catalog-api: a plan may be stored and need a resume.
+  case outcomeUnknown
+
+  /// The status the form is re-rendered with. The ingress replaces 400, 401, 403, 404, 409, 413,
+  /// 500, 502, 503, and 504 with the generic error page, which would hide the message and the
+  /// reviewer's choices, so every re-render uses 422.
+  var httpStatus: HTTPStatus { formErrorStatus }
+
+  var messageKey: String { "combined_review.err_\(rawValue)" }
+}
+
+enum CombinedOutcome: Equatable {
+  /// Decided. `creditsIncomplete` means deciding again applies the credits.
+  case done(creditsIncomplete: Bool)
+  case signInRequired
+  case failed(CombinedFailure)
+
+  static func classify(status: HTTPStatus, body: Data) -> CombinedOutcome {
+    switch status {
+    case .ok:
+      let done = try? JSONDecoder().decode(CombinedDecisionDone.self, from: body)
+      return .done(creditsIncomplete: done?.creditsIncomplete ?? false)
+    case .unauthorized: return .signInRequired
+    case .forbidden: return .failed(.forbidden)
+    case .notFound: return .failed(.notFound)
+    case .conflict: return .failed(.stale)
+    case .badRequest:
+      let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+      return .failed(
+        json?["error"] as? String == "entry_must_publish" ? .decisionsRequired : .invalidChoice)
+    default: return .failed(.unavailable)
+    }
+  }
+}
+
+/// A stable fingerprint of one slot's options, so a choice can be matched to the slot it was made
+/// on after the view is fetched again. FNV-1a, because the value is only compared, never trusted.
+func slotSignature(_ slot: CombinedReviewView.Slot) -> String {
+  var parts = [slot.field, slot.key ?? "", slot.current?.text ?? ""]
+  parts += slot.proposals.map {
+    ($0.content?.text ?? "\u{0}") + "|" + $0.by.map(String.init).joined(separator: ",")
+  }
+  var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+  for byte in parts.joined(separator: "\u{1f}").utf8 {
+    hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3
+  }
+  return String(hash, radix: 16)
+}
+
+/// What a submitted decision form holds, before it is checked against the record.
+struct CombinedForm: Equatable {
+  var token = ""
+  /// The option chosen for each slot, keyed by the slot's signature.
+  var choices: [String: Int] = [:]
+  /// Every slot signature the form was built from.
+  var signatures: Set<String> = []
+  var modes: [Int: String] = [:]
+  var notes: [Int: String] = [:]
+  /// The raw fields, for the entry decisions.
+  var raw: [String: String] = [:]
+
+  static let maxNoteLength = 2000
+
+  init() {}
+
+  init(_ form: [String: String]) {
+    raw = form
+    token = form["token"] ?? ""
+    for (name, value) in form {
+      if name.hasPrefix("sig_"), let index = Int(name.dropFirst(4)) {
+        signatures.insert(value)
+        if let choice = form["c_\(index)"], let option = Int(choice), option >= -1 {
+          choices[value] = option
+        }
+      } else if name.hasPrefix("m_"), let version = Int(name.dropFirst(2)),
+        combinedRejectModes.contains(value)
+      {
+        modes[version] = value
+      } else if name.hasPrefix("n_"), let version = Int(name.dropFirst(2)) {
+        let note = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !note.isEmpty { notes[version] = String(note.prefix(Self.maxNoteLength)) }
+      }
+    }
+  }
+}
+
+/// The decision a form amounts to against the record as it is now.
+enum CombinedParsed: Equatable {
+  case body(CombinedDecisionBody)
+  /// The form was built from another state of the record.
+  case stale
+  case failed(CombinedFailure)
+}
+
+func parseCombinedDecision(_ view: CombinedReviewView, form: CombinedForm) -> CombinedParsed {
+  guard form.token == view.token else { return .stale }
+  var choices: [CombinedChoiceBody] = []
+  for slot in view.slots {
+    guard let option = form.choices[slotSignature(slot)], option < slot.proposals.count else {
+      return .failed(.choicesRequired)
+    }
+    let key = (slot.key ?? "").isEmpty ? nil : slot.key
+    choices.append(CombinedChoiceBody(field: slot.field, key: key, option: option))
+  }
+  let references = view.entries.map { PendingReference(type: $0.type, id: $0.id, state: $0.state) }
+  let decisions: [EntryDecision]
+  switch parseEntryDecisions(entries: references, form: form.raw) {
+  case .decisions(let parsed): decisions = parsed
+  case .stale: return .stale
+  case .incomplete: return .failed(.decisionsRequired)
+  }
+  let versions = Set(view.submissions.map(\.version))
+  return .body(
+    CombinedDecisionBody(
+      token: view.token, choices: choices,
+      modes: Dictionary(
+        uniqueKeysWithValues: form.modes.filter { versions.contains($0.key) }.map {
+          ("\($0.key)", $0.value)
+        }),
+      notes: Dictionary(
+        uniqueKeysWithValues: form.notes.filter { versions.contains($0.key) }.map {
+          ("\($0.key)", $0.value)
+        }),
+      decisions: decisions.isEmpty ? nil : decisions))
+}

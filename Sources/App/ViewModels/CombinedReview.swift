@@ -103,10 +103,12 @@ struct CombinedReviewView: Codable, Sendable {
   let unfinished: Bool
 }
 
-struct LeafCombinedProposal: Content {
+struct LeafCombinedOption: Content {
+  let value: String
   let text: String
   let isRemoval: Bool
   let by: String
+  let isSelected: Bool
 }
 
 struct LeafCombinedSlot: Content {
@@ -115,10 +117,15 @@ struct LeafCombinedSlot: Content {
   let hasItem: Bool
   let current: String
   let hasCurrent: Bool
-  let proposals: [LeafCombinedProposal]
+  let options: [LeafCombinedOption]
+  let sigName: String
+  let sigValue: String
+  let choiceName: String
+  let keepSelected: Bool
   let liveChanged: String
   let hasLiveChanged: Bool
-  let needsChoice: Bool
+  /// Not on the page the reviewer decided from (shown after a reload).
+  let isNew: Bool
 }
 
 struct LeafCombinedSubmission: Content {
@@ -127,6 +134,10 @@ struct LeafCombinedSubmission: Content {
   let submitterTitle: String
   let submittedAt: String
   let hasSubmittedAt: Bool
+  let modeName: String
+  let noteName: String
+  let note: String
+  let modes: [LeafEntryChoice]
 }
 
 struct LeafCombinedEntry: Content {
@@ -138,12 +149,16 @@ struct LeafCombinedEntry: Content {
 struct CombinedReviewContext: Content {
   let typeLabel: String
   let current: Int
+  let token: String
+  let actionURL: String
   let submissions: [LeafCombinedSubmission]
   let slots: [LeafCombinedSlot]
   let hasSlots: Bool
-  let entries: [LeafCombinedEntry]
+  let entries: [LeafReviewEntry]
   let hasEntries: Bool
   let unfinished: Bool
+  let errorMessage: String
+  let hasError: Bool
   let backURL: String
   let user: LeafUser
   let meta: PageMeta
@@ -154,45 +169,78 @@ private func versionList(_ versions: [Int], word: String) -> String {
   versions.sorted().map { "\(word) \($0)" }.joined(separator: ", ")
 }
 
+/// What the page shows of a form the reviewer already filled in.
+struct CombinedPageState {
+  var form = CombinedForm()
+  var error: CombinedFailure?
+  /// After a reload, slots the form was not built from are marked new.
+  var markNew = false
+}
+
 /// The page's rows for one view. `table` is the request's locale table.
 func combinedReviewContext(
-  _ view: CombinedReviewView, type: String, backURL: String, table: [String: String],
-  user: LeafUser, meta: PageMeta
+  _ view: CombinedReviewView, type: String, backURL: String, actionURL: String,
+  table: [String: String], user: LeafUser, meta: PageMeta, state: CombinedPageState = .init()
 ) -> CombinedReviewContext {
   let version = table["combined_review.version"] ?? "Version"
-  let slots = view.slots.map { slot -> LeafCombinedSlot in
+  let slots = view.slots.enumerated().map { index, slot -> LeafCombinedSlot in
     let isList = slot.kind == "item"
     let item = (slot.key ?? "").replacingOccurrences(of: "\u{0}", with: " / ")
     let current = slot.current?.text ?? ""
+    let signature = slotSignature(slot)
+    let chosen = state.form.choices[signature]
     return LeafCombinedSlot(
       label: table["combined_review.field_\(slot.field)"] ?? slot.field,
       item: item, hasItem: !item.isEmpty,
       current: current.isEmpty && isList
         ? (table["combined_review.not_on_list"] ?? "") : current,
       hasCurrent: !current.isEmpty || isList,
-      proposals: slot.proposals.map { proposal in
-        let text = proposal.content?.text ?? ""
+      options: slot.proposals.enumerated().map { option, proposal in
         let removal = proposal.content?.isNull ?? true
-        return LeafCombinedProposal(
-          text: removal ? (table["combined_review.removal"] ?? "") : text, isRemoval: removal,
-          by: versionList(proposal.by, word: version))
+        return LeafCombinedOption(
+          value: "\(option)",
+          text: removal ? (table["combined_review.removal"] ?? "") : (proposal.content?.text ?? ""),
+          isRemoval: removal, by: versionList(proposal.by, word: version),
+          isSelected: chosen == option)
       },
+      sigName: "sig_\(index)", sigValue: signature, choiceName: "c_\(index)",
+      keepSelected: chosen == -1,
       liveChanged: versionList(slot.liveChanged ?? [], word: version),
-      hasLiveChanged: !(slot.liveChanged ?? []).isEmpty, needsChoice: slot.needsChoice)
+      hasLiveChanged: !(slot.liveChanged ?? []).isEmpty,
+      isNew: state.markNew && !state.form.signatures.contains(signature))
+  }
+  let references = view.entries.map { PendingReference(type: $0.type, id: $0.id, state: $0.state) }
+  let entries = references.map { ref -> LeafReviewEntry in
+    let key = entryFieldKey(ref)
+    let choices = entryDecisionChoices(forState: ref.state)
+    return LeafReviewEntry(
+      key: key, type: ref.type, typeLabel: table["combined_review.type_\(ref.type)"] ?? ref.type,
+      id: ref.id, state: ref.state, hasChoices: !choices.isEmpty,
+      choices: choices.map {
+        LeafEntryChoice(
+          value: $0, label: table["volume_review.choice_\($0)"] ?? $0,
+          isSelected: state.form.raw["decision_\(key)"] == $0)
+      },
+      comment: state.form.raw["comment_\(key)"] ?? "", usedBy: [], hasUsedBy: false)
   }
   return CombinedReviewContext(
     typeLabel: table["combined_review.type_\(type)"] ?? type, current: view.current,
-    submissions: view.submissions.sorted { $0.version < $1.version }.map {
-      let who = submitterDisplay(name: nil, id: $0.submittedBy)
+    token: view.token, actionURL: actionURL,
+    submissions: view.submissions.sorted { $0.version < $1.version }.map { submission in
+      let who = submitterDisplay(name: nil, id: submission.submittedBy)
       return LeafCombinedSubmission(
-        version: $0.version, submitter: who.label, submitterTitle: who.title,
-        submittedAt: $0.submittedAt ?? "", hasSubmittedAt: $0.submittedAt != nil)
+        version: submission.version, submitter: who.label, submitterTitle: who.title,
+        submittedAt: submission.submittedAt ?? "", hasSubmittedAt: submission.submittedAt != nil,
+        modeName: "m_\(submission.version)", noteName: "n_\(submission.version)",
+        note: state.form.notes[submission.version] ?? "",
+        modes: combinedRejectModes.map { mode in
+          LeafEntryChoice(
+            value: mode, label: table["combined_review.mode_\(mode)"] ?? mode,
+            isSelected: state.form.modes[submission.version] == mode)
+        })
     },
-    slots: slots, hasSlots: !slots.isEmpty,
-    entries: view.entries.map {
-      LeafCombinedEntry(
-        typeLabel: table["combined_review.type_\($0.type)"] ?? $0.type, id: $0.id, state: $0.state)
-    },
-    hasEntries: !view.entries.isEmpty, unfinished: view.unfinished, backURL: backURL, user: user,
-    meta: meta)
+    slots: slots, hasSlots: !slots.isEmpty, entries: entries, hasEntries: !entries.isEmpty,
+    unfinished: view.unfinished,
+    errorMessage: state.error.flatMap { table[$0.messageKey] } ?? "", hasError: state.error != nil,
+    backURL: backURL, user: user, meta: meta)
 }
