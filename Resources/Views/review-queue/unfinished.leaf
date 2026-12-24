@@ -18,8 +18,14 @@
 			<p class="form-error" role="alert">#(meta.l10n.unfinished.load_failed)</p>
 			<p><a class="btn btn-secondary" href="#(retryURL)">#(meta.l10n.review_queue.retry)</a></p>
 		#else:
-			#if(hasPlans):
+			#if(combinedLoadFailed):
+				<p class="form-error" role="alert">#(meta.l10n.unfinished.combined_load_failed)</p>
+			#endif
+			#if(isEmpty):
+				<p class="empty-state">#(meta.l10n.unfinished.empty)</p>
+			#else:
 				<div data-confirm-host>
+					#if(hasPlans):
 					<table class="table">
 						<thead>
 							<tr>
@@ -51,6 +57,39 @@
 							#endfor
 						</tbody>
 					</table>
+					#endif
+					#if(hasCombined):
+					<h3>#(meta.l10n.unfinished.combined_heading)</h3>
+					<table class="table">
+						<thead>
+							<tr>
+								<th scope="col">#(meta.l10n.unfinished.record)</th>
+								<th scope="col">#(meta.l10n.unfinished.submissions)</th>
+								<th scope="col">#(meta.l10n.unfinished.started_by)</th>
+								<th scope="col">#(meta.l10n.unfinished.actions)</th>
+							</tr>
+						</thead>
+						<tbody>
+							#for(plan in combined):
+								<tr>
+									<td><a href="#(plan.reviewURL)">#(plan.typeLabel) #(plan.recordID)</a></td>
+									<td>#(plan.submissions)</td>
+									<td>#(plan.startedBy)#if(plan.hasStartedAt): (#(plan.startedAt))#endif</td>
+									<td>
+										<form method="post" action="#(plan.resumeURL)" class="inline-form">
+											<button type="submit" class="btn btn-primary">#(meta.l10n.unfinished.resume)</button>
+										</form>
+										#if(plan.canCancel):
+											<form method="post" action="#(plan.cancelURL)" class="inline-form">
+												<button type="submit" class="btn btn-secondary" data-confirm-dialog="cancel-plan-dialog">#(meta.l10n.unfinished.cancel)</button>
+											</form>
+										#endif
+									</td>
+								</tr>
+							#endfor
+						</tbody>
+					</table>
+					#endif
 					<dialog id="cancel-plan-dialog" class="confirm-dialog" aria-labelledby="cancel-plan-text">
 						<p id="cancel-plan-text">#(meta.l10n.unfinished.cancel_confirm)</p>
 						<div class="confirm-dialog-actions">
@@ -60,8 +99,6 @@
 					</dialog>
 				</div>
 				<script type="module" src="#(meta.sharedURL)/static/js/catalog/confirm-dialog.js"></script>
-			#else:
-				<p class="empty-state">#(meta.l10n.unfinished.empty)</p>
 			#endif
 		#endif
 	#endexport

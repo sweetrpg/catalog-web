@@ -6,6 +6,10 @@
 			#extend("partials/review-tabs")
 		</section>
 
+		#if(hasNotice):
+			<p class="notice" role="status">#(noticeMessage)</p>
+		#endif
+
 		#if(loadFailed):
 			<p class="form-error" role="alert">#(meta.l10n.review_queue.load_failed)</p>
 			<p><a class="btn btn-secondary" href="#(retryURL)">#(meta.l10n.review_queue.retry)</a></p>
