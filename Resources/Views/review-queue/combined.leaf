@@ -9,63 +9,93 @@
 			<p>#(meta.l10n.combined_review.help)</p>
 		</section>
 
+		#if(hasError):
+			<p class="form-error" role="alert">#(errorMessage)</p>
+		#endif
+
 		#if(unfinished):
 			<p class="form-error" role="status">#(meta.l10n.combined_review.unfinished)</p>
 		#endif
 
-		<section class="detail-block" aria-labelledby="combined-submissions">
-			<h3 id="combined-submissions">#(meta.l10n.combined_review.submissions_heading)</h3>
-			<ul>
-				#for(submission in submissions):
-					<li>#(submission.label): <span title="#(submission.submitterTitle)">#(submission.submitter)</span>#if(submission.hasSubmittedAt): (#(submission.submittedAt))#endif</li>
-				#endfor
-			</ul>
-		</section>
+		<form method="post" action="#(actionURL)">
+			<input type="hidden" name="token" value="#(token)">
 
-		<section class="detail-block" aria-labelledby="combined-changes">
-			<h3 id="combined-changes">#(meta.l10n.combined_review.changes_heading)</h3>
-			#if(hasSlots):
-				<table class="table">
-					<thead>
-						<tr>
-							<th scope="col">#(meta.l10n.combined_review.col_field)</th>
-							<th scope="col">#(meta.l10n.combined_review.col_current)</th>
-							<th scope="col">#(meta.l10n.combined_review.col_proposed)</th>
-						</tr>
-					</thead>
-					<tbody>
-						#for(slot in slots):
-							<tr>
-								<th scope="row">#(slot.label)#if(slot.hasItem): <span class="muted">#(slot.item)</span>#endif</th>
-								<td>#if(slot.hasCurrent):#(slot.current)#else:<span class="muted">#(meta.l10n.combined_review.none)</span>#endif</td>
-								<td>
-									<ul>
-										#for(proposal in slot.proposals):
-											<li>#if(proposal.isRemoval):<em>#(proposal.text)</em>#else:#(proposal.text)#endif <span class="muted">(#(proposal.by))</span></li>
-										#endfor
-									</ul>
-									#if(slot.hasLiveChanged):
-										<p class="form-error" role="note">#(slot.liveChanged)</p>
-									#endif
-								</td>
-							</tr>
-						#endfor
-					</tbody>
-				</table>
-			#else:
-				<p>#(meta.l10n.combined_review.no_changes)</p>
-			#endif
-		</section>
-
-		#if(hasEntries):
-			<section class="detail-block" aria-labelledby="combined-entries">
-				<h3 id="combined-entries">#(meta.l10n.combined_review.entries_heading)</h3>
-				<ul>
-					#for(entry in entries):
-						<li>#(entry.typeLabel) #(entry.id) <span class="tag tag-neutral">#(entry.state)</span></li>
+			<section class="detail-block" aria-labelledby="combined-changes">
+				<h3 id="combined-changes">#(meta.l10n.combined_review.changes_heading)</h3>
+				<p>#(meta.l10n.combined_review.choices_help)</p>
+				#if(hasSlots):
+					#for(slot in slots):
+						<fieldset class="detail-block">
+							<legend>#(slot.label)#if(slot.hasItem): <span class="muted">#(slot.item)</span>#endif#if(slot.isNew): <span class="tag tag-neutral">#(meta.l10n.combined_review.new_badge)</span>#endif</legend>
+							<input type="hidden" name="#(slot.sigName)" value="#(slot.sigValue)">
+							<p><strong>#(meta.l10n.combined_review.col_current)</strong> #if(slot.hasCurrent):#(slot.current)#else:<span class="muted">#(meta.l10n.combined_review.none)</span>#endif</p>
+							#if(slot.hasLiveChanged):
+								<p class="form-error" role="note">#(slot.liveChanged)</p>
+							#endif
+							<div role="radiogroup" aria-label="#(slot.label)">
+								<label><input type="radio" name="#(slot.choiceName)" value="-1" required#if(slot.keepSelected): checked#endif> #(meta.l10n.combined_review.keep_current)</label><br>
+								#for(option in slot.options):
+									<label><input type="radio" name="#(slot.choiceName)" value="#(option.value)" required#if(option.isSelected): checked#endif> #if(option.isRemoval):<em>#(option.text)</em>#else:#(option.text)#endif <span class="muted">(#(option.by))</span></label><br>
+								#endfor
+							</div>
+						</fieldset>
 					#endfor
-				</ul>
+				#else:
+					<p>#(meta.l10n.combined_review.no_changes)</p>
+				#endif
 			</section>
-		#endif
+
+			#if(hasEntries):
+				<section class="detail-block" aria-labelledby="combined-entries">
+					<h3 id="combined-entries">#(meta.l10n.combined_review.entries_heading)</h3>
+					<p>#(meta.l10n.volume_review.entries_help)</p>
+					#for(entry in entries):
+						<fieldset class="detail-block">
+							<legend>#(entry.typeLabel) #(entry.id) &middot; #(meta.l10n.volume_review.entry_state): #(entry.state)</legend>
+							#if(entry.hasChoices):
+								<div role="radiogroup" aria-label="#(meta.l10n.volume_review.choices_aria)">
+									#for(choice in entry.choices):
+										<label><input type="radio" name="decision_#(entry.key)" value="#(choice.value)" required#if(choice.isSelected): checked#endif> #(choice.label)</label><br>
+									#endfor
+								</div>
+								<label>#(meta.l10n.volume_review.comment)
+									<input type="text" name="comment_#(entry.key)" maxlength="500" value="#(entry.comment)">
+									<input type="hidden" name="entry_#(entry.key)" value="1">
+								</label>
+							#else:
+								<p>#(meta.l10n.volume_review.no_choice)</p>
+							#endif
+						</fieldset>
+					#endfor
+				</section>
+			#endif
+
+			<section class="detail-block" aria-labelledby="combined-submissions">
+				<h3 id="combined-submissions">#(meta.l10n.combined_review.submissions_heading)</h3>
+				<p>#(meta.l10n.combined_review.submissions_help)</p>
+				#for(submission in submissions):
+					<fieldset class="detail-block">
+						<legend>#(submission.label): <span title="#(submission.submitterTitle)">#(submission.submitter)</span>#if(submission.hasSubmittedAt): (#(submission.submittedAt))#endif</legend>
+						#if(submission.modeRequired):
+							<p class="form-error" role="alert">#(meta.l10n.combined_review.mode_required)</p>
+						#endif
+						<div role="radiogroup" aria-label="#(meta.l10n.combined_review.mode_aria)">
+							#for(mode in submission.modes):
+								<label><input type="radio" name="#(submission.modeName)" value="#(mode.value)"#if(submission.modeRequired): required#endif#if(mode.isSelected): checked#endif> #(mode.label)</label><br>
+							#endfor
+						</div>
+						<label>#(meta.l10n.combined_review.note_label)
+							<textarea name="#(submission.noteName)" maxlength="2000" rows="2">#(submission.note)</textarea>
+						</label>
+						<p class="muted">#(meta.l10n.combined_review.note_visibility)</p>
+					</fieldset>
+				#endfor
+			</section>
+
+			<div class="detail-block review-actions">
+				<p>#(meta.l10n.combined_review.apply_help)</p>
+				<button type="submit" class="btn btn-primary">#(meta.l10n.combined_review.apply)</button>
+			</div>
+		</form>
 	#endexport
 #endextend

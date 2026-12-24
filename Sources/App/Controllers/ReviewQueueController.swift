@@ -34,6 +34,10 @@ struct ReviewQueueController: RouteCollection {
         req.logger.warning("review-queue: pending list failed for \(type): \(error)")
       }
       let counts = await totals
+      // Only a known notice is shown; the query value is never echoed.
+      let notice =
+        req.query[String.self, at: "notice"] == "combined_gone"
+        ? (table["review_queue.notice_combined_gone"] ?? "") : ""
 
       let context = ReviewQueueContext(
         type: type, typeLabel: table["review_queue.type_\(type)"] ?? type,
@@ -49,6 +53,7 @@ struct ReviewQueueController: RouteCollection {
         pagination: makePagination(
           totalCount: page?.total ?? 0, page: requestedPage, basePath: req.basePath,
           path: "/review-queue", query: ["type": type]),
+        noticeMessage: notice, hasNotice: !notice.isEmpty,
         user: LeafUser(user), meta: meta)
       let view = try await req.view.render("review-queue/list", context)
       return try await view.encodeResponse(for: req)

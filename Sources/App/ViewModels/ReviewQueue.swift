@@ -167,6 +167,9 @@ struct ReviewQueueContext: Content {
   let loadFailed: Bool
   let retryURL: String
   let pagination: LeafPagination
+  /// A one-line notice from the page that sent the reviewer here, if any.
+  var noticeMessage = ""
+  var hasNotice = false
   let user: LeafUser?
   let meta: PageMeta
 }
