@@ -110,6 +110,12 @@ struct DetailContext: Content {
   /// and never redirects here with them); zero hides the notice.
   var missingCredits = 0
   var unattachedAssets = 0
+  /// The same, by name, when the one-time notice was still stored; the counts above are the
+  /// fallback.
+  var missingCreditLines: [String] = []
+  var unattachedAssetLines: [String] = []
+  var hasMissingCreditLines = false
+  var hasUnattachedAssetLines = false
   /// Present only for an editor/admin viewer when at least one submitted version is pending -
   /// nil hides the entire review section, including for a submitter who has no review rights.
   let review: LeafVersionReview?

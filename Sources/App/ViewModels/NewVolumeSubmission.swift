@@ -91,9 +91,9 @@ enum CreateFailure: String, Equatable, CaseIterable {
 }
 
 enum CreateOutcome: Equatable {
-  /// `201`: live. `missingCredits` and `unattachedAssets` count the headers the volume was
-  /// created despite.
-  case published(id: String, missingCredits: Int, unattachedAssets: Int)
+  /// `201`: live. `missingCredits` and `unattachedAssets` hold the raw header values the volume
+  /// was created despite.
+  case published(id: String, missingCredits: [String], unattachedAssets: [String])
   /// `202`: waiting for review.
   case submitted(id: String)
   case failed(CreateFailure)
@@ -107,8 +107,8 @@ enum CreateOutcome: Equatable {
       let id = (json?["data"] as? [String: Any])?["id"] as? String
       guard let id else { return .failed(.outcomeUnknown) }
       return .published(
-        id: id, missingCredits: headers[canonicalForm: "X-Missing-Credit"].count,
-        unattachedAssets: headers[canonicalForm: "X-Unattached-Asset"].count)
+        id: id, missingCredits: headers[canonicalForm: "X-Missing-Credit"].map(String.init),
+        unattachedAssets: headers[canonicalForm: "X-Unattached-Asset"].map(String.init))
     case .accepted:
       guard let id = json?["id"] as? String else { return .failed(.outcomeUnknown) }
       return .submitted(id: id)

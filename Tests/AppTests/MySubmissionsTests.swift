@@ -654,7 +654,7 @@ struct MySubmissionsTests {
       expiry: Date().addingTimeInterval(3600))
     controller.resolveUser = { _ in signedIn }
     controller.resubmitTimeout = timeout
-    controller.renderEditFailure = { _, message in
+    controller.editFailureRenderer = { _, message in
       rendered.withLockedValue { $0.append(message) }
       return Response(status: formErrorStatus, body: .init(string: message))
     }
@@ -705,7 +705,7 @@ struct MySubmissionsTests {
       #expect(call?.body.isEmpty == true)
       #expect(call?.authorization == "Bearer tok-123")
       try await app.testing().test(.GET, "state") {
-        #expect($0.body.string.contains("totals=false"))
+        #expect($0.body.string == "session=false totals=false")
       }
       #expect(rendered.withLockedValue { $0.isEmpty })
     }
@@ -753,7 +753,10 @@ struct MySubmissionsTests {
       try await registerVolumes(app, timeout: .seconds(5), rendered: rendered)
       try await submitVolume(app, version: "3") { res in
         #expect(res.status == .seeOther)
-        #expect(res.headers.first(name: .location)?.contains("my-submissions") == false)
+        // The login link returns the visitor to the page they were on.
+        let location = res.headers.first(name: .location) ?? ""
+        #expect(location.hasPrefix("/auth/login?return_to="))
+        #expect(location.contains("volumes/vol-1/edit"))
       }
       #expect(rendered.withLockedValue { $0.isEmpty })
     }
@@ -764,8 +767,9 @@ struct MySubmissionsTests {
     try await withFakeCatalogAPI(status: .accepted) { app, seen in
       let rendered = NIOLockedValueBox<[String]>([])
       try await registerVolumes(app, timeout: .seconds(5), rendered: rendered)
-      try await submitVolume(app, version: "abc") { _ in }
+      try await submitVolume(app, version: "abc") { #expect($0.status == .unprocessableEntity) }
       #expect(seen.withLockedValue { $0.isEmpty })
+      #expect(rendered.withLockedValue { $0.count } == 1)
     }
   }
 }
