@@ -66,6 +66,13 @@ struct EditSession: Codable, Sendable {
   /// finalize. Absent for an editor or admin, when gating is off, and for a session older than
   /// the reservation.
   var reservationId: String?
+  /// Set only in memory, for the write that stores a slot just taken: if that write fails the
+  /// slot is given back. Never stored.
+  var slotJustTaken = false
+
+  private enum CodingKeys: String, CodingKey {
+    case recordId, fields, stagedCoverAssetId, sampleAssetIds, createdAt, updatedAt, reservationId
+  }
 
   /// Reads `key` as a string field, or `nil` if absent or a different shape.
   func stringField(_ key: String) -> String? {
@@ -105,13 +112,6 @@ struct EditSessionStore {
     decoder.dateDecodingStrategy = .iso8601
     return decoder
   }()
-
-  /// How long an idle session lasts, matching catalog-api's `DRAFT_TTL_DAYS` (30 by default,
-  /// at most 3650).
-  static var sessionTTLSeconds: Int {
-    let days = Int(ProcessInfo.processInfo.environment["DRAFT_TTL_DAYS"] ?? "") ?? 30
-    return (1...3650).contains(days) ? days * 86400 : 30 * 86400
-  }
 
   private func key(userID: String, recordType: String) -> RedisKey {
     RedisKey("edit-session:\(userID):\(recordType)")
@@ -171,7 +171,23 @@ struct EditSessionStore {
   /// Writes `session` for the caller's `recordType`, overwriting any existing one. Throws if
   /// Redis isn't configured or the write fails - unlike reads, a session write is a user-visible
   /// action ("start editing") that must not silently no-op.
-  func set(userID: String, recordType: String, session: EditSession) async throws {
+  ///
+  /// With `token` (the caller's), a failed write of a session whose slot was just taken gives
+  /// that slot back, so a reservation is never left without a session.
+  func set(
+    userID: String, recordType: String, session: EditSession, token: String? = nil
+  ) async throws {
+    do {
+      try await write(userID: userID, recordType: recordType, session: session)
+    } catch {
+      if session.slotJustTaken, let token, let draftID = session.reservationId {
+        await request.catalogAPI.releaseVolumeDraft(id: draftID, token: token)
+      }
+      throw error
+    }
+  }
+
+  private func write(userID: String, recordType: String, session: EditSession) async throws {
     request.logger.debug(
       "EditSessionAccess.set: enter",
       metadata: [
@@ -204,7 +220,7 @@ struct EditSessionStore {
       // restarts the clock.
       _ = try await request.redis(.editSession).setex(
         key(userID: userID, recordType: recordType), to: json,
-        expirationInSeconds: Self.sessionTTLSeconds
+        expirationInSeconds: request.backendConfig.draftTTLDays * 86400
       ).get()
       request.logger.debug(
         "EditSessionAccess.set: done",

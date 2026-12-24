@@ -18,6 +18,8 @@ enum DraftReserve: Equatable {
     case .ok:
       let reply = try? JSONDecoder().decode(Reply.self, from: body)
       guard reply?.required == true else { return .notRequired }
+      // A slot is required but its id is missing or not an id this app would put in a URL: it
+      // cannot be used, renewed, or released, so the draft counts as unavailable.
       guard let id = reply?.id, isValidRecordID(id) else { return .failed(.unavailable) }
       return .reserved(id: id)
     case .unauthorized: return .failed(.signInRequired)

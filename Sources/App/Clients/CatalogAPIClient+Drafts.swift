@@ -4,17 +4,23 @@ import Vapor
 extension CatalogAPIClientService {
   /// Asks for the caller's draft slot for `recordID` (a volume ID, or `new`). Asking again for
   /// the same record returns the same reservation. A transport error propagates.
-  func reserveVolumeDraft(recordID: String, token: String) async throws -> DraftReserve {
+  func reserveVolumeDraft(recordID: String, revisesVersion: Int? = nil, token: String)
+    async throws -> DraftReserve
+  {
     try await withSpan("reserve-volume-draft") { _ in
       guard recordID == newVolumeRecordID || isValidRecordID(recordID) else {
         return .failed(.notFound)
       }
-      struct Body: Content { let recordId: String }
+      struct Body: Content {
+        let recordId: String
+        /// The caller's returned version this draft revises; it shares that submission's slot.
+        let revisesVersion: Int?
+      }
       let response = try await req.client.post(
         URI(string: "\(req.backendConfig.catalogAPIURL)/volume-drafts")
       ) {
         $0.headers.bearerAuthorization = BearerAuthorization(token: token)
-        try $0.content.encode(Body(recordId: recordID), as: .json)
+        try $0.content.encode(Body(recordId: recordID, revisesVersion: revisesVersion), as: .json)
       }
       var buffer = response.body ?? ByteBuffer()
       let data = buffer.readData(length: buffer.readableBytes) ?? Data()

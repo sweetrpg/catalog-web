@@ -154,9 +154,18 @@ struct NewVolumeController: RouteCollection {
           values: input, titleError: true)
       }
 
-      let body = CreateVolumeBody.make(
+      var body = CreateVolumeBody.make(
         title: input.title, description: input.description, notes: input.notes,
         session: session)
+      // Opening the form took a slot even if nothing was ever autosaved. Send it, or the new
+      // volume would ask for a second free slot on top of the one already held (asking again
+      // returns the same one). If none can be had, catalog-api decides.
+      if body.reservationId == nil,
+        case .reserved(let id) = await req.reserveDraft(
+          for: user, recordID: newVolumeRecordID)
+      {
+        body.reservationId = id
+      }
       let outcome: CreateOutcome
       do {
         outcome = try await req.catalogAPI.createVolume(body: body, token: user.accessToken)

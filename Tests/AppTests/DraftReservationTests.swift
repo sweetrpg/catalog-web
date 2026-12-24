@@ -22,7 +22,9 @@ struct DraftReservationTests {
   }
 
   private func withFake(
-    reserve: Reply = Reply(),
+    reserve: Reply = Reply(), reserveWhenRevising: Reply? = nil,
+    create: Reply = Reply(
+      status: .accepted, body: #"{"id":"v-1","version":1,"state":"submitted"}"#),
     _ test: (Application, NIOLockedValueBox<[Seen]>) async throws -> Void
   ) async throws {
     I18n.ensureLoaded()
@@ -37,14 +39,28 @@ struct DraftReservationTests {
             method: "POST", path: req.url.path,
             authorization: req.headers.bearerAuthorization?.token, body: req.body.string ?? ""))
       }
-      if reserve.drop {
+      let reply =
+        (req.body.string ?? "").contains("revisesVersion")
+        ? (reserveWhenRevising ?? reserve) : reserve
+      if reply.drop {
         return Response(
           status: .ok, headers: ["content-length": "100"],
           body: .init(stream: { writer in _ = writer.write(.error(Abort(.internalServerError))) }))
       }
       return Response(
-        status: reserve.status, headers: ["content-type": "application/json"],
-        body: .init(string: reserve.body))
+        status: reply.status, headers: ["content-type": "application/json"],
+        body: .init(string: reply.body))
+    }
+    fake.post("volumes") { req async -> Response in
+      seen.withLockedValue {
+        $0.append(
+          Seen(
+            method: "CREATE", path: req.url.path,
+            authorization: req.headers.bearerAuthorization?.token, body: req.body.string ?? ""))
+      }
+      return Response(
+        status: create.status, headers: ["content-type": "application/json"],
+        body: .init(string: create.body))
     }
     fake.delete("volume-drafts", ":id") { req async -> Response in
       seen.withLockedValue {
@@ -364,5 +380,128 @@ struct DraftReservationTests {
       try await app.testing().test(.GET, "volumes/vol-1/edit") { _ in }
       #expect(postedBodies(seen).isEmpty)
     }
+  }
+
+  // MARK: review fixes
+
+  private func save(_ app: Application) async throws -> HTTPStatus {
+    var status = HTTPStatus.ok
+    try await app.testing().test(
+      .POST, "volumes/new/edit/session/fields",
+      beforeRequest: { try $0.content.encode(["title": "x"], as: .json) },
+      afterResponse: { status = $0.status })
+    return status
+  }
+
+  private func methods(_ seen: NIOLockedValueBox<[Seen]>) -> [String] {
+    seen.withLockedValue { $0.map { "\($0.method) \($0.path)" } }
+  }
+
+  @Test("a returned version being revised asks for its own slot, so a submitter at the limit can")
+  func revisingAsksForItsOwnSlot() async throws {
+    try await withFake(
+      reserve: Reply(status: .badRequest, body: #"{"error":"submission_cap_reached"}"#),
+      reserveWhenRevising: Reply(body: #"{"required":true,"id":"drf-3","recordId":"vol-1"}"#)
+    ) { app, seen in
+      try registerEdit(app, roles: ["submitter"])
+      try register(app, roles: ["submitter"])
+      try await app.testing().test(.GET, "volumes/vol-1/edit?resubmit=3") { res in
+        #expect(!res.body.string.contains("submission slots are in use"))
+      }
+      let sent = try postedBodies(seen).map {
+        try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: AnyHashable]
+      }
+      #expect(sent == [["recordId": "vol-1", "revisesVersion": 3]])
+      try await app.testing().test(.GET, "dump") { #expect($0.body.string == "drf-3") }
+    }
+  }
+
+  @Test("without a returned version, at the limit, the edit shows no-slots and sends no version")
+  func plainEditAtLimit() async throws {
+    try await withFake(
+      reserve: Reply(status: .badRequest, body: #"{"error":"submission_cap_reached"}"#)
+    ) { app, seen in
+      try registerEdit(app, roles: ["submitter"])
+      try await app.testing().test(.GET, "volumes/vol-1/edit") {
+        #expect($0.body.string.contains("submission slots are in use"))
+      }
+      #expect(postedBodies(seen) == [#"{"recordId":"vol-1"}"#])
+    }
+  }
+
+  @Test("a nonsense resubmit parameter asks for a plain slot")
+  func tamperedResubmit() async throws {
+    try await withFake { app, seen in
+      try registerEdit(app, roles: ["submitter"])
+      for query in ["resubmit=0", "resubmit=-2", "resubmit=abc"] {
+        try await app.testing().test(.GET, "volumes/vol-1/edit?\(query)") { _ in }
+      }
+      #expect(postedBodies(seen).allSatisfy { !$0.contains("revisesVersion") })
+    }
+  }
+
+  @Test("a first save whose write fails gives the slot back, in order")
+  func firstSaveWriteFailureReleases() async throws {
+    try await withFake { app, seen in
+      app.memoryEditSessions = nil
+      app.editSessionRedisConfigured = false
+      try register(app, roles: ["submitter"])
+      let status = try await save(app)
+      #expect(status != .noContent)
+      #expect(methods(seen) == ["POST /volume-drafts", "DELETE /volume-drafts/drf-1"])
+    }
+  }
+
+  @Test("submitting with nothing autosaved sends the slot the form took")
+  func submitWithoutAutosave() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["submitter"])
+      try await app.testing().test(
+        .POST, "volumes/new",
+        beforeRequest: { try $0.content.encode(["title": "Rusthaven"], as: .urlEncodedForm) },
+        afterResponse: { #expect($0.status == .ok) })
+      let calls = methods(seen)
+      #expect(calls == ["POST /volume-drafts", "CREATE /volumes"])
+      let create = try #require(seen.withLockedValue { $0.last })
+      #expect(create.body.contains("\"reservationId\":\"drf-1\""))
+    }
+  }
+
+  @Test("a submit that can get no slot still goes to catalog-api, which decides")
+  func submitWithoutSlotStillSent() async throws {
+    try await withFake(
+      reserve: Reply(status: .badRequest, body: #"{"error":"submission_cap_reached"}"#)
+    ) { app, seen in
+      try register(app, roles: ["submitter"])
+      try await app.testing().test(
+        .POST, "volumes/new",
+        beforeRequest: { try $0.content.encode(["title": "Rusthaven"], as: .urlEncodedForm) },
+        afterResponse: { _ in })
+      let create = try #require(seen.withLockedValue { $0.last })
+      #expect(create.method == "CREATE" && !create.body.contains("reservationId"))
+    }
+  }
+
+  @Test("the session's expiry comes from DRAFT_TTL_DAYS, read once, with a bad value reported")
+  func ttlParsing() {
+    var warnings: [String] = []
+    func days(_ raw: String?) -> Int {
+      BackendConfig.draftTTLDays(from: raw) { warnings.append($0) }
+    }
+    #expect(days(nil) == 30 && days("") == 30 && days("7") == 7 && days("3650") == 3650)
+    #expect(warnings.isEmpty)
+    #expect(days("0") == 30 && days("-1") == 30 && days("3651") == 30 && days("soon") == 30)
+    #expect(warnings.count == 4)
+  }
+
+  @Test("the slot just taken is never stored")
+  func justTakenNotStored() throws {
+    var session = EditSession(
+      recordId: "v-1", fields: [:], stagedCoverAssetId: nil, sampleAssetIds: nil,
+      createdAt: Date(), updatedAt: Date())
+    session.reservationId = "drf-9"
+    session.slotJustTaken = true
+    let json = String(decoding: try JSONEncoder().encode(session), as: UTF8.self)
+    #expect(json.contains("drf-9") && !json.contains("slotJustTaken"))
   }
 }

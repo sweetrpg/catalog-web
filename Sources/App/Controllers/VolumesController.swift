@@ -495,13 +495,6 @@ struct VolumesController: RouteCollection {
         "loadOrStartSession: starting new session",
         metadata: ["userID": "\(userSub)", "volumeID": "\(volume.id)"])
 
-      // A draft slot comes first: without one no session is written and no upload is offered.
-      var reservationID: String?
-      switch await req.reserveDraft(for: user, recordID: volume.id) {
-      case .notRequired: break
-      case .reserved(let id): reservationID = id
-      case .failed(let failure): throw DraftStartFailure(failure: failure)
-      }
       let now = Date()
       var fresh = EditSession(
         recordId: volume.id,
@@ -510,17 +503,7 @@ struct VolumesController: RouteCollection {
           "notes": .string(volume.notes),
         ],
         stagedCoverAssetId: nil, sampleAssetIds: nil, createdAt: now, updatedAt: now)
-      fresh.reservationId = reservationID
-      do {
-        try await req.editSessions.set(
-          userID: userSub, recordType: recordTypeVolume, session: fresh)
-      } catch {
-        // The slot was taken for a session that was never written: give it back.
-        if let reservationID {
-          await req.catalogAPI.releaseVolumeDraft(id: reservationID, token: user.accessToken)
-        }
-        throw error
-      }
+      try await startWithSlot(req: req, user: user, session: &fresh)
 
       req.logger.info(
         "loadOrStartSession: new session started",
@@ -750,7 +733,8 @@ struct VolumesController: RouteCollection {
       }
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        token: user.accessToken)
 
       let basePath = "\(req.basePath)/volumes/\(volumeID)"
       req.logger.debug(
@@ -845,24 +829,6 @@ struct VolumesController: RouteCollection {
     let tags: [String]?
   }
 
-  /// The first save of a new volume starts its session, so it carries the draft slot the form
-  /// reserved when it opened (asking again returns the same one). A later save, or a session
-  /// that already has one, is left alone. No slot means no session: the save is refused as a
-  /// form error, never as a status the ingress would replace.
-  private func attachDraftToFirstSave(
-    req: Request, user: SessionUser, stored: EditSession?, session: inout EditSession
-  ) async throws {
-    guard stored == nil, session.recordId == newVolumeRecordID else { return }
-    switch await req.reserveDraft(for: user, recordID: newVolumeRecordID) {
-    case .notRequired: return
-    case .reserved(let id): session.reservationId = id
-    case .failed(let failure):
-      req.logger.warning("autosave: no draft slot", metadata: ["reason": "\(failure.rawValue)"])
-      throw Abort(
-        formErrorStatus, reason: I18n.table(for: req)[failure.messageKey] ?? failure.rawValue)
-    }
-  }
-
   @Sendable
   func autosaveSessionFields(req: Request) async throws -> Response {
     try await withSpan("volume-autosave-session-fields") { _ in
@@ -897,7 +863,8 @@ struct VolumesController: RouteCollection {
       }
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        token: user.accessToken)
 
       return Response(status: .noContent)
     }
@@ -947,7 +914,8 @@ struct VolumesController: RouteCollection {
       }
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        token: user.accessToken)
 
       return Response(status: .noContent)
     }
@@ -994,7 +962,8 @@ struct VolumesController: RouteCollection {
         input.credits.map { ["personId": $0.personId, "contributionType": $0.contributionType] })
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        token: user.accessToken)
 
       return Response(status: .noContent)
     }
@@ -1046,7 +1015,8 @@ struct VolumesController: RouteCollection {
         input.properties.map(\.sessionEntry))
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        token: user.accessToken)
 
       return Response(status: .noContent)
     }
@@ -1098,7 +1068,8 @@ struct VolumesController: RouteCollection {
       session.sampleAssetIds = input.sampleAssetIds
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        token: user.accessToken)
       req.logger.info(
         "autosaveSessionSamples: samples updated",
         metadata: [
@@ -1159,7 +1130,8 @@ struct VolumesController: RouteCollection {
       session.stagedCoverAssetId = input.assetId.isEmpty ? nil : input.assetId
       session.updatedAt = Date()
       try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session)
+        userID: user.sub, recordType: recordTypeVolume, session: session,
+        token: user.accessToken)
       req.logger.info(
         "setSessionStagedCover: staged cover recorded",
         metadata: [

@@ -8,11 +8,14 @@ extension Request {
   /// none; catalog-api answers the same for a submitter when submission gating is off. Asking
   /// again for the same record returns the same reservation, so a reload never collides with
   /// itself.
-  func reserveDraft(for user: SessionUser, recordID: String) async -> DraftReserve {
+  func reserveDraft(for user: SessionUser, recordID: String, revisesVersion: Int? = nil) async
+    -> DraftReserve
+  {
     if canReview(user.roles) { return .notRequired }
     let client = catalogAPI
     let result = await withTimeout(Self.reserveTimeout) {
-      try await client.reserveVolumeDraft(recordID: recordID, token: user.accessToken)
+      try await client.reserveVolumeDraft(
+        recordID: recordID, revisesVersion: revisesVersion, token: user.accessToken)
     }
     if result == nil { logger.warning("reserveDraft: no answer") }
     return result ?? .failed(.unavailable)
