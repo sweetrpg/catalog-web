@@ -705,7 +705,7 @@ struct MySubmissionsTests {
       #expect(call?.body.isEmpty == true)
       #expect(call?.authorization == "Bearer tok-123")
       try await app.testing().test(.GET, "state") {
-        #expect($0.body.string.contains("totals=false"))
+        #expect($0.body.string == "session=false totals=false")
       }
       #expect(rendered.withLockedValue { $0.isEmpty })
     }
