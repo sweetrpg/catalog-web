@@ -65,30 +65,52 @@ indirect enum JSONValue: Codable, Sendable, Equatable {
   }
 }
 
-/// `GET /<type>/:id/review`: every submitted edit of a published record, as choices.
-struct CombinedReviewView: Codable, Sendable {
-  struct Submission: Codable, Sendable {
+/// `GET /<type>/:id/review`: every submitted edit of a published record, as choices. Go writes a
+/// nil slice as `null` and omits some fields, so every list and flag decodes to a default.
+struct CombinedReviewView: Decodable, Sendable {
+  struct Submission: Decodable, Sendable {
     let version: Int
     let submittedBy: String
     let submittedAt: String?
   }
 
-  struct Proposal: Codable, Sendable {
+  struct Proposal: Decodable, Sendable {
     let content: JSONValue?
     let by: [Int]
+
+    init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: Keys.self)
+      content = try container.decodeIfPresent(JSONValue.self, forKey: .content)
+      by = try container.decodeIfPresent([Int].self, forKey: .by) ?? []
+    }
+
+    private enum Keys: String, CodingKey { case content, by }
   }
 
-  struct Slot: Codable, Sendable {
+  struct Slot: Decodable, Sendable {
     let field: String
     let key: String?
     let kind: String
     let current: JSONValue?
     let proposals: [Proposal]
-    let liveChanged: [Int]?
-    let needsChoice: Bool
+    let liveChanged: [Int]
+
+    init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: Keys.self)
+      field = try container.decode(String.self, forKey: .field)
+      key = try container.decodeIfPresent(String.self, forKey: .key)
+      kind = try container.decodeIfPresent(String.self, forKey: .kind) ?? "value"
+      current = try container.decodeIfPresent(JSONValue.self, forKey: .current)
+      proposals = try container.decodeIfPresent([Proposal].self, forKey: .proposals) ?? []
+      liveChanged = try container.decodeIfPresent([Int].self, forKey: .liveChanged) ?? []
+    }
+
+    private enum Keys: String, CodingKey {
+      case field, key, kind, current, proposals, liveChanged
+    }
   }
 
-  struct Entry: Codable, Sendable {
+  struct Entry: Decodable, Sendable {
     let type: String
     let id: String
     let version: Int
@@ -99,8 +121,18 @@ struct CombinedReviewView: Codable, Sendable {
   let submissions: [Submission]
   let slots: [Slot]
   let entries: [Entry]
-  let token: String
   let unfinished: Bool
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: Keys.self)
+    current = try container.decodeIfPresent(Int.self, forKey: .current) ?? 0
+    submissions = try container.decodeIfPresent([Submission].self, forKey: .submissions) ?? []
+    slots = try container.decodeIfPresent([Slot].self, forKey: .slots) ?? []
+    entries = try container.decodeIfPresent([Entry].self, forKey: .entries) ?? []
+    unfinished = try container.decodeIfPresent(Bool.self, forKey: .unfinished) ?? false
+  }
+
+  private enum Keys: String, CodingKey { case current, submissions, slots, entries, unfinished }
 }
 
 struct LeafCombinedProposal: Content {
@@ -118,11 +150,10 @@ struct LeafCombinedSlot: Content {
   let proposals: [LeafCombinedProposal]
   let liveChanged: String
   let hasLiveChanged: Bool
-  let needsChoice: Bool
 }
 
 struct LeafCombinedSubmission: Content {
-  let version: Int
+  let label: String
   let submitter: String
   let submitterTitle: String
   let submittedAt: String
@@ -137,7 +168,7 @@ struct LeafCombinedEntry: Content {
 
 struct CombinedReviewContext: Content {
   let typeLabel: String
-  let current: Int
+  let currentLabel: String
   let submissions: [LeafCombinedSubmission]
   let slots: [LeafCombinedSlot]
   let hasSlots: Bool
@@ -149,9 +180,9 @@ struct CombinedReviewContext: Content {
   let meta: PageMeta
 }
 
-/// "Version 2, Version 5" for the submissions behind a proposal or a live change.
-private func versionList(_ versions: [Int], word: String) -> String {
-  versions.sorted().map { "\(word) \($0)" }.joined(separator: ", ")
+/// A locale string with `{name}` placeholders filled in.
+func filled(_ template: String, _ values: [String: String]) -> String {
+  values.reduce(template) { $0.replacingOccurrences(of: "{\($1.key)}", with: $1.value) }
 }
 
 /// The page's rows for one view. `table` is the request's locale table.
@@ -159,39 +190,51 @@ func combinedReviewContext(
   _ view: CombinedReviewView, type: String, backURL: String, table: [String: String],
   user: LeafUser, meta: PageMeta
 ) -> CombinedReviewContext {
-  let version = table["combined_review.version"] ?? "Version"
+  func text(_ key: String, _ fallback: String) -> String {
+    table["combined_review.\(key)"] ?? fallback
+  }
+  func versionLabel(_ version: Int) -> String {
+    filled(text("version_label", "Version {version}"), ["version": "\(version)"])
+  }
+  /// "Version 2, Version 5" for the submissions behind a proposal or a live change.
+  func versionList(_ versions: [Int]) -> String {
+    versions.sorted().map(versionLabel).joined(separator: ", ")
+  }
   let slots = view.slots.map { slot -> LeafCombinedSlot in
     let isList = slot.kind == "item"
     let item = (slot.key ?? "").replacingOccurrences(of: "\u{0}", with: " / ")
     let current = slot.current?.text ?? ""
     return LeafCombinedSlot(
-      label: table["combined_review.field_\(slot.field)"] ?? slot.field,
+      label: text("field_\(slot.field)", slot.field),
       item: item, hasItem: !item.isEmpty,
-      current: current.isEmpty && isList
-        ? (table["combined_review.not_on_list"] ?? "") : current,
+      current: current.isEmpty && isList ? text("not_on_list", "Not on the list") : current,
       hasCurrent: !current.isEmpty || isList,
       proposals: slot.proposals.map { proposal in
-        let text = proposal.content?.text ?? ""
         let removal = proposal.content?.isNull ?? true
         return LeafCombinedProposal(
-          text: removal ? (table["combined_review.removal"] ?? "") : text, isRemoval: removal,
-          by: versionList(proposal.by, word: version))
+          text: removal ? text("removal", "Remove") : (proposal.content?.text ?? ""),
+          isRemoval: removal, by: versionList(proposal.by))
       },
-      liveChanged: versionList(slot.liveChanged ?? [], word: version),
-      hasLiveChanged: !(slot.liveChanged ?? []).isEmpty, needsChoice: slot.needsChoice)
+      liveChanged: filled(
+        text("live_changed", "Changed since the base of: {versions}"),
+        ["versions": versionList(slot.liveChanged)]),
+      hasLiveChanged: !slot.liveChanged.isEmpty)
   }
   return CombinedReviewContext(
-    typeLabel: table["combined_review.type_\(type)"] ?? type, current: view.current,
+    typeLabel: text("type_\(type)", type),
+    currentLabel: filled(
+      text("current_version", "Current version {version}"), ["version": "\(view.current)"]),
     submissions: view.submissions.sorted { $0.version < $1.version }.map {
       let who = submitterDisplay(name: nil, id: $0.submittedBy)
       return LeafCombinedSubmission(
-        version: $0.version, submitter: who.label, submitterTitle: who.title,
+        label: versionLabel($0.version), submitter: who.label, submitterTitle: who.title,
         submittedAt: $0.submittedAt ?? "", hasSubmittedAt: $0.submittedAt != nil)
     },
     slots: slots, hasSlots: !slots.isEmpty,
     entries: view.entries.map {
       LeafCombinedEntry(
-        typeLabel: table["combined_review.type_\($0.type)"] ?? $0.type, id: $0.id, state: $0.state)
+        typeLabel: text("type_\($0.type)", $0.type), id: $0.id,
+        state: text("state_\($0.state)", $0.state))
     },
     hasEntries: !view.entries.isEmpty, unfinished: view.unfinished, backURL: backURL, user: user,
     meta: meta)

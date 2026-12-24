@@ -179,4 +179,81 @@ struct CombinedReviewTests {
       JSONValue.object(["role": .string("Author"), "person": .string("p1")]).text
         == "person: p1, role: Author")
   }
+
+  @Test("null lists, a missing token, and missing flags still render")
+  func nullsAndMissing() async throws {
+    let json = """
+      {"current":2,"submissions":null,"slots":[
+      {"field":"title","kind":"value","current":"A","proposals":null,"liveChanged":null},
+      {"field":"notes","proposals":[{"content":"B","by":null}]}],"entries":null}
+      """
+    try await withFake(body: json) { app, _ in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.GET, "review-queue/volume/vol-1/combined") { res in
+        #expect(res.status == .ok)
+        #expect(res.body.string.contains("Current version 2"))
+        #expect(res.body.string.contains(">B"))
+      }
+    }
+  }
+
+  @Test("an unreadable catalog-api body is a bad gateway, not a server error")
+  func unreadable() async throws {
+    try await withFake(body: #"{"slots":{"not":"a list"}}"#) { app, _ in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.GET, "review-queue/volume/vol-1/combined") {
+        #expect($0.status == .badGateway)
+      }
+    }
+  }
+
+  @Test("cover and sample slots show their asset ids, and odd content shapes do not break the page")
+  func imageAndOddSlots() async throws {
+    let json = """
+      {"current":1,"submissions":[],"entries":[],"slots":[
+      {"field":"cover_asset_id","kind":"value","current":"vol-1","proposals":[{"content":"stg-9","by":[2]}]},
+      {"field":"sample_asset_ids","kind":"value","current":null,
+      "proposals":[{"content":["stg-1","stg-2"],"by":[2]}]},
+      {"field":"systems","kind":"value","current":{"titles":"not a list"},
+      "proposals":[{"content":7,"by":[2]}]}]}
+      """
+    try await withFake(body: json) { app, _ in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.GET, "review-queue/volume/vol-1/combined") { res in
+        #expect(res.status == .ok)
+        let body = res.body.string
+        #expect(body.contains("Cover image") && body.contains("stg-9"))
+        #expect(body.contains("Sample images") && body.contains("stg-1, stg-2"))
+        #expect(body.contains("titles: not a list"))
+        #expect(body.contains(">7"))
+      }
+    }
+  }
+
+  @Test("the review token never reaches the page")
+  func tokenHidden() async throws {
+    try await withFake { app, _ in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.GET, "review-queue/volume/vol-1/combined") {
+        #expect(!$0.body.string.contains("\"abc\"") && !$0.body.string.contains("value=\"abc"))
+      }
+    }
+  }
+
+  @Test("a viewer is refused and an anonymous visitor is sent to sign in before any path check")
+  func accessOrder() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["viewer"])
+      try await app.testing().test(.GET, "review-queue/volume/vol-1/combined") {
+        #expect($0.status == .forbidden)
+      }
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+    try await withFake { app, _ in
+      try register(app, roles: nil)
+      try await app.testing().test(.GET, "review-queue/book/a.b/combined") {
+        #expect($0.status == .seeOther)
+      }
+    }
+  }
 }

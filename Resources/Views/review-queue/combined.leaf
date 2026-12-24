@@ -5,7 +5,7 @@
 		<section class="page-header">
 			<span class="section-label">#(meta.l10n.review_queue.section)</span>
 			<h2>#(meta.l10n.combined_review.title)</h2>
-			<p>#(typeLabel) &middot; #(meta.l10n.combined_review.current_prefix)#(current)</p>
+			<p>#(typeLabel) &middot; #(currentLabel)</p>
 			<p>#(meta.l10n.combined_review.help)</p>
 		</section>
 
@@ -17,7 +17,7 @@
 			<h3 id="combined-submissions">#(meta.l10n.combined_review.submissions_heading)</h3>
 			<ul>
 				#for(submission in submissions):
-					<li>#(meta.l10n.combined_review.version) #(submission.version): <span title="#(submission.submitterTitle)">#(submission.submitter)</span>#if(submission.hasSubmittedAt): (#(submission.submittedAt))#endif</li>
+					<li>#(submission.label): <span title="#(submission.submitterTitle)">#(submission.submitter)</span>#if(submission.hasSubmittedAt): (#(submission.submittedAt))#endif</li>
 				#endfor
 			</ul>
 		</section>
@@ -45,7 +45,7 @@
 										#endfor
 									</ul>
 									#if(slot.hasLiveChanged):
-										<p class="form-error" role="note">#(meta.l10n.combined_review.live_changed_prefix)#(slot.liveChanged)</p>
+										<p class="form-error" role="note">#(slot.liveChanged)</p>
 									#endif
 								</td>
 							</tr>

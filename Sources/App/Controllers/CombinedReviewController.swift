@@ -14,14 +14,14 @@ struct CombinedReviewController: RouteCollection {
   @Sendable
   func show(req: Request) async throws -> Response {
     try await withSpan("combined-review") { _ in
-      guard let type = req.parameters.get("type"), reviewQueueTypes.contains(type),
-        let recordID = req.parameters.get("recordID"), isValidRecordID(recordID)
-      else { throw Abort(.notFound) }
       let meta = await PageMeta.make(req)
       guard let user = await resolveUser(req) else {
         return req.redirect(to: meta.loginURL)
       }
       guard canReview(user.roles) else { throw Abort(.forbidden) }
+      guard let type = req.parameters.get("type"), reviewQueueTypes.contains(type),
+        let recordID = req.parameters.get("recordID"), isValidRecordID(recordID)
+      else { throw Abort(.notFound) }
       let view = try await req.catalogAPI.fetchCombinedReview(
         type: type, recordID: recordID, token: user.accessToken)
       let context = combinedReviewContext(
