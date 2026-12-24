@@ -60,85 +60,110 @@ struct CombinedReviewController: RouteCollection {
       case .redirect(let redirect): return redirect
       case .found(let found): target = found
       }
-      let token = target.user.accessToken
-      // Read the record the form was built from. Without it nothing can be checked or posted, so
-      // each way the read can fail has its own ending.
-      let loaded: CatalogAPIClientService.CombinedLoad
-      do {
-        loaded = try await req.catalogAPI.loadCombinedReview(
-          type: target.type, recordID: target.recordID, token: token)
-      } catch {
-        req.logger.warning("combined-review-decide: could not read the record: \(error)")
-        loaded = .failed
+      let ready: Ready
+      switch try await check(req, target: target, meta: meta) {
+      case .response(let response): return response
+      case .ready(let found): ready = found
       }
-      let view: CombinedReviewView
-      switch loaded {
-      case .view(let found): view = found
-      case .signInRequired: return req.redirect(to: meta.loginURL)
-      case .notFound:
-        // The record has no edits waiting: a first submit already settled it (a double click) or
-        // someone else did.
-        return req.redirect(
-          to: "\(req.basePath)/review-queue?type=\(target.type)&notice=combined_gone")
-      case .failed:
-        return try await renderUnavailable(req, target: target, meta: meta)
-      }
-      let form = CombinedForm(await formFields(req))
-      let body: CombinedDecisionBody
-      switch parseCombinedDecision(view, form: form) {
-      case .body(let parsed): body = parsed
-      case .stale:
-        return try await render(
-          req, target: target, view: view, meta: meta,
-          state: CombinedPageState(form: form, error: .stale, markNew: true))
-      case .failed(let failure):
-        return try await render(
-          req, target: target, view: view, meta: meta,
-          state: CombinedPageState(form: form, error: failure))
-      case .modeRequired(let versions):
-        return try await render(
-          req, target: target, view: view, meta: meta,
-          state: CombinedPageState(form: form, error: .modeRequired, modeRequired: Set(versions)))
-      }
-      let fingerprint = decisionFingerprint(body)
-      if form.raw["intent"] == "preview" {
+      if ready.form.raw["intent"] == "preview" {
         return try await preview(
-          req, target: target, view: view, meta: meta, form: form, body: body,
-          fingerprint: fingerprint)
+          req, target: target, view: ready.view, meta: meta, form: ready.form, body: ready.body,
+          fingerprint: decisionFingerprint(ready.body))
       }
-      // Apply sends only what a preview just showed.
-      guard form.raw["preview_fp"] == fingerprint else {
-        return try await render(
-          req, target: target, view: view, meta: meta,
-          state: CombinedPageState(form: form, error: .previewRequired))
-      }
-      let outcome: CombinedOutcome
-      do {
-        outcome = try await req.catalogAPI.decideCombinedReview(
-          type: target.type, recordID: target.recordID, body: body, token: token)
-      } catch {
-        req.logger.warning("combined-review-decide: no answer: \(error)")
-        outcome = .failed(.outcomeUnknown)
-      }
-      switch outcome {
-      case .done(let creditsIncomplete):
-        await req.catalogAPI.forgetReviewQueueTotals(reviewer: target.user.sub)
-        // An unfinished decision is resumed from the page itself, which says so.
-        let next =
-          creditsIncomplete
+      return try await apply(req, target: target, meta: meta, ready: ready)
+    }
+  }
+
+  /// A posted decision read against the record it was made on.
+  private struct Ready {
+    let view: CombinedReviewView
+    let form: CombinedForm
+    let body: CombinedDecisionBody
+  }
+
+  private enum Checked {
+    case ready(Ready)
+    /// The submit ends here: a redirect, or the form re-rendered with its error.
+    case response(Response)
+  }
+
+  /// Reads the record the form was built from and checks the form against it. Without the record
+  /// nothing can be checked or posted, so each way the read can fail has its own ending.
+  private func check(_ req: Request, target: Target, meta: PageMeta) async throws -> Checked {
+    let loaded: CatalogAPIClientService.CombinedLoad
+    do {
+      loaded = try await req.catalogAPI.loadCombinedReview(
+        type: target.type, recordID: target.recordID, token: target.user.accessToken)
+    } catch {
+      req.logger.warning("combined-review-decide: could not read the record: \(error)")
+      loaded = .failed
+    }
+    let view: CombinedReviewView
+    switch loaded {
+    case .view(let found): view = found
+    case .signInRequired: return .response(req.redirect(to: meta.loginURL))
+    case .notFound:
+      // The record has no edits waiting: a first submit already settled it (a double click) or
+      // someone else did.
+      return .response(goneRedirect(req, target))
+    case .failed:
+      return .response(try await renderUnavailable(req, target: target, meta: meta))
+    }
+    let form = CombinedForm(await formFields(req))
+    func rendered(_ state: CombinedPageState) async throws -> Checked {
+      .response(try await render(req, target: target, view: view, meta: meta, state: state))
+    }
+    switch parseCombinedDecision(view, form: form) {
+    case .body(let body): return .ready(Ready(view: view, form: form, body: body))
+    case .stale:
+      return try await rendered(CombinedPageState(form: form, error: .stale, markNew: true))
+    case .failed(let failure):
+      return try await rendered(CombinedPageState(form: form, error: failure))
+    case .modeRequired(let versions):
+      return try await rendered(
+        CombinedPageState(form: form, error: .modeRequired, modeRequired: Set(versions)))
+    }
+  }
+
+  private func goneRedirect(_ req: Request, _ target: Target) -> Response {
+    req.redirect(to: "\(req.basePath)/review-queue?type=\(target.type)&notice=combined_gone")
+  }
+
+  /// Sends the decision, only if a preview of exactly these choices was just shown.
+  private func apply(_ req: Request, target: Target, meta: PageMeta, ready: Ready) async throws
+    -> Response
+  {
+    guard ready.form.raw["preview_fp"] == decisionFingerprint(ready.body) else {
+      return try await render(
+        req, target: target, view: ready.view, meta: meta,
+        state: CombinedPageState(form: ready.form, error: .previewRequired))
+    }
+    let outcome: CombinedOutcome
+    do {
+      outcome = try await req.catalogAPI.decideCombinedReview(
+        type: target.type, recordID: target.recordID, body: ready.body,
+        token: target.user.accessToken)
+    } catch {
+      req.logger.warning("combined-review-decide: no answer: \(error)")
+      outcome = .failed(.outcomeUnknown)
+    }
+    switch outcome {
+    case .done(let creditsIncomplete):
+      await req.catalogAPI.forgetReviewQueueTotals(reviewer: target.user.sub)
+      // An unfinished decision is resumed from the page itself, which says so.
+      return req.redirect(
+        to: creditsIncomplete
           ? "\(req.basePath)/review-queue/\(target.type)/\(target.recordID)/combined"
-          : "\(req.basePath)/review-queue?type=\(target.type)"
-        return req.redirect(to: next)
-      case .signInRequired:
-        return req.redirect(to: meta.loginURL)
-      case .failed(.notFound):
-        // Another submit settled the record between the read and this post.
-        return req.redirect(
-          to: "\(req.basePath)/review-queue?type=\(target.type)&notice=combined_gone")
-      case .failed(let refused):
-        return try await refusal(
-          refused, req: req, target: target, view: view, meta: meta, form: form, body: body)
-      }
+          : "\(req.basePath)/review-queue?type=\(target.type)")
+    case .signInRequired:
+      return req.redirect(to: meta.loginURL)
+    case .failed(.notFound):
+      // Another submit settled the record between the read and this post.
+      return goneRedirect(req, target)
+    case .failed(let refused):
+      return try await refusal(
+        refused, req: req, target: target, view: ready.view, meta: meta, form: ready.form,
+        body: ready.body)
     }
   }
 

@@ -259,6 +259,7 @@ struct CombinedPreviewTests: CombinedReviewFixture {
         #expect(body.contains("Rusthaven Third") && body.contains("value=\"def\""))
         #expect(body.contains("New since you opened this page"))
         #expect(body.contains("name=\"c_1\" value=\"-1\" required checked"))
+        #expect(!body.contains("name=\"c_0\" value=\"1\" required checked"))
       }
     }
   }
