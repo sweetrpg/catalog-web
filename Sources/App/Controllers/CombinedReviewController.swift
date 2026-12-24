@@ -100,6 +100,37 @@ struct CombinedReviewController: RouteCollection {
           req, target: target, view: view, meta: meta,
           state: CombinedPageState(form: form, error: .modeRequired, modeRequired: Set(versions)))
       }
+      let fingerprint = decisionFingerprint(body)
+      if form.raw["intent"] == "preview" {
+        let shown: CombinedPreviewOutcome
+        do {
+          shown = try await req.catalogAPI.previewCombinedReview(
+            type: target.type, recordID: target.recordID, body: body, token: token)
+        } catch {
+          req.logger.warning("combined-review-preview: no answer: \(error)")
+          shown = .failed(.unavailable)
+        }
+        switch shown {
+        case .preview(let preview):
+          return try await render(
+            req, target: target, view: view, meta: meta,
+            state: CombinedPageState(form: form, preview: preview, fingerprint: fingerprint))
+        case .signInRequired:
+          return req.redirect(to: meta.loginURL)
+        case .failed(.notFound):
+          return req.redirect(
+            to: "\(req.basePath)/review-queue?type=\(target.type)&notice=combined_gone")
+        case .failed(let refused):
+          return try await refusal(
+            refused, req: req, target: target, view: view, meta: meta, form: form, body: body)
+        }
+      }
+      // Apply sends only what a preview just showed.
+      guard form.raw["preview_fp"] == fingerprint else {
+        return try await render(
+          req, target: target, view: view, meta: meta,
+          state: CombinedPageState(form: form, error: .previewRequired))
+      }
       let outcome: CombinedOutcome
       do {
         outcome = try await req.catalogAPI.decideCombinedReview(
@@ -124,19 +155,28 @@ struct CombinedReviewController: RouteCollection {
         return req.redirect(
           to: "\(req.basePath)/review-queue?type=\(target.type)&notice=combined_gone")
       case .failed(let refused):
-        let failure = refused == .invalidChoice && body.modes.isEmpty ? .modeMissing : refused
-        // A stale decision shows the record as it is now, with the choices that still apply. If
-        // the record cannot be read again, the page that was posted from is shown with the error.
-        let fresh =
-          failure == .stale
-          ? (try? await req.catalogAPI.fetchCombinedReview(
-            type: target.type, recordID: target.recordID, token: token)) ?? view
-          : view
-        return try await render(
-          req, target: target, view: fresh, meta: meta,
-          state: CombinedPageState(form: form, error: failure, markNew: failure == .stale))
+        return try await refusal(
+          refused, req: req, target: target, view: view, meta: meta, form: form, body: body)
       }
     }
+  }
+
+  /// Re-renders the form for a refusal from catalog-api, to a preview or a decision alike.
+  private func refusal(
+    _ refused: CombinedFailure, req: Request, target: Target, view: CombinedReviewView,
+    meta: PageMeta, form: CombinedForm, body: CombinedDecisionBody
+  ) async throws -> Response {
+    let failure = refused == .invalidChoice && body.modes.isEmpty ? .modeMissing : refused
+    // A stale decision shows the record as it is now, with the choices that still apply. If
+    // the record cannot be read again, the page that was posted from is shown with the error.
+    let fresh =
+      failure == .stale
+      ? (try? await req.catalogAPI.fetchCombinedReview(
+        type: target.type, recordID: target.recordID, token: target.user.accessToken)) ?? view
+      : view
+    return try await render(
+      req, target: target, view: fresh, meta: meta,
+      state: CombinedPageState(form: form, error: failure, markNew: failure == .stale))
   }
 
   /// The form fields, the last value winning when a name repeats.

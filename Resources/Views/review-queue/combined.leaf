@@ -92,9 +92,58 @@
 				#endfor
 			</section>
 
+			#if(hasPreview):
+				<section class="detail-block" aria-labelledby="combined-preview">
+					<h3 id="combined-preview">#(meta.l10n.combined_review.preview_heading)</h3>
+					<p>#(meta.l10n.combined_review.preview_help)</p>
+					<p><strong>#(preview.headline)</strong></p>
+					#if(preview.hasCreditsNote):<p>#(preview.creditsNote)</p>#endif
+					#if(preview.hasImagesNote):<p>#(preview.imagesNote)</p>#endif
+					#if(preview.hasResults):
+						<h4>#(meta.l10n.combined_review.preview_result)</h4>
+						<ul>
+							#for(row in preview.results):
+								<li>#(row.label)#if(row.hasItem): <span class="muted">#(row.item)</span>#endif <strong>#(row.text)</strong></li>
+							#endfor
+						</ul>
+					#endif
+					<h4>#(meta.l10n.combined_review.preview_outcomes)</h4>
+					#for(submission in preview.submissions):
+						<p><strong>#(submission.label)</strong>: #(submission.state)</p>
+						#if(submission.hasChanges):
+							<table class="table">
+								<thead>
+									<tr>
+										<th scope="col">#(meta.l10n.combined_review.col_field)</th>
+										<th scope="col">#(meta.l10n.combined_review.col_proposed)</th>
+										<th scope="col">#(meta.l10n.combined_review.preview_col_outcome)</th>
+										<th scope="col">#(meta.l10n.combined_review.preview_col_result)</th>
+									</tr>
+								</thead>
+								<tbody>
+									#for(change in submission.changes):
+										<tr>
+											<th scope="row">#(change.label)#if(change.hasItem): <span class="muted">#(change.item)</span>#endif</th>
+											<td>#(change.proposed)</td>
+											<td>#(change.outcome)</td>
+											<td>#(change.result)</td>
+										</tr>
+									#endfor
+								</tbody>
+							</table>
+						#endif
+					#endfor
+					<input type="hidden" name="preview_fp" value="#(fingerprint)">
+				</section>
+			#endif
+
 			<div class="detail-block review-actions">
-				<p>#(meta.l10n.combined_review.apply_help)</p>
-				<button type="submit" class="btn btn-primary">#(meta.l10n.combined_review.apply)</button>
+				<p>#(meta.l10n.combined_review.preview_action_help)</p>
+				<button type="submit" name="intent" value="preview" class="btn btn-secondary">#(meta.l10n.combined_review.preview_button)</button>
+				#if(hasPreview):
+					<p>#(meta.l10n.combined_review.apply_help)</p>
+					<button type="submit" name="intent" value="apply" class="btn btn-primary">#(meta.l10n.combined_review.apply)</button>
+				#endif
 			</div>
 		</form>
 	#endexport
