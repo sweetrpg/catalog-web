@@ -853,23 +853,35 @@ struct CatalogAPIClientService {
   }
 
   private func fetchReviewQueueTotalsUncached(token: String) async throws -> [String: Int] {
+    // The unfinished count rides along for the tab row; it is not a pending record, so a failure
+    // here leaves it out instead of failing the totals.
+    async let volumePlans = try? await fetchUnfinishedPlans(start: 0, limit: 1, token: token).total
+    async let combinedPlans = unfinishedCombinedTotal(token: token)
+    // One call counts new and edited records; a catalog-api without it is counted type by type
+    // (new records only, since only the newer one reports edits).
+    var totals: [String: Int]
+    if let counted = try await fetchPendingCountTotals(token: token) {
+      totals = counted
+    } else {
+      totals = try await pendingTotalsByType(token: token)
+    }
+    let combinedTotal = await combinedPlans
+    totals[unfinishedTabType] = await volumePlans.flatMap { volumes in
+      combinedTotal.map { volumes + $0 }
+    }
+    return totals
+  }
+
+  func pendingTotalsByType(token: String) async throws -> [String: Int] {
     async let volume = fetchPendingQueue(type: "volume", start: 0, limit: 1, token: token)
     async let publisher = fetchPendingQueue(type: "publisher", start: 0, limit: 1, token: token)
     async let studio = fetchPendingQueue(type: "studio", start: 0, limit: 1, token: token)
     async let person = fetchPendingQueue(type: "person", start: 0, limit: 1, token: token)
     async let license = fetchPendingQueue(type: "license", start: 0, limit: 1, token: token)
-    // The unfinished count rides along for the tab row; it is not a pending record, so a failure
-    // here leaves it out instead of failing the totals.
-    async let volumePlans = try? await fetchUnfinishedPlans(start: 0, limit: 1, token: token).total
-    async let combinedPlans = unfinishedCombinedTotal(token: token)
-    let combinedTotal = await combinedPlans
-    let unfinished = await volumePlans.flatMap { volumes in combinedTotal.map { volumes + $0 } }
-    var totals = try await [
+    return try await [
       "volume": volume.total, "publisher": publisher.total, "studio": studio.total,
       "person": person.total, "license": license.total,
     ]
-    totals[unfinishedTabType] = unfinished
-    return totals
   }
 
   /// One entry's outcome in a bulk-create response - success/id for a created record, or an
