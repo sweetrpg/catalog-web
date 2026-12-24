@@ -612,5 +612,7 @@
   "combined_review.state_rejected": "Rejected",
   "combined_review.state_withdrawn": "Withdrawn",
   "combined_review.err_modeRequired": "Nothing from at least one submission would be applied. Choose what happens to each one marked below, then apply again. Nothing has changed.",
-  "combined_review.mode_required": "Nothing from this submission would be applied. Choose what happens to it."
+  "combined_review.mode_required": "Nothing from this submission would be applied. Choose what happens to it.",
+  "combined_review.state_live": "Live",
+  "combined_review.state_partially_accepted": "Partly accepted"
 }
