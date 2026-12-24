@@ -119,9 +119,6 @@ struct CombinedReviewController: RouteCollection {
       return try await rendered(CombinedPageState(form: form, error: .stale, markNew: true))
     case .failed(let failure):
       return try await rendered(CombinedPageState(form: form, error: failure))
-    case .modeRequired(let versions):
-      return try await rendered(
-        CombinedPageState(form: form, error: .modeRequired, modeRequired: Set(versions)))
     }
   }
 
@@ -184,7 +181,9 @@ struct CombinedReviewController: RouteCollection {
     case .preview(let preview):
       return try await render(
         req, target: target, view: view, meta: meta,
-        state: CombinedPageState(form: form, preview: preview, fingerprint: fingerprint))
+        state: CombinedPageState(
+          form: form, modeRequired: Set(preview.versionsNeedingMode), preview: preview,
+          fingerprint: fingerprint))
     case .signInRequired:
       return req.redirect(to: meta.loginURL)
     case .failed(.notFound):

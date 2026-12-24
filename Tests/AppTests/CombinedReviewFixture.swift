@@ -67,6 +67,7 @@ extension CombinedReviewFixture {
     dropGet: Bool = false,
     body: String? = nil, post: FakePost = FakePost(),
     preview: FakePost = FakePost(body: combinedPreviewJSON),
+    previewFor: (@Sendable (String) -> FakePost)? = nil,
     _ test: (Application, NIOLockedValueBox<[FakeSeen]>) async throws -> Void
   ) async throws {
     I18n.ensureLoaded()
@@ -102,6 +103,7 @@ extension CombinedReviewFixture {
             authorization: req.headers.bearerAuthorization?.token,
             body: req.body.string ?? ""))
       }
+      let preview = previewFor?(req.body.string ?? "") ?? preview
       if preview.drop { return Self.dropped() }
       return Response(
         status: preview.status, headers: ["content-type": "application/json"],
