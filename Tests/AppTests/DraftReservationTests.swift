@@ -7,7 +7,7 @@ import VaporTesting
 @testable import App
 
 /// A value of any encodable type, for building JSON bodies in tests.
-private struct AnyEncodable: Encodable {
+struct AnyEncodable: Encodable, @unchecked Sendable {
   private let encodeValue: (Encoder) throws -> Void
   init<T: Encodable>(_ value: T) { encodeValue = { try value.encode(to: $0) } }
   func encode(to encoder: Encoder) throws { try encodeValue(encoder) }
@@ -26,6 +26,7 @@ struct DraftReservationTests {
     var status: HTTPStatus = .ok
     var body = #"{"required":true,"id":"drf-1","recordId":"new"}"#
     var drop = false
+    var delay: Duration = .zero
   }
 
   private func withFake(
@@ -92,6 +93,7 @@ struct DraftReservationTests {
             method: "PUT", path: req.url.path,
             authorization: req.headers.bearerAuthorization?.token, body: ""))
       }
+      if renew.delay > .zero { try? await Task.sleep(for: renew.delay) }
       if renew.drop { return Self.dropped() }
       return Response(
         status: renew.status, headers: ["content-type": "application/json"],
@@ -427,6 +429,7 @@ struct DraftReservationTests {
       .POST, "volumes/new/edit/session/fields",
       beforeRequest: { try $0.content.encode(["title": "x"], as: .json) },
       afterResponse: { status = $0.status })
+    await app.draftRenewals.drain()
     return status
   }
 
@@ -807,49 +810,148 @@ struct DraftReservationTests {
     }
   }
 
-  @Test("lists over their web limits are refused, and the limits themselves are accepted")
-  func listLimits() async throws {
+  private static func ids(_ n: Int) -> [String] { (0..<n).map { "id\($0)" } }
+  private static func text(_ n: Int, _ c: Character = "x") -> String {
+    String(repeating: c, count: n)
+  }
+
+  /// Every limit: the path, the body, and whether it is accepted.
+  private static let limitCases: [(String, [String: AnyEncodable], HTTPStatus)] = [
+    ("fields", ["title": AnyEncodable(text(300))], .noContent),
+    ("fields", ["title": AnyEncodable(text(301))], .unprocessableEntity),
+    ("fields", ["description": AnyEncodable(text(20_000))], .noContent),
+    ("fields", ["description": AnyEncodable(text(20_001))], .unprocessableEntity),
+    ("fields", ["notes": AnyEncodable(text(20_000))], .noContent),
+    ("fields", ["notes": AnyEncodable(text(20_001))], .unprocessableEntity),
+    ("fields", ["tags": AnyEncodable(ids(50))], .noContent),
+    ("fields", ["tags": AnyEncodable(ids(51))], .unprocessableEntity),
+    ("fields", ["tags": AnyEncodable([text(64)])], .noContent),
+    ("fields", ["tags": AnyEncodable([text(65)])], .unprocessableEntity),
+    ("associations", ["publisherIds": AnyEncodable(ids(100))], .noContent),
+    ("associations", ["publisherIds": AnyEncodable(ids(101))], .unprocessableEntity),
+    ("associations", ["licenseIds": AnyEncodable(ids(101))], .unprocessableEntity),
+    (
+      "credits",
+      [
+        "credits": AnyEncodable(
+          Array(repeating: ["personId": "p", "contributionType": "A"], count: 200))
+      ],
+      .noContent
+    ),
+    (
+      "credits",
+      [
+        "credits": AnyEncodable(
+          Array(repeating: ["personId": "p", "contributionType": "A"], count: 201))
+      ],
+      .unprocessableEntity
+    ),
+    (
+      "properties",
+      ["properties": AnyEncodable([["name": text(100), "value": text(1_000), "kind": "string"]])],
+      .noContent
+    ),
+    (
+      "properties",
+      ["properties": AnyEncodable([["name": text(101), "value": "v", "kind": "string"]])],
+      .unprocessableEntity
+    ),
+    (
+      "properties",
+      ["properties": AnyEncodable([["name": "n", "value": text(1_001), "kind": "string"]])],
+      .unprocessableEntity
+    ),
+    (
+      "properties",
+      [
+        "properties": AnyEncodable(
+          Array(repeating: ["name": "n", "value": "v", "kind": "string"], count: 101))
+      ],
+      .unprocessableEntity
+    ),
+  ]
+
+  @Test("each web limit is accepted at its maximum and refused one past it", arguments: limitCases)
+  func limits(path: String, body: [String: AnyEncodable], expected: HTTPStatus) async throws {
     try await withFake { app, _ in
       try register(app, roles: ["editor"])
-      let many: (Int) -> [String] = { n in (0..<n).map { "id\($0)" } }
+      let (status, _) = try await post(app, path, body)
+      #expect(status == expected)
+    }
+  }
+
+  @Test("lengths count Unicode scalars, so a family emoji or stacked accents count as several")
+  func limitsCountScalars() async throws {
+    let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}"  // 7 scalars
+    let accented = "e\u{301}"  // 2 scalars
+    let atMax = String(repeating: family, count: 42) + String(repeating: "a", count: 6)
+    #expect(atMax.unicodeScalars.count == 300 && atMax.count == 48)
+    let accentedMax = String(repeating: accented, count: 150)
+    #expect(accentedMax.unicodeScalars.count == 300 && accentedMax.count == 150)
+    try await withFake { app, _ in
+      try register(app, roles: ["editor"])
+      #expect(try await post(app, "fields", ["title": AnyEncodable(atMax)]).0 == .noContent)
       #expect(
-        try await post(app, "fields", ["tags": AnyEncodable(many(51))]).0 == .unprocessableEntity)
-      #expect(
-        try await post(app, "fields", ["tags": AnyEncodable([String(repeating: "x", count: 65)])]).0
+        try await post(app, "fields", ["title": AnyEncodable(atMax + "a")]).0
           == .unprocessableEntity)
+      #expect(try await post(app, "fields", ["title": AnyEncodable(accentedMax)]).0 == .noContent)
       #expect(
-        try await post(app, "associations", ["publisherIds": AnyEncodable(many(101))]).0
+        try await post(app, "fields", ["title": AnyEncodable(accentedMax + accented)]).0
           == .unprocessableEntity)
-      #expect(
-        try await post(app, "samples", ["sampleAssetIds": AnyEncodable(many(101))]).0
-          == .unprocessableEntity)
-      #expect(
-        try await post(
-          app, "credits",
-          [
-            "credits": AnyEncodable(
-              Array(repeating: ["personId": "p", "contributionType": "Author"], count: 201))
-          ]
-        ).0
-          == .unprocessableEntity)
-      let longProperty = [
-        "name": "n", "value": String(repeating: "v", count: 1001), "kind": "string",
-      ]
-      #expect(
-        try await post(app, "properties", ["properties": AnyEncodable([longProperty])]).0
-          == .unprocessableEntity)
-      // Exactly at the limits is fine.
-      #expect(
-        try await post(
-          app, "fields",
-          [
-            "title": AnyEncodable(String(repeating: "t", count: 300)),
-            "tags": AnyEncodable(many(50)),
-          ]
-        ).0 == .noContent)
-      #expect(
-        try await post(app, "associations", ["publisherIds": AnyEncodable(many(100))]).0
-          == .noContent)
+    }
+  }
+
+  @Test("the edit form's submit applies the same limits and writes and sends nothing when over")
+  func submitEditLimits() async throws {
+    try await withFake { app, seen in
+      try registerEdit(app, roles: ["editor"])
+      try register(app, roles: ["editor"])
+      store(app, reservation: nil, recordID: "vol-1")
+      try await app.testing().test(
+        .POST, "volumes/vol-1/edit",
+        beforeRequest: {
+          try $0.content.encode(
+            ["title": Self.text(301), "description": "", "notes": ""], as: .urlEncodedForm)
+        },
+        afterResponse: {
+          #expect($0.status == .unprocessableEntity)
+          #expect($0.body.string.contains("The title is longer than 300"))
+        })
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+  }
+
+  @Test("a renewal that hangs never slows the save")
+  func slowRenewalDoesNotDelaySave() async throws {
+    try await withFake(renew: Reply(body: "{}", delay: .seconds(5))) { app, seen in
+      try register(app, roles: ["submitter"])
+      store(app, reservation: "drf-1")
+      let started = ContinuousClock.now
+      var status = HTTPStatus.ok
+      try await app.testing().test(
+        .POST, "volumes/new/edit/session/fields",
+        beforeRequest: { try $0.content.encode(["title": "x"], as: .json) },
+        afterResponse: { status = $0.status })
+      #expect(status == .noContent)
+      #expect(ContinuousClock.now - started < .seconds(2))
+      await app.draftRenewals.drain()
+      #expect(methods(seen) == ["PUT /volume-drafts/drf-1/renew"])
+    }
+  }
+
+  @Test("saves renew a draft once per interval, and a failed renewal is tried again")
+  func renewalsAreThrottled() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["submitter"])
+      store(app, reservation: "drf-1")
+      for _ in 0..<3 { _ = try await save(app) }
+      #expect(methods(seen) == ["PUT /volume-drafts/drf-1/renew"])
+    }
+    try await withFake(renew: Reply(status: .internalServerError, body: "{}")) { app, seen in
+      try register(app, roles: ["submitter"])
+      store(app, reservation: "drf-1")
+      for _ in 0..<2 { _ = try await save(app) }
+      #expect(methods(seen).count == 2)
     }
   }
 

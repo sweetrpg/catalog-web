@@ -1,6 +1,7 @@
 import Vapor
 
-/// How much of each field a draft may hold. These are this app's own limits, chosen so a saved
+/// How much of each field a draft may hold. Lengths count Unicode scalars (what Go calls runes),
+/// so a sequence that shows as one character can still count as several. These are this app's own limits, chosen so a saved
 /// session stays small; catalog-api has none today and may adopt the same numbers later. A value
 /// over a limit is refused whole, never cut, so nothing a user typed is silently lost.
 enum WebLimits {
@@ -27,7 +28,8 @@ enum WebLimits {
   }
 
   private static func long(_ field: String, _ value: String?, _ limit: Int) -> Failure? {
-    (value?.count ?? 0) > limit ? Failure(field: field, kind: .tooLong, limit: limit) : nil
+    (value?.unicodeScalars.count ?? 0) > limit
+      ? Failure(field: field, kind: .tooLong, limit: limit) : nil
   }
 
   private static func many(_ field: String, _ count: Int?, _ limit: Int) -> Failure? {
@@ -55,8 +57,6 @@ enum WebLimits {
           ?? long("properties", $0.value, propertyValueRunes)
       }.first
   }
-
-  static func samples(count: Int) -> Failure? { many("samples", count, ids) }
 }
 
 extension Request {

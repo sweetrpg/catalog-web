@@ -241,7 +241,7 @@
   "volume_new.description_label": "Description",
   "volume_new.notes_label": "Notes",
   "volume_new.draft_saved": "Draft saved",
-  "volume_new.draft_not_saved": "Draft not saved. Your changes are still on this page.",
+  "volume_new.draft_not_saved": "Draft not saved. Your changes are still on this page. If a field is very long, shorten it, then try again.",
   "volume_new.drafts_unavailable": "Drafts and uploads are unavailable right now. You can still submit this form.",
   "volume_new.discard": "Discard draft",
   "volume_new.title_label": "Title",
@@ -684,7 +684,6 @@
   "draft.field_properties": "The properties",
   "draft.field_credits": "The credits",
   "draft.field_associations": "The linked records",
-  "draft.field_samples": "The sample images",
   "volume_new.err_too_big": "Something you entered is too long, or a list has too many entries. Shorten it and submit again. Nothing was created.",
   "combined_review.preview_state_needs_mode": "Nothing from it would be applied: choose what happens to it"
 }

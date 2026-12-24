@@ -188,10 +188,9 @@ struct EditSessionStore {
       throw error
     }
     if let token, !session.slotJustTaken, let draftID = session.reservationId {
-      let client = request.catalogAPI
-      _ = await withTimeout(.seconds(3)) {
-        await client.renewVolumeDraft(id: draftID, token: token)
-      }
+      request.application.draftRenewals.renew(
+        draftID: draftID, token: token, client: request.application.client,
+        baseURL: request.backendConfig.catalogAPIURL, logger: request.application.logger)
     }
   }
 

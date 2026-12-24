@@ -1,0 +1,75 @@
+import Foundation
+import NIOConcurrencyHelpers
+import Vapor
+
+/// Restarts a draft slot's expiry after a save, off the request: a save never waits for it and a
+/// renewal that hangs or fails changes nothing for the user. Nothing here holds a `Request`; the
+/// work uses the application's long-lived client and logger. One renewal per draft is sent in
+/// each interval, since a form autosaves on every field change and the slot lasts days.
+final class DraftRenewals: Sendable {
+  /// Seconds between renewals of one draft.
+  static let interval: TimeInterval = 600
+  /// How long a renewal may take before it is given up on.
+  static let timeout: Duration = .seconds(3)
+
+  private struct State {
+    var lastStarted: [String: Date] = [:]
+    var pending: [UUID: Task<Void, Never>] = [:]
+  }
+
+  private let state = NIOLockedValueBox(State())
+
+  /// Starts a renewal of `draftID` unless one was started in the last `interval`. A renewal that
+  /// does not succeed clears that, so the next save tries again.
+  func renew(
+    draftID: String, token: String, client: Client, baseURL: String, logger: Logger,
+    now: Date = Date()
+  ) {
+    guard isValidRecordID(draftID) else { return }
+    let due = state.withLockedValue { state -> Bool in
+      if let last = state.lastStarted[draftID], now.timeIntervalSince(last) < Self.interval {
+        return false
+      }
+      state.lastStarted[draftID] = now
+      return true
+    }
+    guard due else { return }
+    let id = UUID()
+    let task = Task { [state] in
+      let renewed =
+        await withTimeout(Self.timeout) {
+          let response = try await client.put(
+            URI(string: "\(baseURL)/volume-drafts/\(draftID)/renew")
+          ) { $0.headers.bearerAuthorization = BearerAuthorization(token: token) }
+          return response.status == .ok
+        } ?? false
+      if !renewed {
+        logger.warning("renew-volume-draft: not renewed", metadata: ["draftID": "\(draftID)"])
+      }
+      state.withLockedValue { state in
+        if !renewed { state.lastStarted[draftID] = nil }
+        state.pending[id] = nil
+      }
+    }
+    state.withLockedValue { $0.pending[id] = task }
+  }
+
+  /// Waits for every renewal in flight. Tests use this; the app never needs to.
+  func drain() async {
+    let tasks = state.withLockedValue { Array($0.pending.values) }
+    for task in tasks { await task.value }
+  }
+}
+
+extension Application {
+  private struct DraftRenewalsKey: StorageKey {
+    typealias Value = DraftRenewals
+  }
+
+  var draftRenewals: DraftRenewals {
+    if let existing = storage[DraftRenewalsKey.self] { return existing }
+    let created = DraftRenewals()
+    storage[DraftRenewalsKey.self] = created
+    return created
+  }
+}

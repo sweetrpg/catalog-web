@@ -722,15 +722,20 @@ struct VolumesController: RouteCollection {
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
         throw Abort(.badRequest, reason: "No in-flight edit session for this volume")
       }
+      let tagNames = input.tags.map { tags in
+        tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+          .filter { !$0.isEmpty }
+      }
+      // The same limits as the autosaves: an over-long value is refused whole, with nothing
+      // written. A volume that already holds one (it predates the limits) is only refused if
+      // this form still sends it, and the message names the field to shorten.
+      try req.enforce(
+        WebLimits.fields(
+          title: input.title, description: input.description, notes: input.notes, tags: tagNames))
       session.fields["title"] = .string(input.title)
       session.fields["description"] = .string(input.description)
       session.fields["notes"] = .string(input.notes)
-      if let tags = input.tags {
-        let names = tags.split(separator: ",").map {
-          $0.trimmingCharacters(in: .whitespaces)
-        }.filter { !$0.isEmpty }
-        session.fields["tags"] = .stringArray(names)
-      }
+      if let tagNames { session.fields["tags"] = .stringArray(tagNames) }
       session.updatedAt = Date()
       try await req.editSessions.save(session, for: user)
 
@@ -1055,7 +1060,6 @@ struct VolumesController: RouteCollection {
       try await attachDraftToFirstSave(req: req, user: user, stored: stored, session: &session)
 
       let input = try req.content.decode(AutosaveSamplesInput.self)
-      try req.enforce(WebLimits.samples(count: input.sampleAssetIds.count))
       let owner = sanitizedAssetUserID(user.sub)
       guard input.sampleAssetIds.count <= maxStagedSamples,
         input.sampleAssetIds.allSatisfy({ isOwnedStagedID($0, owner: owner, allowBare: false) })
