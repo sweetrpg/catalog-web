@@ -40,7 +40,7 @@ struct MySubmissionsController: RouteCollection {
     }
   }
 
-  /// Withdraws or pulls back one of the caller's submissions. A failure shows the page again with
+  /// Withdraws, pulls back, or resubmits one of the caller's submissions. A failure shows the page again with
   /// the reason, answered 422 so the ingress keeps the page.
   func act(_ action: SubmissionAction, req: Request) async throws -> Response {
     try await withSpan("my-submissions-\(action.rawValue)") { _ in

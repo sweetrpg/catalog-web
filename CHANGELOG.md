@@ -1,4 +1,22 @@
 
+## 0.59.0 - 2026-12-23
+
+### Added
+- Withdraw a waiting or returned submission
+- Pull back a waiting submission
+- Resubmit a returned entity submission unchanged
+- Edit and resubmit a returned volume
+
+
+### Fixed
+- Harden withdraw and test the real route
+- Lock the locale tables and drop badge counts after an action
+- Word the dialogs for both gating modes and report a rate limit
+- Refuse volume resubmit and give resubmit its own 409 wording
+- Neutral wording for a refused resubmit
+
+
+
 ## 0.58.1 - 2026-12-23
 
 ### Fixed

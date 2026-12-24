@@ -51,8 +51,9 @@ extension CatalogAPIClientService {
       )
       let response = try await req.client.post(uri) {
         $0.headers.bearerAuthorization = BearerAuthorization(token: token)
-        if action == .resubmit {
-          // An empty change set: the same fields go back to review.
+        if action == .resubmit, type != "volume" {
+          // An empty change set: the same fields go back to review. A volume's changes are
+          // its edit session, which catalog-api reads itself.
           $0.headers.contentType = .json
           $0.body = ByteBuffer(string: "{}")
         }
