@@ -638,7 +638,7 @@
   "my_submissions.outcome_replaced": "Replaced by another value",
   "my_submissions.outcome_not_applied": "Not applied",
   "my_submissions.outcome_resulting": "Resulting version: {version}",
-  "my_submissions.outcome_empty": "No detailed result is recorded for this submission.",
+  "my_submissions.outcome_empty": "This submission was decided without a combined review, so there is no detailed result to show.",
   "my_submissions.outcome_col_outcome": "Outcome",
   "my_submissions.outcome_col_result": "Result"
 }

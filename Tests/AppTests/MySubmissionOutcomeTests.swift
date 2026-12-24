@@ -109,7 +109,7 @@ struct MySubmissionOutcomeTests {
       try register(app, roles: ["submitter"])
       try await app.testing().test(.GET, path) { res in
         #expect(res.status == .ok)
-        #expect(res.body.string.contains("No detailed result is recorded"))
+        #expect(res.body.string.contains("decided without a combined review"))
       }
     }
   }
@@ -122,7 +122,7 @@ struct MySubmissionOutcomeTests {
         try await app.testing().test(.GET, path) { res in
           #expect(res.status == .ok)
           #expect(res.body.string.contains("could not be loaded"))
-          #expect(!res.body.string.contains("No detailed result"))
+          #expect(!res.body.string.contains("decided without a combined review"))
         }
       }
     }
