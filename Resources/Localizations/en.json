@@ -627,5 +627,18 @@
   "combined_review.err_modeMissing": "A submission needs a return or remove choice. Choose one for each submission, then apply again. Nothing has changed.",
   "combined_review.err_unreadable": "The record could not be read, so your decision was not checked or sent. Nothing has changed. Reload the review and decide again.",
   "combined_review.reload": "Reload the review",
-  "review_queue.notice_combined_gone": "That record has no edits waiting for review. If you just applied a decision, it went through."
+  "review_queue.notice_combined_gone": "That record has no edits waiting for review. If you just applied a decision, it went through.",
+  "my_submissions.view_result": "View result",
+  "my_submissions.outcome_back": "Back to my submissions",
+  "my_submissions.outcome_section": "Result of your submission",
+  "my_submissions.outcome_load_failed": "The result could not be loaded. Nothing has changed. Try again later.",
+  "my_submissions.outcome_comment": "Comment from the reviewer",
+  "my_submissions.outcome_col_proposed": "What you proposed",
+  "my_submissions.outcome_applied": "Applied",
+  "my_submissions.outcome_replaced": "Replaced by another value",
+  "my_submissions.outcome_not_applied": "Not applied",
+  "my_submissions.outcome_resulting": "Resulting version: {version}",
+  "my_submissions.outcome_empty": "No detailed result is recorded for this submission.",
+  "my_submissions.outcome_col_outcome": "Outcome",
+  "my_submissions.outcome_col_result": "Result"
 }
