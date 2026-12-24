@@ -28,12 +28,29 @@ struct CombinedReviewTests {
     """
 
   private struct Seen {
+    let method: String
     let path: String
     let authorization: String?
+    let body: String
+  }
+
+  private struct Post {
+    var status: HTTPStatus = .ok
+    var body = #"{"version":5}"#
+    /// Closes the connection mid-response.
+    var drop = false
+  }
+
+  private static func dropped() -> Response {
+    Response(
+      status: .ok, headers: ["content-length": "100"],
+      body: .init(stream: { writer in _ = writer.write(.error(Abort(.internalServerError))) }))
   }
 
   private func withFake(
-    status: HTTPStatus = .ok, body: String? = nil,
+    status: HTTPStatus = .ok, gets: [HTTPStatus]? = nil, bodies: [String]? = nil,
+    dropGet: Bool = false,
+    body: String? = nil, post: Post = Post(),
     _ test: (Application, NIOLockedValueBox<[Seen]>) async throws -> Void
   ) async throws {
     I18n.ensureLoaded()
@@ -42,12 +59,37 @@ struct CombinedReviewTests {
     fake.http.server.configuration.hostname = "127.0.0.1"
     fake.http.server.configuration.port = 0
     let payload = body ?? viewJSON
+    let getCount = NIOLockedValueBox(0)
     fake.get(":plural", ":id", "review") { req async -> Response in
-      seen.withLockedValue {
-        $0.append(Seen(path: req.url.path, authorization: req.headers.bearerAuthorization?.token))
+      let call = getCount.withLockedValue { count -> Int in
+        defer { count += 1 }
+        return count
       }
+      let status = gets.map { $0[min(call, $0.count - 1)] } ?? status
+      let payload = bodies.map { $0[min(call, $0.count - 1)] } ?? payload
+      seen.withLockedValue {
+        $0.append(
+          Seen(
+            method: "GET", path: req.url.path,
+            authorization: req.headers.bearerAuthorization?.token,
+            body: ""))
+      }
+      if dropGet { return Self.dropped() }
       return Response(
         status: status, headers: ["content-type": "application/json"], body: .init(string: payload))
+    }
+    fake.post(":plural", ":id", "review") { req async -> Response in
+      seen.withLockedValue {
+        $0.append(
+          Seen(
+            method: "POST", path: req.url.path,
+            authorization: req.headers.bearerAuthorization?.token,
+            body: req.body.string ?? ""))
+      }
+      if post.drop { return Self.dropped() }
+      return Response(
+        status: post.status, headers: ["content-type": "application/json"],
+        body: .init(string: post.body))
     }
     do { try await fake.startup() } catch {
       try? await fake.asyncShutdown()
@@ -102,7 +144,7 @@ struct CombinedReviewTests {
         let v5 = try #require(body.range(of: "Version 5: "))
         let v6 = try #require(body.range(of: "Version 6: "))
         #expect(v5.lowerBound < v6.lowerBound)
-        #expect(!body.contains("type=\"radio\""))
+        #expect(body.contains("Keep the current value"))
       }
       let call = seen.withLockedValue { $0.first }
       #expect(call?.path == "/volumes/vol-1/review")
@@ -180,6 +222,197 @@ struct CombinedReviewTests {
         == "person: p1, role: Author")
   }
 
+  // MARK: deciding
+
+  private var view: CombinedReviewView {
+    get throws { try JSONDecoder().decode(CombinedReviewView.self, from: Data(viewJSON.utf8)) }
+  }
+
+  /// A complete form for `viewJSON`: slot `i` takes `options[i]`.
+  private func completeForm(
+    token: String = "abc", options: [Int] = [1, -1, 0, 0], modes: [String: String] = [:]
+  ) throws -> [String: String] {
+    var form = ["token": token, "decision_person_per-1": "publish", "entry_person_per-1": "1"]
+    for (index, slot) in try view.slots.enumerated() {
+      form["sig_\(index)"] = slotSignature(slot)
+      form["c_\(index)"] = "\(options[index])"
+    }
+    for (name, value) in modes { form[name] = value }
+    return form
+  }
+
+  private func submit(
+    _ app: Application, form: [String: String], after: (TestingHTTPResponse) async throws -> Void
+  ) async throws {
+    try await app.testing().test(
+      .POST, "review-queue/volume/vol-1/combined",
+      beforeRequest: { try $0.content.encode(form, as: .urlEncodedForm) },
+      afterResponse: { try await after($0) })
+  }
+
+  @Test("a complete form posts one decision with the token, choices, modes, notes, and entries")
+  func decides() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      app.memoryCache = NIOLockedValueBox([:])
+      app.get("seed") { req async -> String in
+        await req.cacheService.set(
+          "catalog:review-queue-totals", value: ["volume": 3], ttlSeconds: 60)
+        return "ok"
+      }
+      app.get("totals") { req async -> String in
+        let totals: [String: Int]? = await req.cacheService.get("catalog:review-queue-totals")
+        return totals == nil ? "gone" : "kept"
+      }
+      try await app.testing().test(.GET, "seed") { _ in }
+      var form = try completeForm(modes: ["m_6": "return", "m_99": "remove", "m_5": "bogus"])
+      form["n_6"] = "  Needs a clearer title  "
+      try await submit(app, form: form) { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location) == "/review-queue?type=volume")
+      }
+      let post = try #require(seen.withLockedValue { $0.last })
+      #expect(post.method == "POST" && post.path == "/volumes/vol-1/review")
+      #expect(post.authorization == "tok-9")
+      let sent = try JSONDecoder().decode(CombinedDecisionBody.self, from: Data(post.body.utf8))
+      #expect(sent.token == "abc")
+      #expect(
+        sent.choices == [
+          CombinedChoiceBody(field: "title", key: nil, option: 1),
+          CombinedChoiceBody(field: "publisher_ids", key: "pub-9", option: -1),
+          CombinedChoiceBody(field: "tags", key: "horror", option: 0),
+          CombinedChoiceBody(field: "zzz_unknown", key: nil, option: 0),
+        ])
+      #expect(sent.modes == ["6": "return"])
+      #expect(sent.notes == ["6": "Needs a clearer title"])
+      #expect(
+        sent.decisions == [
+          EntryDecision(type: "person", id: "per-1", decision: "publish", comment: nil)
+        ])
+      try await app.testing().test(.GET, "totals") { #expect($0.body.string == "gone") }
+    }
+  }
+
+  @Test("a field with no choice re-renders as 422 with the other choices kept and posts nothing")
+  func missingChoice() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      var form = try completeForm()
+      form["c_2"] = nil
+      try await submit(app, form: form) { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains("Choose a value for every field"))
+        #expect(res.body.string.contains("name=\"c_0\" value=\"1\" required checked"))
+      }
+      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+    }
+  }
+
+  @Test("an entry with no decision re-renders as 422 and posts nothing")
+  func missingEntryDecision() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      var form = try completeForm()
+      form["decision_person_per-1"] = nil
+      try await submit(app, form: form) { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains("every new entry"))
+      }
+      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+    }
+  }
+
+  @Test("a form from an older token reloads, keeps matching choices, and marks the rest new")
+  func staleToken() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      var form = try completeForm(token: "old")
+      form["sig_3"] = "gone"
+      try await submit(app, form: form) { res in
+        #expect(res.status == .unprocessableEntity)
+        let body = res.body.string
+        #expect(body.contains("changed since the page loaded"))
+        #expect(body.contains("name=\"c_0\" value=\"1\" required checked"))
+        #expect(body.contains("New since you opened this page"))
+      }
+      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+    }
+  }
+
+  @Test(
+    "catalog-api refusals re-render as 422 with their own message",
+    arguments: [
+      (HTTPStatus.conflict, "changed since the page loaded"),
+      (.badRequest, "needs a return or remove choice"),
+      (.forbidden, "review this record"),
+      (.internalServerError, "could not complete"),
+    ])
+  func refusals(status: HTTPStatus, message: String) async throws {
+    try await withFake(post: Post(status: status, body: #"{"error":"x"}"#)) { app, _ in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm()) { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains(message))
+      }
+    }
+  }
+
+  @Test("a rejected token sends the reviewer to sign in")
+  func signIn() async throws {
+    try await withFake(post: Post(status: .unauthorized, body: "{}")) { app, _ in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm()) { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location)?.hasPrefix("/auth/login?return_to=") == true)
+      }
+    }
+  }
+
+  @Test("a decision whose credits are incomplete returns to the record's review page")
+  func creditsIncomplete() async throws {
+    try await withFake(post: Post(body: #"{"version":5,"creditsIncomplete":true}"#)) { app, _ in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm()) { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location) == "/review-queue/volume/vol-1/combined")
+      }
+    }
+  }
+
+  @Test("posting as a non-reviewer or an anonymous visitor reaches no API")
+  func postAccess() async throws {
+    for (roles, expected) in [(["submitter"], HTTPStatus.forbidden), (nil, .seeOther)] {
+      try await withFake { app, seen in
+        try register(app, roles: roles)
+        try await submit(app, form: try completeForm()) { #expect($0.status == expected) }
+        #expect(seen.withLockedValue { $0.isEmpty })
+      }
+    }
+  }
+
+  @Test("a submission's mode and note come from the form, and only for known versions")
+  func formParsing() throws {
+    var raw = [
+      "token": "t", "m_5": "remove", "m_6": "keep", "n_5": String(repeating: "x", count: 3000),
+    ]
+    raw["sig_0"] = "a"
+    raw["c_0"] = "2"
+    raw["sig_1"] = "b"
+    raw["c_1"] = "-5"
+    let form = CombinedForm(raw)
+    #expect(form.modes == [5: "remove"])
+    #expect(form.notes[5]?.count == CombinedForm.maxNoteLength)
+    #expect(form.choices == ["a": 2])
+    #expect(form.signatures == ["a", "b"])
+  }
+
+  @Test("a slot's signature changes with its options")
+  func signatures() throws {
+    let slots = try view.slots
+    #expect(Set(slots.map(slotSignature)).count == slots.count)
+    #expect(slotSignature(slots[0]) == slotSignature(slots[0]))
+  }
+
   @Test("null lists, a missing token, and missing flags still render")
   func nullsAndMissing() async throws {
     let json = """
@@ -225,17 +458,7 @@ struct CombinedReviewTests {
         #expect(body.contains("Cover image") && body.contains("stg-9"))
         #expect(body.contains("Sample images") && body.contains("stg-1, stg-2"))
         #expect(body.contains("titles: not a list"))
-        #expect(body.contains(">7"))
-      }
-    }
-  }
-
-  @Test("the review token never reaches the page")
-  func tokenHidden() async throws {
-    try await withFake { app, _ in
-      try register(app, roles: ["editor"])
-      try await app.testing().test(.GET, "review-queue/volume/vol-1/combined") {
-        #expect(!$0.body.string.contains("\"abc\"") && !$0.body.string.contains("value=\"abc"))
+        #expect(body.contains("> 7 <span"))
       }
     }
   }
@@ -253,6 +476,242 @@ struct CombinedReviewTests {
       try register(app, roles: nil)
       try await app.testing().test(.GET, "review-queue/book/a.b/combined") {
         #expect($0.status == .seeOther)
+      }
+    }
+  }
+
+  @Test("a submission that ends with nothing applied needs a mode before anything is posted")
+  func modeRequired() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      let none = try completeForm(options: [-1, -1, -1, -1])
+      try await submit(app, form: none) { res in
+        #expect(res.status == .unprocessableEntity)
+        let body = res.body.string
+        #expect(body.contains("Nothing from at least one submission"))
+        #expect(body.contains("Nothing from this submission would be applied"))
+        #expect(body.contains("name=\"m_5\" value=\"return\" required"))
+      }
+      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+      try await submit(
+        app,
+        form: try completeForm(
+          options: [-1, -1, -1, -1], modes: ["m_5": "return", "m_6": "remove"])
+      ) {
+        #expect($0.status == .seeOther)
+      }
+      let post = try #require(seen.withLockedValue { $0.last })
+      let sent = try JSONDecoder().decode(CombinedDecisionBody.self, from: Data(post.body.utf8))
+      #expect(sent.modes == ["5": "return", "6": "remove"])
+    }
+  }
+
+  @Test("which submissions end with nothing applied follows the kind of field")
+  func nothingApplied() throws {
+    let view = try self.view
+    func ended(_ options: [Int]) -> [Int] {
+      var choices: [String: Int] = [:]
+      for (slot, option) in zip(view.slots, options) { choices[slotSignature(slot)] = option }
+      return versionsWithNothingApplied(view, choices: choices)
+    }
+    #expect(ended([-1, -1, -1, -1]) == [5, 6])
+    #expect(ended([0, -1, -1, -1]) == [])
+    #expect(ended([-1, 0, -1, -1]) == [6])
+    #expect(ended([-1, -1, 0, -1]) == [5])
+    #expect(ended([-1, -1, -1, 0]) == [])
+  }
+
+  @Test("a record that has no edits waiting at submit goes back to the queue with a notice")
+  func preFetchGone() async throws {
+    try await withFake(gets: [.notFound]) { app, seen in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm()) { res in
+        #expect(res.status == .seeOther)
+        #expect(
+          res.headers.first(name: .location) == "/review-queue?type=volume&notice=combined_gone")
+      }
+      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+    }
+  }
+
+  @Test("an expired session at submit goes to sign in, not an error page")
+  func preFetchSignIn() async throws {
+    try await withFake(gets: [.unauthorized]) { app, seen in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm()) { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location)?.hasPrefix("/auth/login?return_to=") == true)
+      }
+      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+    }
+  }
+
+  @Test("a record that cannot be read at submit re-renders as 422 and posts nothing")
+  func preFetchFails() async throws {
+    for status in [HTTPStatus.internalServerError, .forbidden, .badGateway] {
+      try await withFake(gets: [status]) { app, seen in
+        try register(app, roles: ["editor"])
+        try await submit(app, form: try completeForm()) { res in
+          #expect(res.status == .unprocessableEntity)
+          #expect(res.body.string.contains("could not be read"))
+        }
+        #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+      }
+    }
+  }
+
+  @Test("a double submit lands on the queue both times, and the decision is posted once")
+  func doubleSubmit() async throws {
+    try await withFake(gets: [.ok, .notFound]) { app, seen in
+      try register(app, roles: ["editor"])
+      let form = try completeForm()
+      try await submit(app, form: form) {
+        #expect($0.headers.first(name: .location) == "/review-queue?type=volume")
+      }
+      try await submit(app, form: form) {
+        #expect($0.status == .seeOther)
+        #expect($0.headers.first(name: .location)?.contains("notice=combined_gone") == true)
+      }
+      #expect(seen.withLockedValue { $0.filter { $0.method == "POST" }.count } == 1)
+    }
+  }
+
+  @Test("a view with no token posts nothing")
+  func emptyToken() async throws {
+    let json = viewJSON.replacingOccurrences(of: #""token":"abc","#, with: "")
+    try await withFake(body: json) { app, seen in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm(token: "")) { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains("could not complete"))
+      }
+      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+    }
+  }
+
+  @Test("any 2xx from catalog-api counts as decided")
+  func anyTwoXX() async throws {
+    for status in [HTTPStatus.accepted, .noContent] {
+      try await withFake(post: Post(status: status, body: "")) { app, _ in
+        try register(app, roles: ["editor"])
+        try await submit(app, form: try completeForm()) { #expect($0.status == .seeOther) }
+      }
+    }
+  }
+
+  @Test("a repeated form field is not read as a stale form")
+  func duplicatedFields() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      var pairs = try completeForm().map { "\($0.key)=\($0.value)" }
+      pairs.append("token=abc")
+      var headers = HTTPHeaders()
+      headers.contentType = .urlEncodedForm
+      try await app.testing().test(
+        .POST, "review-queue/volume/vol-1/combined", headers: headers,
+        body: ByteBuffer(string: pairs.joined(separator: "&"))
+      ) { #expect($0.status == .seeOther) }
+      #expect(seen.withLockedValue { $0.contains { $0.method == "POST" } })
+    }
+  }
+
+  @Test("an entry comment longer than the form allows is cut before it is sent")
+  func entryCommentClamped() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      var form = try completeForm()
+      form["comment_person_per-1"] = String(repeating: "c", count: 900)
+      try await submit(app, form: form) { #expect($0.status == .seeOther) }
+      let post = try #require(seen.withLockedValue { $0.last })
+      let sent = try JSONDecoder().decode(CombinedDecisionBody.self, from: Data(post.body.utf8))
+      #expect(sent.decisions?.first?.comment?.count == CombinedForm.maxCommentLength)
+    }
+  }
+
+  @Test("the queue shows the already-decided notice only when one is set")
+  func queueNotice() async throws {
+    var bodies: [String] = []
+    try await withApp { app in
+      app.views.use(.leaf)
+      I18n.ensureLoaded()
+      app.get("q") { req async throws -> View in
+        let on = req.query[String.self, at: "on"] == "1"
+        let table = I18n.table(for: req)
+        return try await req.view.render(
+          "review-queue/list",
+          ReviewQueueContext(
+            type: "volume", typeLabel: "Volumes", tabs: [], items: [], hasItems: false,
+            loadFailed: false, retryURL: "",
+            pagination: makePagination(
+              totalCount: 0, page: 1, basePath: "", path: "/review-queue", query: [:]),
+            noticeMessage: on ? (table["review_queue.notice_combined_gone"] ?? "") : "",
+            hasNotice: on, user: nil, meta: await PageMeta.make(req)))
+      }
+      for flag in ["1", "0"] {
+        try await app.testing().test(.GET, "q?on=\(flag)") { bodies.append($0.body.string) }
+      }
+    }
+    #expect(bodies[0].contains("no edits waiting for review"))
+    #expect(!bodies[1].contains("no edits waiting for review"))
+  }
+
+  @Test("a concurrent submit that loses to another one lands on the queue with the notice")
+  func concurrentLoser() async throws {
+    for status in [HTTPStatus.notFound] {
+      try await withFake(gets: [.ok], post: Post(status: status, body: "{}")) { app, seen in
+        try register(app, roles: ["editor"])
+        try await submit(app, form: try completeForm()) { res in
+          #expect(res.status == .seeOther)
+          #expect(
+            res.headers.first(name: .location) == "/review-queue?type=volume&notice=combined_gone")
+        }
+        #expect(seen.withLockedValue { $0.contains { $0.method == "POST" } })
+      }
+    }
+  }
+
+  @Test("a read that drops the connection at submit shows the unreadable page and posts nothing")
+  func transportErrorOnRead() async throws {
+    try await withFake(dropGet: true) { app, seen in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm()) { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains("could not be read"))
+      }
+      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+    }
+  }
+
+  @Test("a post that drops the connection says the outcome is unknown and keeps the choices")
+  func transportErrorOnPost() async throws {
+    try await withFake(post: Post(drop: true)) { app, _ in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm()) { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains("may have been applied"))
+        #expect(res.body.string.contains("name=\"c_0\" value=\"1\" required checked"))
+      }
+    }
+  }
+
+  @Test("a 409 reloads the record as it is now, keeping unchanged choices and marking new ones")
+  func conflictShowsChangedRecord() async throws {
+    let changed =
+      viewJSON
+      .replacingOccurrences(of: #""token":"abc""#, with: #""token":"def""#)
+      .replacingOccurrences(of: "Rusthaven 2e", with: "Rusthaven Third")
+    try await withFake(bodies: [viewJSON, changed], post: Post(status: .conflict, body: "{}")) {
+      app, _ in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm()) { res in
+        #expect(res.status == .unprocessableEntity)
+        let body = res.body.string
+        #expect(body.contains("Rusthaven Third"))
+        #expect(!body.contains("Rusthaven 2e"))
+        #expect(body.contains("value=\"def\""))
+        #expect(body.contains("New since you opened this page"))
+        #expect(body.contains("name=\"c_1\" value=\"-1\" required checked"))
+        #expect(!body.contains("name=\"c_0\" value=\"1\" required checked"))
       }
     }
   }
