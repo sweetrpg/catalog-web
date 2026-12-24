@@ -37,10 +37,20 @@ struct CombinedReviewTests {
   private struct Post {
     var status: HTTPStatus = .ok
     var body = #"{"version":5}"#
+    /// Closes the connection mid-response.
+    var drop = false
+  }
+
+  private static func dropped() -> Response {
+    Response(
+      status: .ok, headers: ["content-length": "100"],
+      body: .init(stream: { writer in _ = writer.write(.error(Abort(.internalServerError))) }))
   }
 
   private func withFake(
-    status: HTTPStatus = .ok, gets: [HTTPStatus]? = nil, body: String? = nil, post: Post = Post(),
+    status: HTTPStatus = .ok, gets: [HTTPStatus]? = nil, bodies: [String]? = nil,
+    dropGet: Bool = false,
+    body: String? = nil, post: Post = Post(),
     _ test: (Application, NIOLockedValueBox<[Seen]>) async throws -> Void
   ) async throws {
     I18n.ensureLoaded()
@@ -51,11 +61,12 @@ struct CombinedReviewTests {
     let payload = body ?? viewJSON
     let getCount = NIOLockedValueBox(0)
     fake.get(":plural", ":id", "review") { req async -> Response in
-      let status = getCount.withLockedValue { count -> HTTPStatus in
+      let call = getCount.withLockedValue { count -> Int in
         defer { count += 1 }
-        guard let gets else { return status }
-        return gets[min(count, gets.count - 1)]
+        return count
       }
+      let status = gets.map { $0[min(call, $0.count - 1)] } ?? status
+      let payload = bodies.map { $0[min(call, $0.count - 1)] } ?? payload
       seen.withLockedValue {
         $0.append(
           Seen(
@@ -63,6 +74,7 @@ struct CombinedReviewTests {
             authorization: req.headers.bearerAuthorization?.token,
             body: ""))
       }
+      if dropGet { return Self.dropped() }
       return Response(
         status: status, headers: ["content-type": "application/json"], body: .init(string: payload))
     }
@@ -74,6 +86,7 @@ struct CombinedReviewTests {
             authorization: req.headers.bearerAuthorization?.token,
             body: req.body.string ?? ""))
       }
+      if post.drop { return Self.dropped() }
       return Response(
         status: post.status, headers: ["content-type": "application/json"],
         body: .init(string: post.body))
@@ -331,7 +344,6 @@ struct CombinedReviewTests {
     arguments: [
       (HTTPStatus.conflict, "changed since the page loaded"),
       (.badRequest, "needs a return or remove choice"),
-      (.notFound, "no edits waiting"),
       (.forbidden, "review this record"),
       (.internalServerError, "could not complete"),
     ])
@@ -641,5 +653,66 @@ struct CombinedReviewTests {
     }
     #expect(bodies[0].contains("no edits waiting for review"))
     #expect(!bodies[1].contains("no edits waiting for review"))
+  }
+
+  @Test("a concurrent submit that loses to another one lands on the queue with the notice")
+  func concurrentLoser() async throws {
+    for status in [HTTPStatus.notFound] {
+      try await withFake(gets: [.ok], post: Post(status: status, body: "{}")) { app, seen in
+        try register(app, roles: ["editor"])
+        try await submit(app, form: try completeForm()) { res in
+          #expect(res.status == .seeOther)
+          #expect(
+            res.headers.first(name: .location) == "/review-queue?type=volume&notice=combined_gone")
+        }
+        #expect(seen.withLockedValue { $0.contains { $0.method == "POST" } })
+      }
+    }
+  }
+
+  @Test("a read that drops the connection at submit shows the unreadable page and posts nothing")
+  func transportErrorOnRead() async throws {
+    try await withFake(dropGet: true) { app, seen in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm()) { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains("could not be read"))
+      }
+      #expect(seen.withLockedValue { $0.allSatisfy { $0.method == "GET" } })
+    }
+  }
+
+  @Test("a post that drops the connection says the outcome is unknown and keeps the choices")
+  func transportErrorOnPost() async throws {
+    try await withFake(post: Post(drop: true)) { app, _ in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm()) { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains("may have been applied"))
+        #expect(res.body.string.contains("name=\"c_0\" value=\"1\" required checked"))
+      }
+    }
+  }
+
+  @Test("a 409 reloads the record as it is now, keeping unchanged choices and marking new ones")
+  func conflictShowsChangedRecord() async throws {
+    let changed =
+      viewJSON
+      .replacingOccurrences(of: #""token":"abc""#, with: #""token":"def""#)
+      .replacingOccurrences(of: "Rusthaven 2e", with: "Rusthaven Third")
+    try await withFake(bodies: [viewJSON, changed], post: Post(status: .conflict, body: "{}")) {
+      app, _ in
+      try register(app, roles: ["editor"])
+      try await submit(app, form: try completeForm()) { res in
+        #expect(res.status == .unprocessableEntity)
+        let body = res.body.string
+        #expect(body.contains("Rusthaven Third"))
+        #expect(!body.contains("Rusthaven 2e"))
+        #expect(body.contains("value=\"def\""))
+        #expect(body.contains("New since you opened this page"))
+        #expect(body.contains("name=\"c_1\" value=\"-1\" required checked"))
+        #expect(!body.contains("name=\"c_0\" value=\"1\" required checked"))
+      }
+    }
   }
 }

@@ -119,6 +119,10 @@ struct CombinedReviewController: RouteCollection {
         return req.redirect(to: next)
       case .signInRequired:
         return req.redirect(to: meta.loginURL)
+      case .failed(.notFound):
+        // Another submit settled the record between the read and this post.
+        return req.redirect(
+          to: "\(req.basePath)/review-queue?type=\(target.type)&notice=combined_gone")
       case .failed(let refused):
         let failure = refused == .invalidChoice && body.modes.isEmpty ? .modeMissing : refused
         // A stale decision shows the record as it is now, with the choices that still apply. If
