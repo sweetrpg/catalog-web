@@ -332,4 +332,73 @@ struct CombinedPreviewTests: CombinedReviewFixture {
       }
     }
   }
+
+  private func fingerprint(in body: String) -> String {
+    let marker = "name=\"preview_fp\" value=\""
+    guard let start = body.range(of: marker)?.upperBound else { return "" }
+    return String(body[start...].prefix { $0 != "\"" })
+  }
+
+  @Test("the whole mode flow: needs a mode, choose one, preview again, change it, apply once")
+  func modeFlow() async throws {
+    let reply: @Sendable (String) -> FakePost = { body in
+      let sent = try? JSONDecoder().decode(CombinedDecisionBody.self, from: Data(body.utf8))
+      let state =
+        sent?.modes["5"] == nil
+        ? "needs_mode" : (sent?.modes["5"] == "remove" ? "rejected" : "returned")
+      return FakePost(
+        body:
+          #"{"changesCurrent":true,"submissions":[{"version":5,"state":"\#(state)","changes":[]},{"version":6,"state":"partially_accepted","changes":[]}]}"#
+      )
+    }
+    try await withFake(previewFor: reply) { app, seen in
+      try register(app, roles: ["editor"])
+      var form = try completeForm(options: [-1, -1, -1, -1])
+      form["intent"] = "preview"
+      try await submit(app, form: form, previewed: false) { res in
+        let body = res.body.string
+        #expect(body.contains("name=\"m_5\" value=\"return\" required"))
+        #expect(!body.contains("value=\"apply\""))
+      }
+      // Choose a mode and preview again: Apply appears and the choice is still shown and checked.
+      form["m_5"] = "return"
+      var fp = ""
+      try await submit(app, form: form, previewed: false) { res in
+        let body = res.body.string
+        #expect(body.contains("value=\"apply\""))
+        #expect(body.contains("name=\"m_5\" value=\"return\" checked"))
+        #expect(body.contains("name=\"m_5\" value=\"remove\""))
+        fp = fingerprint(in: body)
+      }
+      #expect(!fp.isEmpty)
+      // Switch to remove and preview again: a different fingerprint, the new choice checked.
+      form["m_5"] = "remove"
+      var changed = ""
+      try await submit(app, form: form, previewed: false) { res in
+        #expect(res.body.string.contains("name=\"m_5\" value=\"remove\" checked"))
+        changed = fingerprint(in: res.body.string)
+      }
+      #expect(changed != fp && !changed.isEmpty)
+      // Apply the first preview's fingerprint against the changed form: refused, nothing posted.
+      var stale = form
+      stale["intent"] = "apply"
+      stale["preview_fp"] = fp
+      try await submit(app, form: stale, previewed: false) {
+        #expect($0.status == .unprocessableEntity)
+        #expect($0.body.string.contains("Preview again"))
+      }
+      #expect(seen.withLockedValue { !$0.contains { $0.method == "POST" } })
+      // Apply with the matching fingerprint: posted exactly once, with the chosen mode.
+      var apply = form
+      apply["intent"] = "apply"
+      apply["preview_fp"] = changed
+      try await submit(app, form: apply, previewed: false) { #expect($0.status == .seeOther) }
+      let posts = seen.withLockedValue { $0.filter { $0.method == "POST" } }
+      #expect(posts.count == 1)
+      let sent = try JSONDecoder().decode(
+        CombinedDecisionBody.self, from: Data(try #require(posts.first).body.utf8))
+      #expect(sent.modes == ["5": "remove"])
+      #expect(decisionFingerprint(sent) == changed)
+    }
+  }
 }
