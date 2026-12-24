@@ -1,4 +1,7 @@
-<td>#if(row.canWithdraw):
+<td>#if(row.hasOutcome):
+	<a class="btn btn-secondary" href="#(row.outcomeURL)">#(meta.l10n.my_submissions.view_result)</a>
+#endif
+#if(row.canWithdraw):
 	#if(row.canResubmit):
 	<form method="post" action="#(row.resubmitURL)">
 		<button type="submit" class="btn btn-primary">#(meta.l10n.my_submissions.resubmit)</button>

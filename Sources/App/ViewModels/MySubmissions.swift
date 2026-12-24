@@ -74,6 +74,10 @@ enum SubmissionAction: String, CaseIterable, Sendable {
 /// through its edit session.
 let resubmittableTypes: Set<String> = ["publisher", "studio", "person", "license"]
 
+/// States a combined review can leave a submission in; a withdrawal or a waiting submission has
+/// no outcome to show.
+let outcomeStates: Set<String> = ["returned", "rejected", "live", "partially_accepted"]
+
 /// States a submission can be pulled back from.
 let pullBackableStates: Set<String> = ["submitted"]
 
@@ -159,6 +163,9 @@ struct LeafOwnSubmission: Content {
   let canEditResubmit: Bool
   let editResubmitURL: String
   let dialogID: String
+  /// Decided submissions link to what the review did with them.
+  let hasOutcome: Bool
+  let outcomeURL: String
   let stateLabel: String
   let submittedOn: String
   let note: String
@@ -224,6 +231,116 @@ func leafOwnSubmission(
     canEditResubmit: canEditResubmit,
     editResubmitURL: canEditResubmit
       ? "\(basePath)/volumes/\(recordId)/edit?resubmit=\(version)" : "",
-    dialogID: "withdraw-\(recordId)-\(version)", stateLabel: stateLabel,
+    dialogID: "withdraw-\(recordId)-\(version)", hasOutcome: outcomeStates.contains(state),
+    outcomeURL: "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/outcome",
+    stateLabel: stateLabel,
     submittedOn: dateOnly(submittedAt), note: note ?? "", hasNote: !(note ?? "").isEmpty)
+}
+
+/// `GET /<plural>/:id/versions/:version/outcome`: what a review did with one submission. Lists
+/// can be null and every field can be missing.
+struct SubmissionOutcome: Decodable, Sendable, Equatable {
+  let state: String
+  let resultingVersion: Int?
+  let comment: String?
+  let changes: [Change]
+
+  struct Change: Decodable, Sendable, Equatable {
+    let field: String
+    let key: String?
+    let proposed: JSONValue?
+    /// `applied`, `replaced`, or `not_applied`.
+    let outcome: String
+    let result: JSONValue?
+
+    init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: Keys.self)
+      field = try container.decodeIfPresent(String.self, forKey: .field) ?? ""
+      key = try container.decodeIfPresent(String.self, forKey: .key)
+      proposed = try container.decodeIfPresent(JSONValue.self, forKey: .proposed)
+      outcome = try container.decodeIfPresent(String.self, forKey: .outcome) ?? ""
+      result = try container.decodeIfPresent(JSONValue.self, forKey: .result)
+    }
+
+    private enum Keys: String, CodingKey { case field, key, proposed, outcome, result }
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: Keys.self)
+    state = try container.decodeIfPresent(String.self, forKey: .state) ?? ""
+    resultingVersion = try container.decodeIfPresent(Int.self, forKey: .resultingVersion)
+    comment = try container.decodeIfPresent(String.self, forKey: .comment)
+    changes = try container.decodeIfPresent([Change].self, forKey: .changes) ?? []
+  }
+
+  private enum Keys: String, CodingKey { case state, resultingVersion, comment, changes }
+}
+
+struct LeafOutcomeChange: Content {
+  let label: String
+  let item: String
+  let hasItem: Bool
+  let proposed: String
+  let outcome: String
+  let result: String
+}
+
+struct SubmissionOutcomeContext: Content {
+  let typeLabel: String
+  let recordID: String
+  let versionLabel: String
+  let stateLabel: String
+  let hasState: Bool
+  let resultingLabel: String
+  let resultingURL: String
+  let hasResulting: Bool
+  let recordURL: String
+  let comment: String
+  let hasComment: Bool
+  let changes: [LeafOutcomeChange]
+  let hasChanges: Bool
+  /// The route answered but recorded no combined result for this version.
+  let isEmpty: Bool
+  let loadFailed: Bool
+  let backURL: String
+  let user: LeafUser
+  let meta: PageMeta
+}
+
+/// The rows of one submission's outcome page.
+func submissionOutcomeContext(
+  _ outcome: SubmissionOutcome?, type: String, recordID: String, version: Int, failed: Bool,
+  table: [String: String], backURL: String, basePath: String, user: LeafUser, meta: PageMeta
+) -> SubmissionOutcomeContext {
+  func text(_ key: String, _ fallback: String) -> String { table[key] ?? fallback }
+  func item(_ key: String?) -> String { (key ?? "").replacingOccurrences(of: "\u{0}", with: " / ") }
+  let state = outcome?.state ?? ""
+  let changes = (outcome?.changes ?? []).map { change in
+    LeafOutcomeChange(
+      label: text("combined_review.field_\(change.field)", change.field),
+      item: item(change.key), hasItem: !item(change.key).isEmpty,
+      proposed: change.proposed?.text ?? "",
+      outcome: text("my_submissions.outcome_\(change.outcome)", change.outcome),
+      result: change.result?.text ?? "")
+  }
+  let comment = outcome?.comment ?? ""
+  let recordURL = "\(basePath)/\(submissionRoutePlurals[type] ?? type)/\(recordID)"
+  return SubmissionOutcomeContext(
+    typeLabel: text("combined_review.type_\(type)", type), recordID: recordID,
+    versionLabel: filled(
+      text("combined_review.version_label", "Version {version}"), ["version": "\(version)"]),
+    stateLabel: text("my_submissions.state_\(state)", state), hasState: !state.isEmpty,
+    resultingLabel: outcome?.resultingVersion.map {
+      filled(
+        text("my_submissions.outcome_resulting", "Resulting version: {version}"),
+        ["version": "\($0)"])
+    } ?? "",
+    resultingURL: outcome?.resultingVersion.map {
+      type == "volume" ? "\(recordURL)/versions/\($0)" : recordURL
+    } ?? "",
+    hasResulting: outcome?.resultingVersion != nil, recordURL: recordURL, comment: comment,
+    hasComment: !comment.isEmpty,
+    changes: changes, hasChanges: !changes.isEmpty,
+    isEmpty: !failed && changes.isEmpty, loadFailed: failed, backURL: backURL, user: user,
+    meta: meta)
 }

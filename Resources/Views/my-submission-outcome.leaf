@@ -1,0 +1,50 @@
+#extend("base"):
+	#export("body"):
+		<a class="back-link" href="#(backURL)">&larr; #(meta.l10n.my_submissions.outcome_back)</a>
+
+		<section class="page-header">
+			<span class="section-label">#(meta.l10n.my_submissions.outcome_section)</span>
+			<h2>#(typeLabel) <a href="#(recordURL)">#(recordID)</a></h2>
+			<p>#(versionLabel)#if(hasState): <span class="tag tag-neutral">#(stateLabel)</span>#endif</p>
+		</section>
+
+		#if(loadFailed):
+			<p class="form-error" role="alert">#(meta.l10n.my_submissions.outcome_load_failed)</p>
+		#else:
+			#if(hasResulting):
+				<p><a href="#(resultingURL)">#(resultingLabel)</a></p>
+			#endif
+			#if(hasComment):
+				<div class="detail-block">
+					<h3>#(meta.l10n.my_submissions.outcome_comment)</h3>
+					<p>#(comment)</p>
+				</div>
+			#endif
+			#if(hasChanges):
+				<table class="table">
+					<thead>
+						<tr>
+							<th scope="col">#(meta.l10n.combined_review.col_field)</th>
+							<th scope="col">#(meta.l10n.my_submissions.outcome_col_proposed)</th>
+							<th scope="col">#(meta.l10n.my_submissions.outcome_col_outcome)</th>
+							<th scope="col">#(meta.l10n.my_submissions.outcome_col_result)</th>
+						</tr>
+					</thead>
+					<tbody>
+						#for(change in changes):
+							<tr>
+								<th scope="row">#(change.label)#if(change.hasItem): <span class="muted">#(change.item)</span>#endif</th>
+								<td>#(change.proposed)</td>
+								<td>#(change.outcome)</td>
+								<td>#(change.result)</td>
+							</tr>
+						#endfor
+					</tbody>
+				</table>
+			#endif
+			#if(isEmpty):
+				<p class="empty-state">#(meta.l10n.my_submissions.outcome_empty)</p>
+			#endif
+		#endif
+	#endexport
+#endextend
