@@ -131,6 +131,7 @@ struct DraftNoticeTests {
       try await withApp { app in
         app.views.use(.leaf)
         app.memoryCache = NIOLockedValueBox([:])
+        app.draftListTimeout = .seconds(listDelay > .zero ? 1 : 30)
         app.memoryEditSessions = NIOLockedValueBox([:])
         app.editSessionRedisConfigured = true
         app.backendConfig = BackendConfig(

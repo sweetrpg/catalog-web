@@ -3,7 +3,6 @@ import Vapor
 extension Request {
   private static var draftListTTL: Int { 60 }
   private static var draftFailureTTL: Int { 30 }
-  private static var draftListTimeout: Duration { .seconds(1) }
 
   private func draftListKey(_ user: SessionUser) -> String { "catalog:drafts:\(user.sub)" }
   private func draftFailureKey(_ user: SessionUser) -> String {
@@ -29,7 +28,7 @@ extension Request {
       let failed: Bool? = await cacheService.get(draftFailureKey(user))
       if failed != nil { return (nil, true) }
       let client = catalogAPI
-      drafts = await withTimeout(Self.draftListTimeout) {
+      drafts = await withTimeout(application.draftListTimeout) {
         try await client.fetchMyVolumeDrafts(token: user.accessToken)
       }
       guard let fetched = drafts else {
@@ -55,5 +54,18 @@ extension Request {
     else { return fallback }
     let path = parts.percentEncodedPath + (parts.percentEncodedQuery.map { "?\($0)" } ?? "")
     return sameSitePath(path, fallback: fallback)
+  }
+}
+
+extension Application {
+  private struct DraftListTimeoutKey: StorageKey {
+    typealias Value = Duration
+  }
+
+  /// How long a page waits for the draft list before it reads as "could not be checked". Tests
+  /// on a busy runner lengthen it so a slow first connection is not mistaken for an outage.
+  var draftListTimeout: Duration {
+    get { storage[DraftListTimeoutKey.self] ?? .seconds(1) }
+    set { storage[DraftListTimeoutKey.self] = newValue }
   }
 }
