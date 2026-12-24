@@ -87,6 +87,7 @@ struct MySubmissionOutcomeTests {
         #expect(res.status == .ok)
         let body = res.body.string
         #expect(body.contains("Resulting version: 7"))
+        #expect(body.contains("href=\"/publishers/pub-1\""))
         #expect(body.contains("Replaced by another value") && body.contains("Not applied"))
         #expect(body.contains("surprising"))
         #expect(body.contains("Rust Haven") && body.contains("Rusthaven 2e"))
@@ -157,7 +158,9 @@ struct MySubmissionOutcomeTests {
       try register(app, roles: ["submitter"])
       for bad in [
         "my-submissions/book/pub-1/3/outcome", "my-submissions/publisher/a.b/3/outcome",
-        "my-submissions/publisher/pub-1/x/outcome",
+        "my-submissions/publisher/pub-1/x/outcome", "my-submissions/publisher/pub-1/-1/outcome",
+        "my-submissions/publisher/pub-1/0/outcome",
+        "my-submissions/publisher/pub-1/99999999999999999999/outcome",
       ] {
         try await app.testing().test(.GET, bad) { #expect($0.status == .notFound) }
       }
@@ -173,6 +176,36 @@ struct MySubmissionOutcomeTests {
       try await app.testing().test(.GET, path) { #expect($0.status == .seeOther) }
       #expect(seen.withLockedValue { $0.isEmpty })
     }
+  }
+
+  @Test("a volume's result links to the record and the resulting version")
+  func volumeLinks() async throws {
+    try await withFake { app, _ in
+      try register(app, roles: ["submitter"])
+      try await app.testing().test(.GET, "my-submissions/volume/vol-1/3/outcome") { res in
+        let body = res.body.string
+        #expect(body.contains("href=\"/volumes/vol-1\""))
+        #expect(body.contains("href=\"/volumes/vol-1/versions/7\""))
+      }
+    }
+  }
+
+  @Test("the route plurals and the review queue types are the same five record types")
+  func sameTypes() {
+    #expect(Set(submissionRoutePlurals.keys) == Set(reviewQueueTypes))
+  }
+
+  @Test(
+    "only rows a review decided link to a result",
+    arguments: [
+      ("live", true), ("rejected", true), ("returned", true), ("partially_accepted", true),
+      ("submitted", false), ("withdrawn", false),
+    ])
+  func rowLinkStates(state: String, linked: Bool) {
+    let row = leafOwnSubmission(
+      recordId: "pub-1", version: 3, title: "T", state: state, submittedAt: nil, note: nil,
+      type: "publisher", basePath: "", stateLabel: state)
+    #expect(row.hasOutcome == linked)
   }
 
   @Test("only decided rows link to a result")

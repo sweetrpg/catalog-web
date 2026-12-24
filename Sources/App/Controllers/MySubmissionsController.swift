@@ -52,7 +52,7 @@ struct MySubmissionsController: RouteCollection {
       guard canEdit(user.roles) else { throw Abort(.forbidden) }
       guard let type = req.parameters.get("type"), reviewQueueTypes.contains(type),
         let recordID = req.parameters.get("recordID"), isValidRecordID(recordID),
-        let version = req.parameters.get("version", as: Int.self)
+        let version = req.parameters.get("version", as: Int.self), version > 0
       else { throw Abort(.notFound) }
       let loaded: CatalogAPIClientService.OutcomeLoad
       do {
@@ -73,7 +73,8 @@ struct MySubmissionsController: RouteCollection {
       if case .failed = loaded { failed = true }
       let context = submissionOutcomeContext(
         found, type: type, recordID: recordID, version: version, failed: failed, table: table,
-        backURL: "\(req.basePath)/my-submissions?type=\(type)", user: LeafUser(user), meta: meta)
+        backURL: "\(req.basePath)/my-submissions?type=\(type)", basePath: req.basePath,
+        user: LeafUser(user), meta: meta)
       return try await req.view.render("my-submission-outcome", context).encodeResponse(for: req)
     }
   }

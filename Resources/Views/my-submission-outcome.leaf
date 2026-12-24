@@ -4,7 +4,7 @@
 
 		<section class="page-header">
 			<span class="section-label">#(meta.l10n.my_submissions.outcome_section)</span>
-			<h2>#(typeLabel) #(recordID)</h2>
+			<h2>#(typeLabel) <a href="#(recordURL)">#(recordID)</a></h2>
 			<p>#(versionLabel)#if(hasState): <span class="tag tag-neutral">#(stateLabel)</span>#endif</p>
 		</section>
 
@@ -12,7 +12,7 @@
 			<p class="form-error" role="alert">#(meta.l10n.my_submissions.outcome_load_failed)</p>
 		#else:
 			#if(hasResulting):
-				<p>#(resultingLabel)</p>
+				<p><a href="#(resultingURL)">#(resultingLabel)</a></p>
 			#endif
 			#if(hasComment):
 				<div class="detail-block">

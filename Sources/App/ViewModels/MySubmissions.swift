@@ -74,6 +74,10 @@ enum SubmissionAction: String, CaseIterable, Sendable {
 /// through its edit session.
 let resubmittableTypes: Set<String> = ["publisher", "studio", "person", "license"]
 
+/// States a combined review can leave a submission in; a withdrawal or a waiting submission has
+/// no outcome to show.
+let outcomeStates: Set<String> = ["returned", "rejected", "live", "partially_accepted"]
+
 /// States a submission can be pulled back from.
 let pullBackableStates: Set<String> = ["submitted"]
 
@@ -227,7 +231,7 @@ func leafOwnSubmission(
     canEditResubmit: canEditResubmit,
     editResubmitURL: canEditResubmit
       ? "\(basePath)/volumes/\(recordId)/edit?resubmit=\(version)" : "",
-    dialogID: "withdraw-\(recordId)-\(version)", hasOutcome: state != "submitted",
+    dialogID: "withdraw-\(recordId)-\(version)", hasOutcome: outcomeStates.contains(state),
     outcomeURL: "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/outcome",
     stateLabel: stateLabel,
     submittedOn: dateOnly(submittedAt), note: note ?? "", hasNote: !(note ?? "").isEmpty)
@@ -288,7 +292,9 @@ struct SubmissionOutcomeContext: Content {
   let stateLabel: String
   let hasState: Bool
   let resultingLabel: String
+  let resultingURL: String
   let hasResulting: Bool
+  let recordURL: String
   let comment: String
   let hasComment: Bool
   let changes: [LeafOutcomeChange]
@@ -304,7 +310,7 @@ struct SubmissionOutcomeContext: Content {
 /// The rows of one submission's outcome page.
 func submissionOutcomeContext(
   _ outcome: SubmissionOutcome?, type: String, recordID: String, version: Int, failed: Bool,
-  table: [String: String], backURL: String, user: LeafUser, meta: PageMeta
+  table: [String: String], backURL: String, basePath: String, user: LeafUser, meta: PageMeta
 ) -> SubmissionOutcomeContext {
   func text(_ key: String, _ fallback: String) -> String { table[key] ?? fallback }
   func item(_ key: String?) -> String { (key ?? "").replacingOccurrences(of: "\u{0}", with: " / ") }
@@ -318,6 +324,7 @@ func submissionOutcomeContext(
       result: change.result?.text ?? "")
   }
   let comment = outcome?.comment ?? ""
+  let recordURL = "\(basePath)/\(submissionRoutePlurals[type] ?? type)/\(recordID)"
   return SubmissionOutcomeContext(
     typeLabel: text("combined_review.type_\(type)", type), recordID: recordID,
     versionLabel: filled(
@@ -328,7 +335,11 @@ func submissionOutcomeContext(
         text("my_submissions.outcome_resulting", "Resulting version: {version}"),
         ["version": "\($0)"])
     } ?? "",
-    hasResulting: outcome?.resultingVersion != nil, comment: comment, hasComment: !comment.isEmpty,
+    resultingURL: outcome?.resultingVersion.map {
+      type == "volume" ? "\(recordURL)/versions/\($0)" : recordURL
+    } ?? "",
+    hasResulting: outcome?.resultingVersion != nil, recordURL: recordURL, comment: comment,
+    hasComment: !comment.isEmpty,
     changes: changes, hasChanges: !changes.isEmpty,
     isEmpty: !failed && changes.isEmpty, loadFailed: failed, backURL: backURL, user: user,
     meta: meta)
