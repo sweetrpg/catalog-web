@@ -26,32 +26,32 @@ final class DraftRenewals: Sendable {
     now: Date = Date()
   ) {
     guard isValidRecordID(draftID) else { return }
-    let due = state.withLockedValue { state -> Bool in
-      if let last = state.lastStarted[draftID], now.timeIntervalSince(last) < Self.interval {
-        return false
+    // The check, the throttle entry, and the task's registration share one lock, and the task
+    // removes itself under that lock, so it cannot finish before it is registered.
+    state.withLockedValue { state in
+      state.lastStarted = state.lastStarted.filter {
+        now.timeIntervalSince($0.value) < Self.interval
       }
+      guard state.lastStarted[draftID] == nil else { return }
       state.lastStarted[draftID] = now
-      return true
-    }
-    guard due else { return }
-    let id = UUID()
-    let task = Task { [state] in
-      let renewed =
-        await withTimeout(Self.timeout) {
-          let response = try await client.put(
-            URI(string: "\(baseURL)/volume-drafts/\(draftID)/renew")
-          ) { $0.headers.bearerAuthorization = BearerAuthorization(token: token) }
-          return response.status == .ok
-        } ?? false
-      if !renewed {
-        logger.warning("renew-volume-draft: not renewed", metadata: ["draftID": "\(draftID)"])
-      }
-      state.withLockedValue { state in
-        if !renewed { state.lastStarted[draftID] = nil }
-        state.pending[id] = nil
+      let id = UUID()
+      state.pending[id] = Task { [self] in
+        let renewed =
+          await withTimeout(Self.timeout) {
+            let response = try await client.put(
+              URI(string: "\(baseURL)/volume-drafts/\(draftID)/renew")
+            ) { $0.headers.bearerAuthorization = BearerAuthorization(token: token) }
+            return response.status == .ok
+          } ?? false
+        if !renewed {
+          logger.warning("renew-volume-draft: not renewed", metadata: ["draftID": "\(draftID)"])
+        }
+        self.state.withLockedValue { state in
+          if !renewed { state.lastStarted[draftID] = nil }
+          state.pending[id] = nil
+        }
       }
     }
-    state.withLockedValue { $0.pending[id] = task }
   }
 
   /// Waits for every renewal in flight. Tests use this; the app never needs to.

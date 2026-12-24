@@ -923,7 +923,7 @@ struct DraftReservationTests {
 
   @Test("a renewal that hangs never slows the save")
   func slowRenewalDoesNotDelaySave() async throws {
-    try await withFake(renew: Reply(body: "{}", delay: .seconds(5))) { app, seen in
+    try await withFake(renew: Reply(body: "{}", delay: .seconds(4))) { app, seen in
       try register(app, roles: ["submitter"])
       store(app, reservation: "drf-1")
       let started = ContinuousClock.now
