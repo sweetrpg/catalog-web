@@ -73,4 +73,24 @@ extension CatalogAPIClientService {
       return CombinedOutcome.classify(status: response.status, body: data)
     }
   }
+
+  /// What a decision would do, stored nowhere (reviewers only). A transport error propagates.
+  func previewCombinedReview(
+    type: String, recordID: String, body: CombinedDecisionBody, token: String
+  ) async throws -> CombinedPreviewOutcome {
+    try await withSpan("preview-combined-review") { _ in
+      guard let plural = submissionRoutePlurals[type], isValidRecordID(recordID) else {
+        throw Abort(.notFound)
+      }
+      let response = try await req.client.post(
+        URI(string: "\(req.backendConfig.catalogAPIURL)/\(plural)/\(recordID)/review/preview")
+      ) {
+        $0.headers.bearerAuthorization = BearerAuthorization(token: token)
+        try $0.content.encode(body, as: .json)
+      }
+      var buffer = response.body ?? ByteBuffer()
+      let data = buffer.readData(length: buffer.readableBytes) ?? Data()
+      return CombinedPreviewOutcome.classify(status: response.status, body: data)
+    }
+  }
 }
