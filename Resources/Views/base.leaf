@@ -31,6 +31,7 @@
 		#endfor
 	</div>
 	#endif
+	#extend("partials/draft-notice")
 	#extend("partials/header")
 	<main class="page">
 		#import("body")

@@ -685,5 +685,17 @@
   "draft.field_credits": "The credits",
   "draft.field_associations": "The linked records",
   "volume_new.err_too_big": "Something you entered is too long, or a list has too many entries. Shorten it and submit again. Nothing was created.",
-  "combined_review.preview_state_needs_mode": "Nothing from it would be applied: choose what happens to it"
+  "combined_review.preview_state_needs_mode": "Nothing from it would be applied: choose what happens to it",
+  "draft_notice.expires": "Your draft expires in {days} days, on {date}.",
+  "draft_notice.expires_soon": "Your draft expires within a day, on {date}. Keep it or it will be lost.",
+  "draft_notice.expired": "Your draft expired on {date}. Its saved changes are gone.",
+  "draft_notice.continue": "Continue",
+  "draft_notice.keep": "Keep for {days} more days",
+  "draft_notice.discard": "Discard draft",
+  "draft_notice.dismiss": "Dismiss",
+  "draft_notice.discard_confirm": "Discard this draft? Its saved changes and uploads are lost.",
+  "draft_notice.keep_it": "Keep it",
+  "draft_notice.discard_accept": "Discard draft",
+  "draft_notice.check_failed": "Draft reminders could not be checked right now.",
+  "my_submissions.err_draft_not_kept": "The draft could not be kept, so its expiry is unchanged. Try again."
 }

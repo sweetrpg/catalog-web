@@ -17,6 +17,7 @@ struct MySubmissionsController: RouteCollection {
   func boot(routes: RoutesBuilder) throws {
     routes.get("my-submissions", use: show)
     routes.post("my-submissions", "drafts", ":draftID", "discard", use: discardDraft)
+    routes.post("my-submissions", "drafts", ":draftID", "keep", use: keepDraft)
     routes.get("my-submissions", ":type", ":recordID", ":version", "outcome", use: outcome)
     routes.post("my-submissions", ":type", ":recordID", ":version", "withdraw") {
       try await act(.withdraw, req: $0)
@@ -54,7 +55,7 @@ struct MySubmissionsController: RouteCollection {
       guard let draftID = req.parameters.get("draftID"), isValidRecordID(draftID) else {
         throw Abort(.notFound)
       }
-      let back = "\(req.basePath)/my-submissions?type=volume"
+      let back = Self.returnTarget(req)
       // Only the caller's own drafts: an id that is not in their list is not theirs to discard.
       guard let drafts = try? await req.catalogAPI.fetchMyVolumeDrafts(token: user.accessToken)
       else {
@@ -70,6 +71,50 @@ struct MySubmissionsController: RouteCollection {
       if session?.reservationId == draftID {
         await req.editSessions.delete(userID: user.sub, recordType: recordTypeVolume)
       }
+      await req.forgetDraftList(for: user)
+      return req.redirect(to: back)
+    }
+  }
+
+  /// Where a draft button returns to: the page it was clicked on if that is a path on this site,
+  /// otherwise My submissions.
+  private static func returnTarget(_ req: Request) -> String {
+    let fallback = "\(req.basePath)/my-submissions?type=volume"
+    guard let requested = try? req.content.get(String.self, at: "returnTo") else { return fallback }
+    return sameSitePath(requested, fallback: fallback)
+  }
+
+  /// Keeps one of the caller's live drafts for another full period: an explicit request, so it
+  /// restarts the slot and the edit session's own expiry, which opening a page never does. A
+  /// draft that is not the caller's, or that already expired, is left alone.
+  @Sendable
+  func keepDraft(req: Request) async throws -> Response {
+    try await withSpan("my-submissions-keep-draft") { _ in
+      let meta = await PageMeta.make(req)
+      guard let user = await resolveUser(req) else { return req.redirect(to: meta.loginURL) }
+      guard canEdit(user.roles) else { throw Abort(.forbidden) }
+      guard let draftID = req.parameters.get("draftID"), isValidRecordID(draftID) else {
+        throw Abort(.notFound)
+      }
+      let back = Self.returnTarget(req)
+      guard let drafts = try? await req.catalogAPI.fetchMyVolumeDrafts(token: user.accessToken)
+      else {
+        return try await render(req, type: "volume", user: user, meta: meta, error: .draftNotKept)
+      }
+      guard let draft = drafts.first(where: { $0.id == draftID }), !draft.expired else {
+        return req.redirect(to: back)
+      }
+      guard await req.catalogAPI.keepVolumeDraft(id: draftID, token: user.accessToken) else {
+        return try await render(req, type: "volume", user: user, meta: meta, error: .draftNotKept)
+      }
+      if let session = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume),
+        session.reservationId == draftID
+      {
+        // Writing it again restarts the Redis expiry to match the renewed slot.
+        try? await req.editSessions.set(
+          userID: user.sub, recordType: recordTypeVolume, session: session)
+      }
+      await req.forgetDraftList(for: user)
       return req.redirect(to: back)
     }
   }

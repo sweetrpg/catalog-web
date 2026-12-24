@@ -1,0 +1,32 @@
+#if(meta.hasDraftNotice):
+<div class="banner-region">
+	<div class="banner banner-#(meta.draftNotice.level)" role="status">
+		<p>#(meta.draftNotice.message)</p>
+		<p>
+			<a class="btn btn-primary" href="#(meta.draftNotice.continueURL)">#(meta.l10n.draft_notice.continue)</a>
+			#if(!meta.draftNotice.expired):
+			<form method="post" action="#(meta.draftNotice.keepURL)" class="inline-form">
+				<input type="hidden" name="returnTo" value="#(meta.draftNotice.returnTo)">
+				<button type="submit" class="btn btn-secondary">#(meta.draftNotice.keepLabel)</button>
+			</form>
+			#endif
+			<form method="post" action="#(meta.draftNotice.discardURL)" data-confirm-host class="inline-form">
+				<input type="hidden" name="returnTo" value="#(meta.draftNotice.returnTo)">
+				<button type="submit" class="btn btn-secondary" data-confirm-dialog="#(meta.draftNotice.dialogID)">#(meta.draftNotice.discardLabel)</button>
+				<dialog id="#(meta.draftNotice.dialogID)" class="confirm-dialog" aria-labelledby="#(meta.draftNotice.dialogID)-text">
+					<p id="#(meta.draftNotice.dialogID)-text">#(meta.l10n.draft_notice.discard_confirm)</p>
+					<div class="confirm-dialog-actions">
+						<button type="button" class="btn btn-secondary" data-confirm-cancel>#(meta.l10n.draft_notice.keep_it)</button>
+						<button type="button" class="btn btn-primary" data-confirm-accept>#(meta.l10n.draft_notice.discard_accept)</button>
+					</div>
+				</dialog>
+			</form>
+		</p>
+	</div>
+</div>
+<script type="module" src="#(meta.sharedURL)/static/js/catalog/confirm-dialog.js"></script>
+#elseif(meta.draftCheckFailed):
+<div class="banner-region">
+	<div class="banner banner-info" role="status">#(meta.l10n.draft_notice.check_failed)</div>
+</div>
+#endif

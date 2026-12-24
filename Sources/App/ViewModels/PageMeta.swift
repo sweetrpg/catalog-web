@@ -36,6 +36,11 @@ struct PageMeta: Content {
   /// Records awaiting review, for an editor or admin's header badge; zero (hidden) for everyone
   /// else and whenever catalog-api can't say.
   var reviewPending: Int
+  /// A submitter's draft that is about to expire, or has expired; `draftCheckFailed` says the
+  /// drafts could not be checked, so the page never implies there is nothing to warn about.
+  var draftNotice: LeafDraftNotice?
+  var hasDraftNotice = false
+  var draftCheckFailed = false
   /// Localized strings for the request's resolved locale (see I18n.swift), regrouped as
   /// `page -> name` so Leaf's dot-path resolution can reach them: `#(meta.l10n.page.name)`.
   let l10n: [String: [String: String]]
@@ -50,11 +55,15 @@ struct PageMeta: Content {
       scopes: ["platform", "service:catalog", pageScope]
     ).map(LeafBanner.init)
     var reviewPending = 0
-    if let user = await req.currentUser, canReview(user.roles),
-      let totals = await req.catalogAPI.cachedReviewQueueTotals(
-        reviewer: user.sub, token: user.accessToken)
-    {
-      reviewPending = reviewQueueTotal(totals)
+    var draft: (notice: LeafDraftNotice?, checkFailed: Bool) = (nil, false)
+    if let user = await req.currentUser {
+      if canReview(user.roles),
+        let totals = await req.catalogAPI.cachedReviewQueueTotals(
+          reviewer: user.sub, token: user.accessToken)
+      {
+        reviewPending = reviewQueueTotal(totals)
+      }
+      draft = await req.draftNotice(for: user)
     }
     let returnTo = "\(req.basePath)\(req.url.path)"
     let encodedReturnTo =
@@ -75,7 +84,8 @@ struct PageMeta: Content {
       logoutURL: "/auth/logout?return_to=\(encodedReturnTo)",
       adminURL: "/admin",
       userSettingsURL: "/users/profile",
-      reviewPending: reviewPending,
+      reviewPending: reviewPending, draftNotice: draft.notice,
+      hasDraftNotice: draft.notice != nil, draftCheckFailed: draft.checkFailed,
       l10n: I18n.nested(I18n.table(for: req))
     )
   }
