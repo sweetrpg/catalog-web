@@ -129,8 +129,10 @@ struct VolumeCreatedNoticeTests {
     expiry: Date().addingTimeInterval(3600))
   private let token = "0B3F5C1E-6A52-4A45-9D2B-1F1A4F0C9D11"
 
+  /// Seeds once, then reads in order within the same app, so an earlier read can be shown not to
+  /// have used up the notice for a later one.
   private func read(
-    seed: CreatedNotice?, as user: SessionUser?, token requested: String? = nil, reads: Int = 1
+    seed: CreatedNotice?, as readers: [SessionUser?], token requested: String? = nil
   ) async throws -> [String] {
     var results: [String] = []
     try await withApp { app in
@@ -138,6 +140,7 @@ struct VolumeCreatedNoticeTests {
       app.backendConfig = BackendConfig(
         catalogAPIURL: "http://127.0.0.1:1", gameSystemsAPIURL: "unused",
         profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil, volumeTagsLimit: 20)
+      let index = NIOLockedValueBox(0)
       app.get("seed") { req async -> String in
         if let seed {
           await req.cacheService.set(CreatedNotice.key(token), value: seed, ttlSeconds: 60)
@@ -145,11 +148,15 @@ struct VolumeCreatedNoticeTests {
         return "ok"
       }
       app.get("read") { req async -> String in
-        let lines = await VolumesController().createdNoticeLines(req, user: user)
+        let next = index.withLockedValue { value -> Int in
+          defer { value += 1 }
+          return value
+        }
+        let lines = await VolumesController().createdNoticeLines(req, user: readers[next])
         return (lines.credits + lines.assets).joined(separator: "|")
       }
       try await app.testing().test(.GET, "seed") { _ in }
-      for _ in 0..<reads {
+      for _ in readers {
         try await app.testing().test(.GET, "read?notice=\(requested ?? token)") {
           results.append($0.body.string)
         }
@@ -164,20 +171,28 @@ struct VolumeCreatedNoticeTests {
 
   @Test("the creator reads the notice once, then falls back to counts")
   func readOnce() async throws {
-    let results = try await read(seed: stored, as: creator, reads: 2)
+    let results = try await read(seed: stored, as: [creator, creator])
     #expect(results == ["Cover|Sample 1", ""])
   }
 
-  @Test("an unknown, malformed, or expired token reads nothing")
-  func unknownToken() async throws {
-    #expect(try await read(seed: nil, as: creator) == [""])
-    #expect(try await read(seed: stored, as: creator, token: "not-a-uuid") == [""])
-    #expect(
-      try await read(
-        seed: stored, as: creator, token: "1B3F5C1E-6A52-4A45-9D2B-1F1A4F0C9D11") == [""])
+  @Test("credits read as names, with the unknown-person fallback when a person can't be named")
+  func readsCredits() async throws {
+    let withCredits = CreatedNotice(
+      userID: "abc", credits: ["p1:Cover%20Artist"], assets: ["cover:c1"])
+    let results = try await read(seed: withCredits, as: [creator])
+    #expect(results == ["A person, Cover Artist|Cover"])
   }
 
-  @Test("a visitor who cannot edit, or who is not the creator, reads nothing and burns nothing")
+  @Test("a token with no stored notice, or one that is not a UUID, reads nothing")
+  func unknownToken() async throws {
+    #expect(try await read(seed: nil, as: [creator]) == [""])
+    #expect(try await read(seed: stored, as: [creator], token: "not-a-uuid") == [""])
+    #expect(
+      try await read(
+        seed: stored, as: [creator], token: "1B3F5C1E-6A52-4A45-9D2B-1F1A4F0C9D11") == [""])
+  }
+
+  @Test("a wrong reader sees nothing and leaves the notice for the creator")
   func wrongReader() async throws {
     let viewer = SessionUser(
       sub: "abc", name: "S", email: nil, roles: ["viewer"], accessToken: "t",
@@ -185,8 +200,7 @@ struct VolumeCreatedNoticeTests {
     let other = SessionUser(
       sub: "zzz", name: "O", email: nil, roles: ["editor"], accessToken: "t",
       expiry: Date().addingTimeInterval(3600))
-    #expect(try await read(seed: stored, as: viewer) == [""])
-    #expect(try await read(seed: stored, as: nil) == [""])
-    #expect(try await read(seed: stored, as: other) == [""])
+    let results = try await read(seed: stored, as: [other, viewer, nil, creator])
+    #expect(results == ["", "", "", "Cover|Sample 1"])
   }
 }
