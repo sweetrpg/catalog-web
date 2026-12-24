@@ -257,6 +257,19 @@ struct VersionTests {
     #expect(!body.contains("Reviewed by"))
   }
 
+  @Test("version-history lists a non-contiguous set of versions with every identity field absent")
+  func versionHistoryNonContiguous() async throws {
+    let body = try await historyPage([
+      testVersion(version: 7, state: "live", submittedBy: nil),
+      testVersion(version: 5, state: "archived", submittedBy: nil),
+      testVersion(version: 2, state: "archived", submittedBy: nil),
+    ])
+    for version in ["7", "5", "2"] { #expect(body.contains(">\(version)<")) }
+    #expect(!body.contains(">6<") && !body.contains(">3<"))
+    #expect(!body.contains("Submitted by") && !body.contains("Reviewed by"))
+    #expect(!body.contains(">Note<"))
+  }
+
   @Test("version-detail without a submitter shows only the date")
   func versionDetailWithoutSubmitter() async throws {
     var meta: PageMeta?
