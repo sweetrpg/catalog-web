@@ -593,7 +593,8 @@ struct DraftReservationTests {
     }
   }
 
-  @Test("a session with no slot renews nothing; a first save reserves and does not renew")
+  @Test(
+    "a session with no slot renews nothing; a first save reserves, then renews to record the save")
   func noRenewWithoutSlot() async throws {
     try await withFake { app, seen in
       try register(app, roles: ["editor"])
@@ -604,7 +605,8 @@ struct DraftReservationTests {
     try await withFake { app, seen in
       try register(app, roles: ["submitter"])
       #expect(try await save(app) == .noContent)
-      #expect(methods(seen) == ["POST /volume-drafts"])
+      // The renewal is what records the first save (lastSavedAt), so a lost draft can be told.
+      #expect(methods(seen) == ["POST /volume-drafts", "PUT /volume-drafts/drf-1/renew"])
     }
   }
 

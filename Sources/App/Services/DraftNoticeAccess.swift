@@ -15,6 +15,26 @@ extension Request {
     await cacheService.delete([draftListKey(user), draftFailureKey(user)])
   }
 
+  /// The caller's volume drafts, or `nil` when they could not be loaded. The list is cached per
+  /// user for a minute, a slow or failing catalog-api costs one second at most, and a failure is
+  /// remembered for half a minute so the next pages do not each wait again.
+  func volumeDrafts(for user: SessionUser) async -> [VolumeDraft]? {
+    if let cached: [VolumeDraft] = await cacheService.get(draftListKey(user)) { return cached }
+    let failed: Bool? = await cacheService.get(draftFailureKey(user))
+    if failed != nil { return nil }
+    let client = catalogAPI
+    let fetched = await withTimeout(application.draftListTimeout) {
+      try await client.fetchMyVolumeDrafts(token: user.accessToken)
+    }
+    guard let fetched else {
+      logger.warning("draft notice: draft list unavailable")
+      await cacheService.set(draftFailureKey(user), value: true, ttlSeconds: Self.draftFailureTTL)
+      return nil
+    }
+    await cacheService.set(draftListKey(user), value: fetched, ttlSeconds: Self.draftListTTL)
+    return fetched
+  }
+
   /// The expiry notice for this visitor, and whether the drafts could not be checked. Only a
   /// signed-in submitter has drafts; everyone else costs no call at all. The list is cached per
   /// user for a minute, a slow or failing catalog-api costs one second at most, and a failure is
@@ -23,24 +43,14 @@ extension Request {
     notice: LeafDraftNotice?, checkFailed: Bool
   ) {
     guard canEdit(user.roles), !canReview(user.roles) else { return (nil, false) }
-    var drafts: [VolumeDraft]? = await cacheService.get(draftListKey(user))
-    if drafts == nil {
-      let failed: Bool? = await cacheService.get(draftFailureKey(user))
-      if failed != nil { return (nil, true) }
-      let client = catalogAPI
-      drafts = await withTimeout(application.draftListTimeout) {
-        try await client.fetchMyVolumeDrafts(token: user.accessToken)
-      }
-      guard let fetched = drafts else {
-        logger.warning("draft notice: draft list unavailable")
-        await cacheService.set(draftFailureKey(user), value: true, ttlSeconds: Self.draftFailureTTL)
-        return (nil, true)
-      }
-      await cacheService.set(draftListKey(user), value: fetched, ttlSeconds: Self.draftListTTL)
-    }
+    guard let drafts = await volumeDrafts(for: user) else { return (nil, true) }
+    let content = await lostDrafts(drafts, user: user)
+    // A store that does not answer says nothing about the content: the notice then reads as
+    // could-not-check, never as lost.
+    if content.unknown { return (nil, true) }
     let notice = buildDraftNotice(
-      drafts: drafts ?? [], now: now, table: I18n.table(for: self), basePath: basePath,
-      returnTo: draftReturnTarget, keepDays: backendConfig.draftTTLDays)
+      drafts: drafts, now: now, table: I18n.table(for: self), basePath: basePath,
+      returnTo: draftReturnTarget, keepDays: backendConfig.draftTTLDays, lost: content.ids)
     return (notice, false)
   }
 

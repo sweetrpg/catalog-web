@@ -91,6 +91,12 @@ struct NewVolumeController: RouteCollection {
       if let session, session.recordId != newVolumeRecordID {
         return try await renderConflict(req: req, user: user, other: session, meta: meta)
       }
+      // A saved draft whose content is gone is said so, not shown as an empty form.
+      if session == nil, available,
+        let lost = await req.lostDraft(recordID: newVolumeRecordID, user: user)
+      {
+        return try await req.draftLostResponse(lost, user: user, meta: meta)
+      }
       // Drafts and uploads need a slot first. A session already has its own, and asking again
       // returns the same one, so a reload never collides with itself.
       if available, session == nil,

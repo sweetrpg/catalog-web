@@ -69,6 +69,9 @@ struct EditSession: Codable, Sendable {
   /// Set only in memory, for the write that stores a slot just taken: if that write fails the
   /// slot is given back. Never stored.
   var slotJustTaken = false
+  /// Set only in memory, on the write of a new volume's first autosave: the content is saved
+  /// now, so the slot is renewed (which records the save) even though it was just taken.
+  var firstSave = false
 
   private enum CodingKeys: String, CodingKey {
     case recordId, fields, stagedCoverAssetId, sampleAssetIds, createdAt, updatedAt, reservationId
@@ -187,7 +190,7 @@ struct EditSessionStore {
       }
       throw error
     }
-    if let token, !session.slotJustTaken, let draftID = session.reservationId {
+    if let token, !session.slotJustTaken || session.firstSave, let draftID = session.reservationId {
       request.application.draftRenewals.renew(
         draftID: draftID, token: token, client: request.application.client,
         baseURL: request.backendConfig.catalogAPIURL, logger: request.application.logger)

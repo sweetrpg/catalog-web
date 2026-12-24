@@ -1,0 +1,16 @@
+#extend("base"):
+	#export("body"):
+		<section class="page-header">
+			<span class="section-label">#(meta.l10n.draft.section)</span>
+			<h2>#(meta.l10n.draft.lost_title)</h2>
+		</section>
+		<p class="form-error" role="alert">#(message)</p>
+		<form method="post" action="#(discardURL)" class="inline-form">
+			<input type="hidden" name="returnTo" value="#(returnTo)">
+			<button type="submit" class="btn btn-primary">#(meta.l10n.draft.start_again)</button>
+		</form>
+		<p>
+			<a class="btn btn-secondary" href="#(myURL)">#(meta.l10n.draft.my_submissions)</a>
+		</p>
+	#endexport
+#endextend

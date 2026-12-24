@@ -503,6 +503,10 @@ struct VolumesController: RouteCollection {
           "notes": .string(volume.notes),
         ],
         stagedCoverAssetId: nil, sampleAssetIds: nil, createdAt: now, updatedAt: now)
+      // A saved draft whose content is gone is not silently replaced by a fresh form.
+      if let lost = await req.lostDraft(recordID: volume.id, user: user) {
+        throw DraftLostStop(draft: lost)
+      }
       try await startWithSlot(req: req, user: user, session: &fresh)
 
       req.logger.info(
@@ -536,6 +540,8 @@ struct VolumesController: RouteCollection {
       let started: EditSession?
       do {
         started = try await loadOrStartSession(req: req, user: user, volume: volume)
+      } catch let stop as DraftLostStop {
+        return try await req.draftLostView(stop.draft, user: user, meta: await PageMeta.make(req))
       } catch let refused as DraftStartFailure {
         req.logger.warning(
           "editForm: no draft slot", metadata: ["reason": "\(refused.failure.rawValue)"])
