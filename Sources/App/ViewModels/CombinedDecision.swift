@@ -32,6 +32,8 @@ enum CombinedFailure: String, Equatable, CaseIterable {
   case modeRequired
   /// catalog-api refused a decision that sent no mode at all.
   case modeMissing
+  /// Apply without a preview of exactly these choices.
+  case previewRequired
   case decisionsRequired
   /// The record changed since the page loaded, or another review of it is running.
   case stale
@@ -207,4 +209,123 @@ struct CombinedUnavailableContext: Content {
   let backURL: String
   let user: LeafUser
   let meta: PageMeta
+}
+
+/// `POST /<plural>/:id/review/preview`: what a decision would do, stored nowhere.
+struct CombinedPreview: Decodable, Sendable, Equatable {
+  struct Content: Decodable, Sendable, Equatable {
+    let field: String
+    let key: String?
+    let content: JSONValue?
+
+    init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: Keys.self)
+      field = try container.decodeIfPresent(String.self, forKey: .field) ?? ""
+      key = try container.decodeIfPresent(String.self, forKey: .key)
+      content = try container.decodeIfPresent(JSONValue.self, forKey: .content)
+    }
+
+    private enum Keys: String, CodingKey { case field, key, content }
+  }
+
+  struct Change: Decodable, Sendable, Equatable {
+    let field: String
+    let key: String?
+    let proposed: JSONValue?
+    /// `applied`, `replaced`, or `not_applied`.
+    let outcome: String
+    let result: JSONValue?
+
+    init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: Keys.self)
+      field = try container.decodeIfPresent(String.self, forKey: .field) ?? ""
+      key = try container.decodeIfPresent(String.self, forKey: .key)
+      proposed = try container.decodeIfPresent(JSONValue.self, forKey: .proposed)
+      outcome = try container.decodeIfPresent(String.self, forKey: .outcome) ?? ""
+      result = try container.decodeIfPresent(JSONValue.self, forKey: .result)
+    }
+
+    private enum Keys: String, CodingKey { case field, key, proposed, outcome, result }
+  }
+
+  struct Submission: Decodable, Sendable, Equatable {
+    /// 0 when catalog-api sent none; such a submission is dropped from the page.
+    let version: Int
+    /// What the submission becomes: `partially_accepted`, `returned`, or `rejected`.
+    let state: String
+    let changes: [Change]
+
+    init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: Keys.self)
+      version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 0
+      state = try container.decodeIfPresent(String.self, forKey: .state) ?? ""
+      changes = try container.decodeIfPresent([Change].self, forKey: .changes) ?? []
+    }
+
+    private enum Keys: String, CodingKey { case version, state, changes }
+  }
+
+  let changesCurrent: Bool
+  /// The submission that goes live as it is.
+  let promotedVersion: Int?
+  let creditsChanged: Bool
+  let result: [Content]
+  let coverFrom: String?
+  let samplesFrom: [String]
+  let submissions: [Submission]
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: Keys.self)
+    changesCurrent = try container.decodeIfPresent(Bool.self, forKey: .changesCurrent) ?? false
+    promotedVersion = try container.decodeIfPresent(Int.self, forKey: .promotedVersion)
+    creditsChanged = try container.decodeIfPresent(Bool.self, forKey: .creditsChanged) ?? false
+    result = try container.decodeIfPresent([Content].self, forKey: .result) ?? []
+    coverFrom = try container.decodeIfPresent(String.self, forKey: .coverFrom)
+    samplesFrom = try container.decodeIfPresent([String].self, forKey: .samplesFrom) ?? []
+    submissions =
+      (try container.decodeIfPresent([Submission].self, forKey: .submissions) ?? []).filter {
+        $0.version != 0
+      }
+  }
+
+  private enum Keys: String, CodingKey {
+    case changesCurrent, promotedVersion, creditsChanged, result, coverFrom, samplesFrom,
+      submissions
+  }
+}
+
+enum CombinedPreviewOutcome: Equatable {
+  case preview(CombinedPreview)
+  case signInRequired
+  case failed(CombinedFailure)
+
+  static func classify(status: HTTPStatus, body: Data) -> CombinedPreviewOutcome {
+    if status == .ok {
+      guard let preview = try? JSONDecoder().decode(CombinedPreview.self, from: body) else {
+        return .failed(.unavailable)
+      }
+      return .preview(preview)
+    }
+    // The refusals are the decision's own.
+    switch CombinedOutcome.classify(status: status, body: body) {
+    case .signInRequired: return .signInRequired
+    case .failed(let failure): return .failed(failure)
+    case .done: return .failed(.unavailable)
+    }
+  }
+}
+
+/// A fingerprint of everything a decision sends, so Apply can be tied to the preview that showed
+/// it. It is a consistency check for the reviewer, not security: it is unkeyed, anyone can compute
+/// it, and catalog-api still validates the real decision.
+func decisionFingerprint(_ body: CombinedDecisionBody) -> String {
+  let encoder = JSONEncoder()
+  encoder.outputFormatting = [.sortedKeys]
+  var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+  // An encode failure gives a value no form can carry back, so Apply is refused.
+  guard let encoded = try? encoder.encode(body) else { return UUID().uuidString }
+  for byte in encoded {
+    hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3
+  }
+  return String(hash, radix: 16)
 }
