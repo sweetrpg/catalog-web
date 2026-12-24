@@ -42,4 +42,21 @@ extension CatalogAPIClientService {
       }
     }
   }
+
+  /// Discards a draft the caller chose to drop. A draft that is already gone counts as
+  /// discarded (catalog-api answers 204); `false` means it may still be listed.
+  func discardVolumeDraft(id: String, token: String) async -> Bool {
+    guard isValidRecordID(id) else { return false }
+    return await withSpan("discard-volume-draft") { _ in
+      do {
+        let response = try await req.client.delete(
+          URI(string: "\(req.backendConfig.catalogAPIURL)/volume-drafts/\(id)")
+        ) { $0.headers.bearerAuthorization = BearerAuthorization(token: token) }
+        return (200..<300).contains(response.status.code)
+      } catch {
+        req.logger.warning("discard-volume-draft: failed", metadata: ["draftID": "\(id)"])
+        return false
+      }
+    }
+  }
 }
