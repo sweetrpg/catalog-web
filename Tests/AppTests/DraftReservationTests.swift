@@ -408,10 +408,14 @@ struct DraftReservationTests {
       try await app.testing().test(.GET, "volumes/vol-1/edit?resubmit=3") { res in
         #expect(!res.body.string.contains("submission slots are in use"))
       }
-      let sent = try postedBodies(seen).map {
-        try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: AnyHashable]
+      struct Sent: Decodable, Equatable {
+        let recordId: String
+        let revisesVersion: Int?
       }
-      #expect(sent == [["recordId": "vol-1", "revisesVersion": 3]])
+      let sent = try postedBodies(seen).map {
+        try JSONDecoder().decode(Sent.self, from: Data($0.utf8))
+      }
+      #expect(sent == [Sent(recordId: "vol-1", revisesVersion: 3)])
       try await app.testing().test(.GET, "dump") { #expect($0.body.string == "drf-3") }
     }
   }
