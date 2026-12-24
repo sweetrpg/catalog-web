@@ -722,19 +722,22 @@ struct VolumesController: RouteCollection {
           metadata: ["volumeID": "\(volumeID)", "userID": "\(user.sub)"])
         throw Abort(.badRequest, reason: "No in-flight edit session for this volume")
       }
+      let tagNames = input.tags.map { tags in
+        tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+          .filter { !$0.isEmpty }
+      }
+      // The same limits as the autosaves: an over-long value is refused whole, with nothing
+      // written. A volume that already holds one (it predates the limits) is only refused if
+      // this form still sends it, and the message names the field to shorten.
+      try req.enforce(
+        WebLimits.fields(
+          title: input.title, description: input.description, notes: input.notes, tags: tagNames))
       session.fields["title"] = .string(input.title)
       session.fields["description"] = .string(input.description)
       session.fields["notes"] = .string(input.notes)
-      if let tags = input.tags {
-        let names = tags.split(separator: ",").map {
-          $0.trimmingCharacters(in: .whitespaces)
-        }.filter { !$0.isEmpty }
-        session.fields["tags"] = .stringArray(names)
-      }
+      if let tagNames { session.fields["tags"] = .stringArray(tagNames) }
       session.updatedAt = Date()
-      try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session,
-        token: user.accessToken)
+      try await req.editSessions.save(session, for: user)
 
       let basePath = "\(req.basePath)/volumes/\(volumeID)"
       req.logger.debug(
@@ -853,6 +856,9 @@ struct VolumesController: RouteCollection {
       try await attachDraftToFirstSave(req: req, user: user, stored: stored, session: &session)
 
       let input = try req.content.decode(AutosaveFieldsInput.self)
+      try req.enforce(
+        WebLimits.fields(
+          title: input.title, description: input.description, notes: input.notes, tags: input.tags))
       if let title = input.title { session.fields["title"] = .string(title) }
       if let description = input.description {
         session.fields["description"] = .string(description)
@@ -862,9 +868,7 @@ struct VolumesController: RouteCollection {
         session.fields["tags"] = .stringArray(tags.filter { !$0.isEmpty })
       }
       session.updatedAt = Date()
-      try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session,
-        token: user.accessToken)
+      try await req.editSessions.save(session, for: user)
 
       return Response(status: .noContent)
     }
@@ -904,6 +908,10 @@ struct VolumesController: RouteCollection {
       try await attachDraftToFirstSave(req: req, user: user, stored: stored, session: &session)
 
       let input = try req.content.decode(AutosaveAssociationsInput.self)
+      try req.enforce(
+        WebLimits.associations([
+          input.systemIds, input.publisherIds, input.studioIds, input.licenseIds,
+        ]))
       if let systemIds = input.systemIds { session.fields["systemIds"] = .stringArray(systemIds) }
       if let publisherIds = input.publisherIds {
         session.fields["publisherIds"] = .stringArray(publisherIds)
@@ -913,9 +921,7 @@ struct VolumesController: RouteCollection {
         session.fields["licenseIds"] = .stringArray(licenseIds)
       }
       session.updatedAt = Date()
-      try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session,
-        token: user.accessToken)
+      try await req.editSessions.save(session, for: user)
 
       return Response(status: .noContent)
     }
@@ -958,12 +964,11 @@ struct VolumesController: RouteCollection {
       try await attachDraftToFirstSave(req: req, user: user, stored: stored, session: &session)
 
       let input = try req.content.decode(AutosaveCreditsInput.self)
+      try req.enforce(WebLimits.credits(count: input.credits.count))
       session.fields["credits"] = .objectArray(
         input.credits.map { ["personId": $0.personId, "contributionType": $0.contributionType] })
       session.updatedAt = Date()
-      try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session,
-        token: user.accessToken)
+      try await req.editSessions.save(session, for: user)
 
       return Response(status: .noContent)
     }
@@ -1011,12 +1016,11 @@ struct VolumesController: RouteCollection {
       try await attachDraftToFirstSave(req: req, user: user, stored: stored, session: &session)
 
       let input = try req.content.decode(AutosavePropertiesInput.self)
+      try req.enforce(WebLimits.properties(input.properties.map { ($0.name, $0.value) }))
       session.fields["properties"] = .objectArray(
         input.properties.map(\.sessionEntry))
       session.updatedAt = Date()
-      try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session,
-        token: user.accessToken)
+      try await req.editSessions.save(session, for: user)
 
       return Response(status: .noContent)
     }
@@ -1067,9 +1071,7 @@ struct VolumesController: RouteCollection {
       }
       session.sampleAssetIds = input.sampleAssetIds
       session.updatedAt = Date()
-      try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session,
-        token: user.accessToken)
+      try await req.editSessions.save(session, for: user)
       req.logger.info(
         "autosaveSessionSamples: samples updated",
         metadata: [
@@ -1129,9 +1131,7 @@ struct VolumesController: RouteCollection {
       }
       session.stagedCoverAssetId = input.assetId.isEmpty ? nil : input.assetId
       session.updatedAt = Date()
-      try await req.editSessions.set(
-        userID: user.sub, recordType: recordTypeVolume, session: session,
-        token: user.accessToken)
+      try await req.editSessions.save(session, for: user)
       req.logger.info(
         "setSessionStagedCover: staged cover recorded",
         metadata: [
@@ -1185,7 +1185,13 @@ struct VolumesController: RouteCollection {
       let input = try req.content.decode(DiscardInput.self)
 
       let target = sameSitePath(input.redirect, fallback: "\(req.basePath)/volumes/\(volumeID)")
+      let discarded = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
       await req.editSessions.delete(userID: user.sub, recordType: recordTypeVolume)
+      // The session goes first, then its slot. If the release fails the draft stays listed on
+      // My submissions, where it can be discarded again.
+      if let draftID = discarded?.reservationId {
+        await req.catalogAPI.releaseVolumeDraft(id: draftID, token: user.accessToken)
+      }
       req.logger.info(
         "discardSession: session discarded",
         metadata: ["userID": "\(user.sub)", "redirect": "\(target)"])

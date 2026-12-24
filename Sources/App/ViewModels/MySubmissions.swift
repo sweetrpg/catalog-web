@@ -100,6 +100,8 @@ enum WithdrawFailure: String, Equatable, CaseIterable {
   case tooManyRequests
   /// The request may have reached catalog-api: the submission may already have changed.
   case outcomeUnknown
+  /// A draft could not be discarded; it stays listed.
+  case draftNotDiscarded
 
   /// 422, because the ingress replaces 400, 401, 403, 404, 409, 413, 500, 502, 503, and 504 with
   /// the generic error page, which would hide the message.
@@ -114,6 +116,7 @@ enum WithdrawFailure: String, Equatable, CaseIterable {
     case .forbidden: "my_submissions.err_forbidden"
     case .tooManyRequests: "my_submissions.err_too_many"
     case .outcomeUnknown: "my_submissions.err_unknown_outcome"
+    case .draftNotDiscarded: "my_submissions.err_draft_not_discarded"
     }
   }
 }
@@ -177,6 +180,8 @@ struct LeafDraft: Content {
   let title: String
   let expiresOn: String
   let expired: Bool
+  let discardURL: String
+  let dialogID: String
 }
 
 /// A section's rows, or the fact that they could not be loaded. Every section loads on its own so
