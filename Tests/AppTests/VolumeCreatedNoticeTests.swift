@@ -1,4 +1,5 @@
 import Foundation
+import NIOConcurrencyHelpers
 import Testing
 import VaporTesting
 
@@ -102,5 +103,90 @@ struct VolumeCreatedNoticeTests {
     #expect(body.contains("<li>Cover</li>") && body.contains("<li>Sample 1</li>"))
     #expect(!body.contains("credit(s) could not be saved"))
     #expect(!body.contains("uploaded image(s)"))
+  }
+
+  @Test("an oversized or hostile header list is capped and cleaned")
+  func capsAndCleaning() {
+    let many = (0..<80).map { "p\($0):Author" }
+    #expect(
+      missingCreditLines(many, names: [:], unknownPerson: "A person").count
+        == CreatedNotice.maxEntries)
+    let long = "p1:" + String(repeating: "a", count: 300)
+    #expect(missingCreditLines([long], names: [:], unknownPerson: "A person").isEmpty)
+    let typeText = String(repeating: "b", count: 150)
+    let clipped = missingCreditLines(
+      ["p1:\(typeText)"], names: ["p1": "Ada"], unknownPerson: "A person")
+    #expect(clipped == ["Ada, " + String(repeating: "b", count: CreatedNotice.maxTypeLength)])
+    #expect(
+      missingCreditLines(["p1:Au%0Ath%07or"], names: ["p1": "Ada"], unknownPerson: "A")
+        == ["Ada, Author"])
+  }
+
+  // MARK: reading the stored notice
+
+  private let creator = SessionUser(
+    sub: "abc", name: "Editor", email: nil, roles: ["editor"], accessToken: "t",
+    expiry: Date().addingTimeInterval(3600))
+  private let token = "0B3F5C1E-6A52-4A45-9D2B-1F1A4F0C9D11"
+
+  private func read(
+    seed: CreatedNotice?, as user: SessionUser?, token requested: String? = nil, reads: Int = 1
+  ) async throws -> [String] {
+    var results: [String] = []
+    try await withApp { app in
+      app.memoryCache = NIOLockedValueBox([:])
+      app.backendConfig = BackendConfig(
+        catalogAPIURL: "http://127.0.0.1:1", gameSystemsAPIURL: "unused",
+        profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil, volumeTagsLimit: 20)
+      app.get("seed") { req async -> String in
+        if let seed {
+          await req.cacheService.set(CreatedNotice.key(token), value: seed, ttlSeconds: 60)
+        }
+        return "ok"
+      }
+      app.get("read") { req async -> String in
+        let lines = await VolumesController().createdNoticeLines(req, user: user)
+        return (lines.credits + lines.assets).joined(separator: "|")
+      }
+      try await app.testing().test(.GET, "seed") { _ in }
+      for _ in 0..<reads {
+        try await app.testing().test(.GET, "read?notice=\(requested ?? token)") {
+          results.append($0.body.string)
+        }
+      }
+    }
+    return results
+  }
+
+  private var stored: CreatedNotice {
+    CreatedNotice(userID: "abc", credits: [], assets: ["cover:c1", "sample:s1"])
+  }
+
+  @Test("the creator reads the notice once, then falls back to counts")
+  func readOnce() async throws {
+    let results = try await read(seed: stored, as: creator, reads: 2)
+    #expect(results == ["Cover|Sample 1", ""])
+  }
+
+  @Test("an unknown, malformed, or expired token reads nothing")
+  func unknownToken() async throws {
+    #expect(try await read(seed: nil, as: creator) == [""])
+    #expect(try await read(seed: stored, as: creator, token: "not-a-uuid") == [""])
+    #expect(
+      try await read(
+        seed: stored, as: creator, token: "1B3F5C1E-6A52-4A45-9D2B-1F1A4F0C9D11") == [""])
+  }
+
+  @Test("a visitor who cannot edit, or who is not the creator, reads nothing and burns nothing")
+  func wrongReader() async throws {
+    let viewer = SessionUser(
+      sub: "abc", name: "S", email: nil, roles: ["viewer"], accessToken: "t",
+      expiry: Date().addingTimeInterval(3600))
+    let other = SessionUser(
+      sub: "zzz", name: "O", email: nil, roles: ["editor"], accessToken: "t",
+      expiry: Date().addingTimeInterval(3600))
+    #expect(try await read(seed: stored, as: viewer) == [""])
+    #expect(try await read(seed: stored, as: nil) == [""])
+    #expect(try await read(seed: stored, as: other) == [""])
   }
 }

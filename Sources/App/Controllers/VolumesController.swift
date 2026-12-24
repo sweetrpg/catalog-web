@@ -105,7 +105,7 @@ struct VolumesController: RouteCollection {
         }
       }
 
-      let notice = await createdNoticeLines(req, canEdit: canEdit(roles))
+      let notice = await createdNoticeLines(req, user: sessionUser)
 
       let conflicts = (req.query[String.self, at: "conflicts"] ?? "")
         .split(separator: ",").map(String.init)
@@ -137,17 +137,21 @@ struct VolumesController: RouteCollection {
 
   /// The names behind a create's partial-failure counts, read once from the stored notice the
   /// redirect pointed at. Empty (so the counts show) when the visitor can't edit, the token is
-  /// not one we issued, it expired, or a person can't be named.
-  private func createdNoticeLines(_ req: Request, canEdit: Bool) async -> (
+  /// not one we issued, it expired, it was made by someone else, or a person can't be named.
+  func createdNoticeLines(_ req: Request, user: SessionUser?) async -> (
     credits: [String], assets: [String]
   ) {
-    guard canEdit, let token = CreatedNotice.validToken(req.query[String.self, at: "notice"]) else {
+    guard let user, canEdit(user.roles),
+      let token = CreatedNotice.validToken(req.query[String.self, at: "notice"])
+    else {
       return ([], [])
     }
     let cache = req.cacheService
     guard let notice: CreatedNotice = await cache.get(CreatedNotice.key(token)) else {
       return ([], [])
     }
+    // Read once, and only by the creator: the token is in the URL, so it may have leaked.
+    guard notice.userID == user.sub else { return ([], []) }
     await cache.delete([CreatedNotice.key(token)])
     let table = I18n.table(for: req)
     var names: [String: String] = [:]

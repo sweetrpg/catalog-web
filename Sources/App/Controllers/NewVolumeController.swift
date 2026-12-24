@@ -164,7 +164,8 @@ struct NewVolumeController: RouteCollection {
           let token = UUID().uuidString
           await req.cacheService.set(
             CreatedNotice.key(token),
-            value: CreatedNotice(credits: missingCredits, assets: unattached),
+            value: CreatedNotice(
+              userID: user.sub, credits: missingCredits, assets: unattached),
             ttlSeconds: CreatedNotice.ttlSeconds)
           location += "&notice=\(token)"
         }
