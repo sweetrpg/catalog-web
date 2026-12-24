@@ -292,7 +292,8 @@ enum CombinedPreviewOutcome: Equatable {
 }
 
 /// A fingerprint of everything a decision sends, so Apply can be tied to the preview that showed
-/// it. Only compared, never trusted.
+/// it. It is a consistency check for the reviewer, not security: it is unkeyed, anyone can compute
+/// it, and catalog-api still validates the real decision.
 func decisionFingerprint(_ body: CombinedDecisionBody) -> String {
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.sortedKeys]

@@ -891,4 +891,61 @@ struct CombinedReviewTests {
     for changed in changes { #expect(fp(changed) != original) }
     #expect(fp(base) == original)
   }
+
+  @Test("a preview with null lists, unknown strings, and markup in content renders safely")
+  func previewTolerantAndEscaped() async throws {
+    let json = """
+      {"changesCurrent":true,"result":[{"field":"title","content":"<script>alert(1)</script>"}],
+      "submissions":[{"version":5,"state":"brand_new_state","changes":[
+      {"field":"title","proposed":null,"outcome":"surprising","result":null}]},
+      {"version":6,"state":"returned","changes":null}],"samplesFrom":null}
+      """
+    try await withFake(preview: Post(body: json)) { app, _ in
+      try register(app, roles: ["editor"])
+      var form = try completeForm()
+      form["intent"] = "preview"
+      try await submit(app, form: form, previewed: false) { res in
+        #expect(res.status == .ok)
+        let body = res.body.string
+        #expect(!body.contains("<script>alert(1)</script>"))
+        #expect(body.contains("&lt;script&gt;"))
+        #expect(body.contains("brand_new_state") && body.contains("surprising"))
+      }
+    }
+  }
+
+  @Test("a preview body that is not readable ends as an unavailable 422")
+  func previewUnreadable() async throws {
+    try await withFake(preview: Post(body: "not json")) { app, _ in
+      try register(app, roles: ["editor"])
+      var form = try completeForm()
+      form["intent"] = "preview"
+      try await submit(app, form: form, previewed: false) {
+        #expect($0.status == .unprocessableEntity)
+        #expect($0.body.string.contains("could not complete"))
+      }
+    }
+  }
+
+  @Test("the fingerprint a preview page carries is accepted by Apply, and posts once")
+  func previewThenApply() async throws {
+    try await withFake { app, seen in
+      try register(app, roles: ["editor"])
+      var form = try completeForm()
+      form["intent"] = "preview"
+      var fingerprint = ""
+      try await submit(app, form: form, previewed: false) { res in
+        let body = res.body.string
+        let marker = "name=\"preview_fp\" value=\""
+        let start = try #require(body.range(of: marker)).upperBound
+        fingerprint = String(body[start...].prefix { $0 != "\"" })
+      }
+      #expect(!fingerprint.isEmpty)
+      var apply = try completeForm()
+      apply["intent"] = "apply"
+      apply["preview_fp"] = fingerprint
+      try await submit(app, form: apply, previewed: false) { #expect($0.status == .seeOther) }
+      #expect(seen.withLockedValue { $0.filter { $0.method == "POST" }.count } == 1)
+    }
+  }
 }
