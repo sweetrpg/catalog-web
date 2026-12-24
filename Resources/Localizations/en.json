@@ -586,5 +586,7 @@
   "combined_review.type_publisher": "Publisher",
   "combined_review.type_studio": "Studio",
   "combined_review.type_person": "Person",
-  "combined_review.type_license": "License"
+  "combined_review.type_license": "License",
+  "combined_review.field_cover_asset_id": "Cover image",
+  "combined_review.field_sample_asset_ids": "Sample images"
 }
