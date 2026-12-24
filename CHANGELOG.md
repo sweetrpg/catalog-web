@@ -1,4 +1,27 @@
 
+## 0.60.0 - 2026-12-24
+
+### Added
+- Read-only combined review page for all five record types
+- Label the cover and sample slots by catalog-api's field names
+- Name the credits and images a new volume could not attach
+- List, resume, and cancel unfinished combined reviews
+- Decide a record's combined review in one form
+- Require a mode for a submission that ends with nothing applied
+- Label the live and partly accepted entry states
+- Name a missing return or remove choice when catalog-api refuses
+
+
+### Fixed
+- Tolerate null lists in the combined review response
+- Bind the created notice to its creator and cap its contents
+- Drop the edit session after a volume resubmit and tighten tests
+- Do not hide a failed combined list behind the empty state
+- Keep a failed record read from becoming a generic error page
+- Send a concurrent submit's loser to the queue, not a 422
+
+
+
 ## 0.59.0 - 2026-12-23
 
 ### Added
