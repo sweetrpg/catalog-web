@@ -5,6 +5,12 @@ import Vapor
 /// The reviewer queue (add-web-volume-submission, task 3.4): everything awaiting review, by type.
 /// Editor and admin only. The page lists; deciding happens on the review screens.
 struct ReviewQueueController: RouteCollection {
+  /// The signed-in visitor; tests supply their own.
+  var resolveUser: @Sendable (Request) async -> SessionUser? = { await $0.currentUser }
+
+  /// How many edited records one page lists; the rest are counted, not paged.
+  static let editsLimit = 50
+
   func boot(routes: RoutesBuilder) throws {
     routes.get("review-queue", use: queue)
   }
@@ -13,7 +19,7 @@ struct ReviewQueueController: RouteCollection {
   func queue(req: Request) async throws -> Response {
     try await withSpan("review-queue") { _ in
       let meta = await PageMeta.make(req)
-      guard let user = await req.currentUser else {
+      guard let user = await resolveUser(req) else {
         return req.redirect(to: meta.loginURL)
       }
       guard canReview(user.roles) else { throw Abort(.forbidden) }
@@ -25,6 +31,8 @@ struct ReviewQueueController: RouteCollection {
 
       async let totals = req.catalogAPI.fetchReviewQueueTotals(
         reviewer: user.sub, token: user.accessToken, limit: .seconds(3))
+      async let edits = req.catalogAPI.fetchPendingEdits(
+        type: type, start: 0, limit: Self.editsLimit, token: user.accessToken)
       var page: PendingQueuePage?
       do {
         page = try await req.catalogAPI.fetchPendingQueue(
@@ -34,10 +42,20 @@ struct ReviewQueueController: RouteCollection {
         req.logger.warning("review-queue: pending list failed for \(type): \(error)")
       }
       let counts = await totals
+      let editsLoad = await edits
       // Only a known notice is shown; the query value is never echoed.
       let notice =
         req.query[String.self, at: "notice"] == "combined_gone"
         ? (table["review_queue.notice_combined_gone"] ?? "") : ""
+
+      var editRows: [LeafPendingEdit] = []
+      var editsMore = 0
+      if case .page(let editsPage) = editsLoad {
+        editRows = editsPage.items.compactMap {
+          LeafPendingEdit($0, type: type, basePath: req.basePath, table: table)
+        }
+        editsMore = max(0, editsPage.total - editRows.count)
+      }
 
       let context = ReviewQueueContext(
         type: type, typeLabel: table["review_queue.type_\(type)"] ?? type,
@@ -53,7 +71,8 @@ struct ReviewQueueController: RouteCollection {
         pagination: makePagination(
           totalCount: page?.total ?? 0, page: requestedPage, basePath: req.basePath,
           path: "/review-queue", query: ["type": type]),
-        noticeMessage: notice, hasNotice: !notice.isEmpty,
+        noticeMessage: notice, hasNotice: !notice.isEmpty, edits: editRows,
+        hasEdits: !editRows.isEmpty, editsMore: editsMore, editsFailed: editsLoad == .failed,
         user: LeafUser(user), meta: meta)
       let view = try await req.view.render("review-queue/list", context)
       return try await view.encodeResponse(for: req)

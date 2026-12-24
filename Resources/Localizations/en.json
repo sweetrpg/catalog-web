@@ -669,5 +669,13 @@
   "draft.err_exists": "You already have a draft of another volume. Finish or discard it on My submissions, then start this one. Nothing was saved.",
   "draft.err_capReached": "All of your submission slots are in use, so a new draft cannot be started. Withdraw or wait for a submission on My submissions to free one. Nothing was saved.",
   "draft.err_unavailable": "Drafts are unavailable right now, so nothing was started or saved. Try again in a moment.",
-  "combined_review.preview_state_needs_mode": "Nothing from it would be applied: choose what happens to it"
+  "combined_review.preview_state_needs_mode": "Nothing from it would be applied: choose what happens to it",
+  "review_queue.edits_heading": "Edits to published records",
+  "review_queue.edits_help": "Each record is reviewed once, with every waiting edit side by side.",
+  "review_queue.edits_load_failed": "The edits to published records could not be loaded. The new submissions above are not affected.",
+  "review_queue.edits_current": "Version {version}",
+  "review_queue.edits_current_col": "Current version",
+  "review_queue.edits_count": "Edits waiting",
+  "review_queue.edits_unfinished": "Decision unfinished",
+  "review_queue.edits_more": "more records are not listed here."
 }

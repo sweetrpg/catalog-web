@@ -65,5 +65,42 @@
 				<p class="empty-state">#(meta.l10n.review_queue.empty)</p>
 			#endif
 		#endif
+
+		#if(hasEdits || editsFailed):
+			<section class="detail-block" aria-labelledby="queue-edits">
+				<h3 id="queue-edits">#(meta.l10n.review_queue.edits_heading)</h3>
+				#if(editsFailed):
+					<p class="form-error" role="alert">#(meta.l10n.review_queue.edits_load_failed)</p>
+				#endif
+				#if(hasEdits):
+					<p>#(meta.l10n.review_queue.edits_help)</p>
+					<table class="table">
+						<thead>
+							<tr>
+								<th scope="col">#(typeLabel)</th>
+								<th scope="col">#(meta.l10n.review_queue.edits_current_col)</th>
+								<th scope="col">#(meta.l10n.review_queue.edits_count)</th>
+								<th scope="col">#(meta.l10n.review_queue.submitted_on)</th>
+								<th scope="col">#(meta.l10n.review_queue.actions)</th>
+							</tr>
+						</thead>
+						<tbody>
+							#for(edit in edits):
+								<tr>
+									<td><a href="#(edit.reviewURL)">#(edit.name)</a>#if(edit.unfinished): <span class="tag tag-neutral">#(meta.l10n.review_queue.edits_unfinished)</span>#endif</td>
+									<td>#(edit.currentLabel)</td>
+									<td>#(edit.submissions)</td>
+									<td>#if(edit.hasOldest):#(edit.oldestOn)#else:&ndash;#endif</td>
+									<td><a class="btn btn-primary" href="#(edit.reviewURL)">#(meta.l10n.review_queue.review)</a></td>
+								</tr>
+							#endfor
+						</tbody>
+					</table>
+					#if(editsMore > 0):
+						<p class="muted">#(editsMore) #(meta.l10n.review_queue.edits_more)</p>
+					#endif
+				#endif
+			</section>
+		#endif
 	#endexport
 #endextend
