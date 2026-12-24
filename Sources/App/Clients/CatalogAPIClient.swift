@@ -840,6 +840,18 @@ struct CatalogAPIClientService {
     return totals
   }
 
+  /// The combined plans waiting to be finished: none from a catalog-api without the list, and
+  /// unknown (nil) when the read fails, so the tab shows no count rather than a low one.
+  private func unfinishedCombinedTotal(token: String) async -> Int? {
+    do {
+      return try await fetchUnfinishedCombined(start: 0, limit: 1, token: token).total
+    } catch let failure as Abort where failure.status == .notFound {
+      return 0
+    } catch {
+      return nil
+    }
+  }
+
   private func fetchReviewQueueTotalsUncached(token: String) async throws -> [String: Int] {
     async let volume = fetchPendingQueue(type: "volume", start: 0, limit: 1, token: token)
     async let publisher = fetchPendingQueue(type: "publisher", start: 0, limit: 1, token: token)
@@ -848,7 +860,10 @@ struct CatalogAPIClientService {
     async let license = fetchPendingQueue(type: "license", start: 0, limit: 1, token: token)
     // The unfinished count rides along for the tab row; it is not a pending record, so a failure
     // here leaves it out instead of failing the totals.
-    let unfinished = try? await fetchUnfinishedPlans(start: 0, limit: 1, token: token).total
+    async let volumePlans = try? await fetchUnfinishedPlans(start: 0, limit: 1, token: token).total
+    async let combinedPlans = unfinishedCombinedTotal(token: token)
+    let combinedTotal = await combinedPlans
+    let unfinished = await volumePlans.flatMap { volumes in combinedTotal.map { volumes + $0 } }
     var totals = try await [
       "volume": volume.total, "publisher": publisher.total, "studio": studio.total,
       "person": person.total, "license": license.total,
