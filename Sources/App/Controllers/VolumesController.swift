@@ -16,7 +16,7 @@ struct VolumesController: RouteCollection {
   /// How long a resubmit may take before its outcome is reported as unknown.
   var resubmitTimeout: Duration = .seconds(10)
   /// Draws the edit page again after a failed submit; tests stand in for the full page.
-  var renderEditFailure: (@Sendable (Request, String) async throws -> Response)?
+  var editFailureRenderer: (@Sendable (Request, String) async throws -> Response)?
 
   func boot(routes: RoutesBuilder) throws {
     routes.get("volumes", ":volumeID", use: detail)
@@ -627,7 +627,7 @@ struct VolumesController: RouteCollection {
     req: Request, user: SessionUser, volumeID: String, session: EditSession,
     resubmitVersion: Int?, message: String
   ) async throws -> Response {
-    if let renderEditFailure { return try await renderEditFailure(req, message) }
+    if let editFailureRenderer { return try await editFailureRenderer(req, message) }
     // Surfaced inline (task 6.5) rather than a generic error page - most commonly the
     // unapproved-submission cap, but any 4xx from finalize-session lands here the same way.
     guard var volume = try await req.catalogAPI.fetchVolume(id: volumeID) else {
@@ -737,6 +737,9 @@ struct VolumesController: RouteCollection {
         case .signInRequired:
           return req.redirect(to: await PageMeta.make(req).loginURL)
         case .done:
+          // catalog-api ends the session itself but only logs a failed delete, so a copy that
+          // survives would be applied to the next resubmit of this volume.
+          await req.editSessions.delete(userID: user.sub, recordType: recordTypeVolume)
           await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
           return req.redirect(to: "\(req.basePath)/my-submissions?type=volume")
         case .failed(let failure):
