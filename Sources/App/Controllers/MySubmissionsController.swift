@@ -11,6 +11,8 @@ struct MySubmissionsController: RouteCollection {
 
   /// The signed-in visitor; tests supply their own.
   var resolveUser: @Sendable (Request) async -> SessionUser? = { await $0.currentUser }
+  /// How long the page waits on its open-submissions list; tests on a busy runner lengthen it.
+  var sectionTimeout: Duration = .seconds(3)
   /// How long a withdraw may take before its outcome is reported as unknown.
   var withdrawTimeout: Duration = .seconds(10)
 
@@ -200,7 +202,7 @@ struct MySubmissionsController: RouteCollection {
     let client = req.catalogAPI
     async let caps = try? await client.fetchMySubmissionCaps(token: token)
     // Bounded like the other sections: a slow answer shows as a failed section.
-    async let open = withTimeout(.seconds(3)) {
+    async let open = withTimeout(sectionTimeout) {
       try await client.fetchPendingQueue(
         type: type, start: 0, limit: Self.pageSize, token: token, ownOnly: true)
     }
@@ -209,9 +211,12 @@ struct MySubmissionsController: RouteCollection {
     async let drafts = try? await client.fetchMyVolumeDrafts(token: token)
 
     let table = I18n.table(for: req)
+    let draftList = await drafts
+    let content = await req.lostDrafts(draftList ?? [], user: user)
     let context = Self.context(
       type: type, table: table, basePath: req.basePath, caps: await caps, open: await open,
-      decided: await decided, drafts: await drafts, user: user, meta: meta, error: error)
+      decided: await decided, drafts: draftList, user: user, meta: meta, error: error,
+      lostDrafts: content.ids, draftContentUnknown: content.unknown)
     let view = try await req.view.render("my-submissions", context)
     let response = try await view.encodeResponse(for: req)
     response.status = error?.httpStatus ?? .ok
@@ -221,7 +226,8 @@ struct MySubmissionsController: RouteCollection {
   static func context(
     type: String, table: [String: String], basePath: String, caps: [CapUsage]?,
     open: PendingQueuePage?, decided: DecidedPage?, drafts: [VolumeDraft]?, user: SessionUser,
-    meta: PageMeta, error: WithdrawFailure? = nil
+    meta: PageMeta, error: WithdrawFailure? = nil, lostDrafts: Set<String> = [],
+    draftContentUnknown: Bool = false
   ) -> MySubmissionsContext {
     func label(_ key: String) -> String { table[key] ?? key }
     let capRows = (caps ?? []).map {
@@ -247,7 +253,7 @@ struct MySubmissionsController: RouteCollection {
           ? "\(basePath)/volumes/new" : "\(basePath)/volumes/\($0.recordId)/edit",
         title: $0.recordId == "new"
           ? label("my_submissions.draft_new") : label("my_submissions.draft_edit"),
-        expiresOn: dateOnly($0.expiresAt), expired: $0.expired,
+        expiresOn: dateOnly($0.expiresAt), expired: $0.expired, lost: lostDrafts.contains($0.id),
         discardURL: "\(basePath)/my-submissions/drafts/\($0.id)/discard",
         dialogID: "discard-draft-\($0.id)")
     }
@@ -264,6 +270,7 @@ struct MySubmissionsController: RouteCollection {
       decided: LeafSubmissionSection(
         items: decidedRows, hasItems: !decidedRows.isEmpty, loadFailed: decided == nil),
       drafts: draftRows, hasDrafts: !draftRows.isEmpty, draftsFailed: drafts == nil,
+      draftsUnavailable: draftContentUnknown,
       newVolumeURL: "\(basePath)/volumes/new",
       errorMessage: error.flatMap { table[$0.messageKey] } ?? "", hasError: error != nil,
       user: LeafUser(user), meta: meta)

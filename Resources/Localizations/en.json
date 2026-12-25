@@ -661,6 +661,9 @@
   "combined_review.preview_action_help": "Preview first. You can apply the decision once you have seen what it does.",
   "combined_review.err_previewRequired": "The choices changed after the preview, or there was no preview. Preview again, then apply. Nothing has changed.",
   "draft.section": "Draft",
+  "draft.lost_title": "Your draft was lost",
+  "draft.lost_message": "The saved changes of this draft are gone, so it cannot be opened. Start again to begin a new draft. Nothing else was changed.",
+  "draft.start_again": "Start again",
   "draft.title": "Your draft could not be started",
   "draft.my_submissions": "Go to my submissions",
   "draft.back": "Back to volumes",
@@ -678,6 +681,9 @@
   "review_queue.edits_unfinished": "Decision unfinished",
   "review_queue.edits_more": "more records are not listed here.",
   "my_submissions.err_draft_not_discarded": "The draft could not be discarded, so it is still listed. Nothing else changed. Try again.",
+  "my_submissions.draft_lost": "This draft was lost. Its saved changes are gone.",
+  "my_submissions.draft_start_again": "Start again",
+  "my_submissions.drafts_unavailable": "Your drafts cannot be checked right now. Try again in a moment.",
   "my_submissions.draft_discard": "Discard",
   "my_submissions.draft_dismiss": "Dismiss",
   "my_submissions.draft_discard_confirm": "Discard this draft? Its saved changes and uploads are lost.",
@@ -704,6 +710,8 @@
   "draft_notice.discard_confirm": "Discard this draft? Its saved changes and uploads are lost.",
   "draft_notice.keep_it": "Keep it",
   "draft_notice.discard_accept": "Discard draft",
+  "draft_notice.lost": "Your draft was lost. Its saved changes are gone.",
+  "draft_notice.start_again": "Start again",
   "draft_notice.check_failed": "Draft reminders could not be checked right now.",
   "my_submissions.err_draft_not_kept": "The draft could not be kept, so its expiry is unchanged. Try again."
 }

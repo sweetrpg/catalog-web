@@ -34,6 +34,7 @@ extension VolumesController {
     case .reserved(let id):
       session.reservationId = id
       session.slotJustTaken = true
+      session.firstSave = true
     case .failed(let failure):
       req.logger.warning("autosave: no draft slot", metadata: ["reason": "\(failure.rawValue)"])
       throw Abort(

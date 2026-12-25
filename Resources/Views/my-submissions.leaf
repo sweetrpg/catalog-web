@@ -100,11 +100,22 @@
 			#if(draftsFailed):
 				<p class="form-error" role="alert">#(meta.l10n.my_submissions.load_failed)</p>
 			#else:
+				#if(draftsUnavailable):
+					<p class="form-error" role="alert">#(meta.l10n.my_submissions.drafts_unavailable)</p>
+				#endif
 				#if(hasDrafts):
 					<ul>
 						#for(draft in drafts):
 							<li>
+								#if(draft.lost):
+								#(draft.title) &ndash; #(meta.l10n.my_submissions.draft_lost)
+								<form method="post" action="#(draft.discardURL)" class="inline-form">
+									<input type="hidden" name="returnTo" value="#(draft.url)">
+									<button type="submit" class="btn btn-primary">#(meta.l10n.my_submissions.draft_start_again)</button>
+								</form>
+								#else:
 								<a href="#(draft.url)">#(draft.title)</a> &ndash; #if(draft.expired):#(meta.l10n.my_submissions.draft_expired)#else:#(meta.l10n.my_submissions.draft_expires)#endif #(draft.expiresOn)
+								#endif
 								<form method="post" action="#(draft.discardURL)" data-confirm-host class="inline-form">
 									<button type="submit" class="btn btn-secondary" data-confirm-dialog="#(draft.dialogID)">#if(draft.expired):#(meta.l10n.my_submissions.draft_dismiss)#else:#(meta.l10n.my_submissions.draft_discard)#endif</button>
 									<dialog id="#(draft.dialogID)" class="confirm-dialog" aria-labelledby="#(draft.dialogID)-text">
