@@ -29,7 +29,6 @@ struct ReviewEditsTests {
     I18n.ensureLoaded()
     let seen = NIOLockedValueBox<[String]>([])
     let stop = NIOLockedValueBox(false)
-    defer { stop.withLockedValue { $0 = true } }
     let fake = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
     fake.http.server.configuration.hostname = "127.0.0.1"
     fake.http.server.configuration.port = 0
@@ -64,6 +63,7 @@ struct ReviewEditsTests {
           catalogAPIURL: "http://127.0.0.1:\(port)", gameSystemsAPIURL: "unused",
           profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil,
           volumeTagsLimit: 20)
+        defer { stop.withLockedValue { $0 = true } }
         try await test(app, seen)
       }
     } catch {

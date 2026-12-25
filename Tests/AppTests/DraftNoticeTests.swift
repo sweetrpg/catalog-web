@@ -110,7 +110,6 @@ struct DraftNoticeTests {
     I18n.ensureLoaded()
     let counts = NIOLockedValueBox(Counts())
     let stop = NIOLockedValueBox(false)
-    defer { stop.withLockedValue { $0 = true } }
     let fake = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
     fake.http.server.configuration.hostname = "127.0.0.1"
     fake.http.server.configuration.port = 0
@@ -143,6 +142,7 @@ struct DraftNoticeTests {
           catalogAPIURL: "http://127.0.0.1:\(port)", gameSystemsAPIURL: "unused",
           profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil,
           volumeTagsLimit: 20)
+        defer { stop.withLockedValue { $0 = true } }
         try await test(app, counts)
       }
     } catch {
