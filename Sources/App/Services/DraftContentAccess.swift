@@ -25,15 +25,16 @@ extension Request {
     guard application.memoryEditSessions != nil || application.editSessionRedisConfigured else {
       return .unknown
     }
+    // A store found down is remembered briefly so each page does not wait on it again, not even
+    // on the read.
+    let downKey = "catalog:edit-session-down"
+    let down: Bool? = await cacheService.get(downKey)
+    if down != nil { return .unknown }
     if let session = await editSessions.get(userID: user.sub, recordType: recordTypeVolume),
       session.recordId == draft.recordId, session.reservationId == draft.id
     {
       return .kept
     }
-    // A store found down is remembered briefly so each page does not wait on it again.
-    let downKey = "catalog:edit-session-down"
-    let down: Bool? = await cacheService.get(downKey)
-    if down != nil { return .unknown }
     if await editSessions.isReachable() { return .lost }
     await cacheService.set(downKey, value: true, ttlSeconds: 30)
     return .unknown

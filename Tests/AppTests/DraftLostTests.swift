@@ -241,6 +241,7 @@ struct DraftLostTests {
         app.memoryCache = NIOLockedValueBox([:])
         app.memoryEditSessions = NIOLockedValueBox([:])
         app.editSessionRedisConfigured = true
+        app.draftListTimeout = .seconds(30)
         app.backendConfig = BackendConfig(
           catalogAPIURL: "http://127.0.0.1:\(port)", gameSystemsAPIURL: "unused",
           profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil,
