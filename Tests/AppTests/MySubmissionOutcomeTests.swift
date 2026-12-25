@@ -67,6 +67,7 @@ struct MySubmissionOutcomeTests {
 
   private func register(_ app: Application, roles: [String]?) throws {
     var controller = MySubmissionsController()
+    controller.sectionTimeout = .seconds(30)
     controller.resolveUser = { _ in
       roles.map {
         SessionUser(

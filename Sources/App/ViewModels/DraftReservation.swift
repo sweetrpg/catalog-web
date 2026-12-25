@@ -56,3 +56,13 @@ struct DraftUnavailableContext: Content {
   let user: LeafUser
   let meta: PageMeta
 }
+
+/// The page shown instead of the form when a saved draft's content is gone.
+struct DraftLostContext: Content {
+  let discardURL: String
+  /// Where Start again returns to after discarding: the entry page, which then reserves afresh.
+  let returnTo: String
+  let myURL: String
+  let user: LeafUser
+  let meta: PageMeta
+}

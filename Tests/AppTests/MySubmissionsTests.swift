@@ -279,6 +279,7 @@ struct MySubmissionsTests {
     throws
   {
     var controller = MySubmissionsController()
+    controller.sectionTimeout = .seconds(30)
     let signedIn = roles.map {
       SessionUser(
         sub: "abc", name: "Submitter", email: nil, roles: $0, accessToken: "tok-123",

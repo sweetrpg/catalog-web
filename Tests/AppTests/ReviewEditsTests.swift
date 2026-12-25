@@ -69,8 +69,11 @@ struct ReviewEditsTests {
     try await fake.asyncShutdown()
   }
 
-  private func register(_ app: Application, roles: [String]?) throws {
+  private func register(
+    _ app: Application, roles: [String]?, timeout: Duration = .seconds(30)
+  ) throws {
     var controller = ReviewQueueController()
+    controller.sectionTimeout = timeout
     controller.resolveUser = { _ in
       roles.map {
         SessionUser(
@@ -110,10 +113,10 @@ struct ReviewEditsTests {
     }
   }
 
-  @Test("a slow catalog-api list costs the queue three seconds at most and reads as failed")
+  @Test("a slow catalog-api list costs the queue its timeout at most and reads as failed")
   func slowList() async throws {
     try await withFake(editsDelay: .seconds(5)) { app, _ in
-      try register(app, roles: ["editor"])
+      try register(app, roles: ["editor"], timeout: .seconds(1))
       let started = ContinuousClock.now
       try await app.testing().test(.GET, "review-queue?type=publisher") { res in
         #expect(res.status == .ok)

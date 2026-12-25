@@ -2,9 +2,16 @@
 <div class="banner-region">
 	<div class="banner banner-#(meta.draftNotice.level)" role="status">
 		<p>#(meta.draftNotice.message)</p>
-		<p>
+		<div>
+			#if(meta.draftNotice.lost):
+			<form method="post" action="#(meta.draftNotice.discardURL)" class="inline-form">
+				<input type="hidden" name="returnTo" value="#(meta.draftNotice.continueURL)">
+				<button type="submit" class="btn btn-primary">#(meta.l10n.draft_notice.start_again)</button>
+			</form>
+			#else:
 			<a class="btn btn-primary" href="#(meta.draftNotice.continueURL)">#(meta.l10n.draft_notice.continue)</a>
-			#if(!meta.draftNotice.expired):
+			#endif
+			#if(!meta.draftNotice.expired && !meta.draftNotice.lost):
 			<form method="post" action="#(meta.draftNotice.keepURL)" class="inline-form">
 				<input type="hidden" name="returnTo" value="#(meta.draftNotice.returnTo)">
 				<button type="submit" class="btn btn-secondary">#(meta.draftNotice.keepLabel)</button>
@@ -21,7 +28,7 @@
 					</div>
 				</dialog>
 			</form>
-		</p>
+		</div>
 	</div>
 </div>
 <script type="module" src="#(meta.sharedURL)/static/js/catalog/confirm-dialog.js"></script>

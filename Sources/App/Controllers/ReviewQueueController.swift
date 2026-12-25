@@ -8,6 +8,9 @@ struct ReviewQueueController: RouteCollection {
   /// The signed-in visitor; tests supply their own.
   var resolveUser: @Sendable (Request) async -> SessionUser? = { await $0.currentUser }
 
+  /// How long a page waits on each of its side lookups; tests on a busy runner lengthen it.
+  var sectionTimeout: Duration = .seconds(3)
+
   /// How many edited records one page lists; the rest are counted, not paged.
   static let editsLimit = 50
 
@@ -30,11 +33,11 @@ struct ReviewQueueController: RouteCollection {
       let table = I18n.table(for: req)
 
       async let totals = req.catalogAPI.fetchReviewQueueTotals(
-        reviewer: user.sub, token: user.accessToken, limit: .seconds(3))
+        reviewer: user.sub, token: user.accessToken, limit: sectionTimeout)
       // Bounded like the totals: a slow answer is a failed section, never a stalled queue.
       let client = req.catalogAPI
       async let edits: PendingEditsLoad =
-        await withTimeout(.seconds(3)) {
+        await withTimeout(sectionTimeout) {
           await client.fetchPendingEdits(
             type: type, start: 0, limit: Self.editsLimit, token: user.accessToken)
         } ?? .failed

@@ -39,6 +39,9 @@ struct VolumeDraft: Codable, Equatable, Sendable {
   let recordId: String
   let expiresAt: String
   let expired: Bool
+  /// When the draft's content was last saved; nil until the first save, so a draft with none
+  /// has no content to lose. Absent from a catalog-api older than v0.53.0, which reads the same.
+  var lastSavedAt: String? = nil
 }
 
 struct LeafCap: Content {
@@ -183,6 +186,8 @@ struct LeafDraft: Content {
   let title: String
   let expiresOn: String
   let expired: Bool
+  /// A saved draft whose content is gone: offered Discard and Start again, not Continue.
+  let lost: Bool
   let discardURL: String
   let dialogID: String
 }
@@ -207,6 +212,8 @@ struct MySubmissionsContext: Content {
   let drafts: [LeafDraft]
   let hasDrafts: Bool
   let draftsFailed: Bool
+  /// The edit-session store did not answer, so no draft's content could be checked.
+  let draftsUnavailable: Bool
   let newVolumeURL: String
   let errorMessage: String
   let hasError: Bool

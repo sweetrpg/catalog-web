@@ -9,6 +9,8 @@ struct LeafDraftNotice: Content {
   /// `warning` for a live draft close to expiring, `info` for one that already expired.
   let level: String
   let expired: Bool
+  /// The draft's saved content is gone: the buttons are Start again and Discard, not Continue.
+  var lost = false
   let continueURL: String
   let keepURL: String
   let keepLabel: String
@@ -53,7 +55,7 @@ enum DraftNoticeRules {
 /// extends anything.
 func buildDraftNotice(
   drafts: [VolumeDraft], now: Date, table: [String: String], basePath: String, returnTo: String,
-  keepDays: Int
+  keepDays: Int, lost: Set<String> = []
 ) -> LeafDraftNotice? {
   func text(_ key: String, _ fallback: String, _ values: [String: String] = [:]) -> String {
     filled(table["draft_notice.\(key)"] ?? fallback, values)
@@ -71,6 +73,13 @@ func buildDraftNotice(
       discardURL: "\(basePath)/my-submissions/drafts/\(id)/discard",
       discardLabel: expired ? text("dismiss", "Dismiss") : text("discard", "Discard draft"),
       dialogID: "draft-notice-\(id)", returnTo: returnTo)
+  }
+  if let gone = drafts.first(where: { lost.contains($0.id) }) {
+    var lostNotice = notice(
+      for: gone, expires: DraftNoticeRules.date(gone.expiresAt) ?? now, expired: false,
+      message: text("lost", "Your draft was lost. Its saved changes are gone."))
+    lostNotice.lost = true
+    return lostNotice
   }
   let dated = drafts.compactMap { draft in
     DraftNoticeRules.date(draft.expiresAt).map { (draft: draft, expires: $0) }
