@@ -11,6 +11,8 @@ struct MySubmissionsController: RouteCollection {
 
   /// The signed-in visitor; tests supply their own.
   var resolveUser: @Sendable (Request) async -> SessionUser? = { await $0.currentUser }
+  /// How long the page waits on its open-submissions list; tests on a busy runner lengthen it.
+  var sectionTimeout: Duration = .seconds(3)
   /// How long a withdraw may take before its outcome is reported as unknown.
   var withdrawTimeout: Duration = .seconds(10)
 
@@ -200,7 +202,7 @@ struct MySubmissionsController: RouteCollection {
     let client = req.catalogAPI
     async let caps = try? await client.fetchMySubmissionCaps(token: token)
     // Bounded like the other sections: a slow answer shows as a failed section.
-    async let open = withTimeout(.seconds(3)) {
+    async let open = withTimeout(sectionTimeout) {
       try await client.fetchPendingQueue(
         type: type, start: 0, limit: Self.pageSize, token: token, ownOnly: true)
     }

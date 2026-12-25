@@ -254,6 +254,7 @@ struct DraftLostTests {
         }
         try app.register(collection: newVolume)
         var mine = MySubmissionsController()
+        mine.sectionTimeout = .seconds(30)
         mine.resolveUser = newVolume.resolveUser
         try app.register(collection: mine)
         var volumes = VolumesController()

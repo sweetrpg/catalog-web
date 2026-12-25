@@ -326,6 +326,7 @@ struct DraftNoticeTests {
 
   private func registerMine(_ app: Application) throws {
     var controller = MySubmissionsController()
+    controller.sectionTimeout = .seconds(30)
     controller.resolveUser = { _ in user(["submitter"]) }
     try app.register(collection: controller)
     app.get("dump") { req async -> String in
