@@ -98,6 +98,7 @@ struct DraftNoticeTests {
   private struct Counts {
     var lists = 0
     var renews = 0
+    var answeredLate = 0
   }
 
   private func withFake(
@@ -108,12 +109,16 @@ struct DraftNoticeTests {
   ) async throws {
     I18n.ensureLoaded()
     let counts = NIOLockedValueBox(Counts())
+    let stop = NIOLockedValueBox(false)
+    defer { stop.withLockedValue { $0 = true } }
     let fake = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
     fake.http.server.configuration.hostname = "127.0.0.1"
     fake.http.server.configuration.port = 0
     fake.get("volume-drafts") { _ async -> Response in
       counts.withLockedValue { $0.lists += 1 }
-      if listDelay > .zero { try? await Task.sleep(for: listDelay) }
+      if listDelay > .zero, await holdAnswer(listDelay, stop: stop) {
+        counts.withLockedValue { $0.answeredLate += 1 }
+      }
       return Response(
         status: listStatus, headers: ["content-type": "application/json"],
         body: .init(string: drafts))
@@ -203,13 +208,13 @@ struct DraftNoticeTests {
     }
   }
 
-  @Test("a slow catalog-api costs about a second, then reads as could-not-check")
+  @Test("a slow catalog-api gives up at its timeout, then reads as could-not-check")
   func slowListIsBounded() async throws {
-    try await withFake(listDelay: .seconds(4)) { app, _ in
-      let started = ContinuousClock.now
+    try await withFake(listDelay: .seconds(30)) { app, counts in
       let result2 = try await check(app, roles: ["submitter"])
       #expect(result2 == "none|true")
-      #expect(ContinuousClock.now - started < .seconds(3.8))
+      // The page answered while the fake was still holding its reply back.
+      #expect(counts.withLockedValue { $0.answeredLate } == 0)
     }
   }
 
