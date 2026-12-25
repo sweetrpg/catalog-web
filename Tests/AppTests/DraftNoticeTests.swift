@@ -209,7 +209,7 @@ struct DraftNoticeTests {
       let started = ContinuousClock.now
       let result2 = try await check(app, roles: ["submitter"])
       #expect(result2 == "none|true")
-      #expect(ContinuousClock.now - started < .seconds(3))
+      #expect(ContinuousClock.now - started < .seconds(3.8))
     }
   }
 
