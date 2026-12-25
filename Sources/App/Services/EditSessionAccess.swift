@@ -166,9 +166,16 @@ struct EditSessionStore {
   }
 
   /// Whether the session store answers a PING. `get` fails open and so cannot report an outage.
+  /// A store that is not configured, or does not answer within the draft-list timeout, is not
+  /// reachable.
   func isReachable() async -> Bool {
     if request.application.memoryEditSessions != nil { return true }
-    return (try? await request.redis(.editSession).ping().get()) != nil
+    guard request.application.editSessionRedisConfigured else { return false }
+    let request = request
+    let answered = await withTimeout(request.application.draftListTimeout) {
+      (try? await request.redis(.editSession).ping().get()) != nil
+    }
+    return answered ?? false
   }
 
   /// Writes `session` for the caller's `recordType`, overwriting any existing one. Throws if

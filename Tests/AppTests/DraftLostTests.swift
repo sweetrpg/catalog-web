@@ -1,5 +1,6 @@
 import Foundation
 import NIOConcurrencyHelpers
+import Redis
 import Testing
 import Vapor
 import VaporTesting
@@ -17,22 +18,22 @@ struct DraftLostTests {
   ) -> VolumeDraft {
     VolumeDraft(
       id: id, recordId: record, expiresAt: "2027-01-30T08:00:00Z", expired: expired,
-      createdAt: "2027-01-10T08:00:00Z", lastSavedAt: saved)
+      lastSavedAt: saved)
   }
 
   // MARK: reading the draft list
 
   @Test(
-    "a draft read from catalog-api carries createdAt and lastSavedAt, and older ones read as nil")
+    "a draft read from catalog-api carries lastSavedAt, and older ones read as nil")
   func decodesDates() throws {
     let both = Data(
-      #"{"id":"d","recordId":"new","expiresAt":"x","expired":false,"createdAt":"c","lastSavedAt":"s"}"#
+      #"{"id":"d","recordId":"new","expiresAt":"x","expired":false,"lastSavedAt":"s"}"#
         .utf8)
     let decoded = try JSONDecoder().decode(VolumeDraft.self, from: both)
-    #expect(decoded.createdAt == "c" && decoded.lastSavedAt == "s")
+    #expect(decoded.lastSavedAt == "s")
     let old = Data(#"{"id":"d","recordId":"new","expiresAt":"x","expired":false}"#.utf8)
     let legacy = try JSONDecoder().decode(VolumeDraft.self, from: old)
-    #expect(legacy.createdAt == nil && legacy.lastSavedAt == nil)
+    #expect(legacy.lastSavedAt == nil)
   }
 
   // MARK: whether the content is there
@@ -88,6 +89,30 @@ struct DraftLostTests {
   @Test("a session store that does not answer is unknown, never lost")
   func storeDown() async throws {
     #expect(try await contentState(draft(), session: nil, storeUp: false) == .unknown)
+  }
+
+  @Test("a configured session store that refuses connections is unknown, and remembered")
+  func configuredStoreDown() async throws {
+    var states: [String] = []
+    try await withApp { app in
+      app.memoryCache = NIOLockedValueBox([:])
+      app.redis(.editSession).configuration = try RedisConfiguration(
+        hostname: "127.0.0.1", port: 1)
+      app.editSessionRedisConfigured = true
+      let drafts = [draft()]
+      app.get("t") { req async -> String in
+        let user = SessionUser(
+          sub: "u", name: "U", email: nil, roles: ["submitter"], accessToken: "t",
+          expiry: Date().addingTimeInterval(3600))
+        let state = await req.draftContent(drafts[0], user: user)
+        let down: Bool? = await req.cacheService.get("catalog:edit-session-down")
+        return "\(state)-\(down == true)"
+      }
+      for _ in 0..<2 {
+        try await app.testing().test(.GET, "t") { states.append($0.body.string) }
+      }
+    }
+    #expect(states == ["unknown-true", "unknown-true"])
   }
 
   @Test("a draft never saved has no content to lose")

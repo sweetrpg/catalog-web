@@ -30,7 +30,13 @@ extension Request {
     {
       return .kept
     }
-    return await editSessions.isReachable() ? .lost : .unknown
+    // A store found down is remembered briefly so each page does not wait on it again.
+    let downKey = "catalog:edit-session-down"
+    let down: Bool? = await cacheService.get(downKey)
+    if down != nil { return .unknown }
+    if await editSessions.isReachable() { return .lost }
+    await cacheService.set(downKey, value: true, ttlSeconds: 30)
+    return .unknown
   }
 
   /// The caller's lost drafts among `drafts`, and whether any draft's state could not be told.
@@ -62,12 +68,10 @@ extension Request {
   func draftLostView(_ draft: VolumeDraft, user: SessionUser, meta: PageMeta) async throws
     -> View
   {
-    let table = I18n.table(for: self)
     let entry =
       draft.recordId == newVolumeRecordID
       ? "\(basePath)/volumes/new" : "\(basePath)/volumes/\(draft.recordId)/edit"
     let context = DraftLostContext(
-      message: table["draft.lost_message"] ?? "This draft was lost.",
       discardURL: "\(basePath)/my-submissions/drafts/\(draft.id)/discard", returnTo: entry,
       myURL: "\(basePath)/my-submissions?type=volume", user: LeafUser(user), meta: meta)
     return try await view.render("volumes/draft-lost", context)

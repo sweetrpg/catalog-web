@@ -39,8 +39,6 @@ struct VolumeDraft: Codable, Equatable, Sendable {
   let recordId: String
   let expiresAt: String
   let expired: Bool
-  /// When the reservation was made. Absent from a catalog-api older than v0.53.0.
-  var createdAt: String? = nil
   /// When the draft's content was last saved; nil until the first save, so a draft with none
   /// has no content to lose. Absent from a catalog-api older than v0.53.0, which reads the same.
   var lastSavedAt: String? = nil
