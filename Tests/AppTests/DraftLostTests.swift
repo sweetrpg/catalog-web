@@ -115,6 +115,29 @@ struct DraftLostTests {
     #expect(states == ["unknown-true", "unknown-true"])
   }
 
+  @Test("a store remembered as down is not read at all, even when a session is there")
+  func downFlagSkipsTheRead() async throws {
+    var states: [String] = []
+    try await withApp { app in
+      app.memoryEditSessions = NIOLockedValueBox([:])
+      app.memoryCache = NIOLockedValueBox([:])
+      let stored = session()
+      app.get("t") { req async -> String in
+        try? await req.editSessions.set(
+          userID: "u", recordType: recordTypeVolume, session: stored)
+        let user = SessionUser(
+          sub: "u", name: "U", email: nil, roles: ["submitter"], accessToken: "t",
+          expiry: Date().addingTimeInterval(3600))
+        let before = await req.draftContent(draft(), user: user)
+        await req.cacheService.set("catalog:edit-session-down", value: true, ttlSeconds: 30)
+        let after = await req.draftContent(draft(), user: user)
+        return "\(before)-\(after)"
+      }
+      try await app.testing().test(.GET, "t") { states.append($0.body.string) }
+    }
+    #expect(states == ["kept-unknown"])
+  }
+
   @Test("a draft never saved has no content to lose")
   func neverSaved() async throws {
     #expect(try await contentState(draft(saved: nil), session: nil) == .kept)

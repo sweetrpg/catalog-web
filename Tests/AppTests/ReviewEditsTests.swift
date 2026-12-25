@@ -28,6 +28,7 @@ struct ReviewEditsTests {
   ) async throws {
     I18n.ensureLoaded()
     let seen = NIOLockedValueBox<[String]>([])
+    let stop = NIOLockedValueBox(false)
     let fake = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
     fake.http.server.configuration.hostname = "127.0.0.1"
     fake.http.server.configuration.port = 0
@@ -36,7 +37,9 @@ struct ReviewEditsTests {
       seen.withLockedValue {
         $0.append(req.url.string + "|" + (req.headers.bearerAuthorization?.token ?? ""))
       }
-      if editsDelay > .zero { try? await Task.sleep(for: editsDelay) }
+      if editsDelay > .zero, await holdAnswer(editsDelay, stop: stop) {
+        seen.withLockedValue { $0.append("answered-late") }
+      }
       return Response(
         status: reply.0, headers: ["content-type": "application/json"],
         body: .init(string: reply.1))
@@ -60,6 +63,7 @@ struct ReviewEditsTests {
           catalogAPIURL: "http://127.0.0.1:\(port)", gameSystemsAPIURL: "unused",
           profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil,
           volumeTagsLimit: 20)
+        defer { stop.withLockedValue { $0 = true } }
         try await test(app, seen)
       }
     } catch {
@@ -115,15 +119,15 @@ struct ReviewEditsTests {
 
   @Test("a slow catalog-api list costs the queue its timeout at most and reads as failed")
   func slowList() async throws {
-    try await withFake(editsDelay: .seconds(5)) { app, _ in
+    try await withFake(editsDelay: .seconds(30)) { app, seen in
       try register(app, roles: ["editor"], timeout: .seconds(1))
-      let started = ContinuousClock.now
       try await app.testing().test(.GET, "review-queue?type=publisher") { res in
         #expect(res.status == .ok)
         #expect(res.body.string.contains("could not be loaded. The new submissions above"))
         #expect(res.body.string.contains("Nothing is waiting for review."))
       }
-      #expect(ContinuousClock.now - started < .seconds(4.5))
+      // The page answered while the fake was still holding its reply back.
+      #expect(!seen.withLockedValue { $0.contains("answered-late") })
     }
   }
 
