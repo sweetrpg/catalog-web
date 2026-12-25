@@ -1,4 +1,18 @@
 
+## 0.63.0 - 2026-12-25
+
+### Added
+- Say when a saved draft was lost instead of showing an empty form
+- Count edited records in the header badge and tab counts
+
+
+### Fixed
+- Bound the edit-session PING and remember an outage
+- Finish the unfinished lookups before a totals failure is thrown
+- Check the down flag before reading the session
+
+
+
 ## 0.62.0 - 2026-12-24
 
 ### Added
