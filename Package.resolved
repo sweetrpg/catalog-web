@@ -321,8 +321,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swift-server/swift-prometheus.git",
       "state" : {
-        "revision" : "3d6fae674e34f430023e52d7fdfa01cc812e411a",
-        "version" : "2.4.1"
+        "revision" : "3cf9a3f5cfa4a38e58776c285b92644dc9b64c9c",
+        "version" : "2.5.0"
       }
     },
     {
