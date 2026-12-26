@@ -586,9 +586,18 @@ struct VolumesController: RouteCollection {
       }
 
       async let systemOptions = req.catalogAPI.fetchSystemOptions()
-      async let publisherOptions = req.catalogAPI.fetchPublisherOptions()
-      async let studioOptions = req.catalogAPI.fetchStudioOptions()
-      async let personOptions = req.catalogAPI.fetchPersonOptions()
+      async let publisherOptions = ownPendingOptions("publisher", req, user) {
+        try await req.catalogAPI.fetchPublisherOptions()
+      }
+      async let studioOptions = ownPendingOptions("studio", req, user) {
+        try await req.catalogAPI.fetchStudioOptions()
+      }
+      async let licenseOptions = ownPendingOptions("license", req, user) {
+        await fetchLicenseOptionsOrEmpty(req)
+      }
+      async let personOptions = ownPendingOptions("person", req, user) {
+        try await req.catalogAPI.fetchPersonOptions()
+      }
       async let contributionTypeOptions = req.catalogAPI.fetchVocabulary(
         type: "contribution-type", token: user.accessToken)
       async let propertyNameOptions = req.catalogAPI.fetchVocabulary(
@@ -611,7 +620,8 @@ struct VolumesController: RouteCollection {
             volume: volumeWithCredits, session: session, userSub: sanitizedAssetUserID(user.sub),
             req: req,
             systemOptions: await systemOptions,
-            publisherOptions: try await publisherOptions, studioOptions: try await studioOptions,
+            publisherOptions: try await publisherOptions,
+            studioOptions: try await studioOptions, licenseOptions: await licenseOptions,
             personOptions: try await personOptions,
             contributionTypeOptions: try await contributionTypeOptions,
             canAddContributionType: canCreateVocabularyValue(user.roles),
@@ -656,9 +666,18 @@ struct VolumesController: RouteCollection {
     }
     volume = await req.catalogAPI.resolveDeletedReferences(volume)
     async let systemOptions = req.catalogAPI.fetchSystemOptions()
-    async let publisherOptions = req.catalogAPI.fetchPublisherOptions()
-    async let studioOptions = req.catalogAPI.fetchStudioOptions()
-    async let personOptions = req.catalogAPI.fetchPersonOptions()
+    async let publisherOptions = ownPendingOptions("publisher", req, user) {
+      try await req.catalogAPI.fetchPublisherOptions()
+    }
+    async let studioOptions = ownPendingOptions("studio", req, user) {
+      try await req.catalogAPI.fetchStudioOptions()
+    }
+    async let licenseOptions = ownPendingOptions("license", req, user) {
+      await fetchLicenseOptionsOrEmpty(req)
+    }
+    async let personOptions = ownPendingOptions("person", req, user) {
+      try await req.catalogAPI.fetchPersonOptions()
+    }
     async let contributionTypeOptions = req.catalogAPI.fetchVocabulary(
       type: "contribution-type", token: user.accessToken)
     async let propertyNameOptions = req.catalogAPI.fetchVocabulary(
@@ -680,7 +699,7 @@ struct VolumesController: RouteCollection {
           req: req,
           systemOptions: await systemOptions,
           publisherOptions: try await publisherOptions,
-          studioOptions: try await studioOptions,
+          studioOptions: try await studioOptions, licenseOptions: await licenseOptions,
           personOptions: try await personOptions,
           contributionTypeOptions: try await contributionTypeOptions,
           canAddContributionType: canCreateVocabularyValue(user.roles),
@@ -1314,6 +1333,7 @@ struct VolumesController: RouteCollection {
       "publisher": (path: "/publishers", fields: publisherFields),
       "studio": (path: "/studios", fields: studioFields),
       "person": (path: "/persons", fields: personFields),
+      "license": (path: "/licenses", fields: licenseFields),
     ]
 
   private struct CreateEntityInlineInput: Content {
@@ -1330,9 +1350,29 @@ struct VolumesController: RouteCollection {
     let message: String
   }
 
-  /// Creates a publisher/studio/person from the volume edit page's pickers (task 1.1-1.4,
-  /// add-entity-popup-volume-edit) - editor/admin only per design.md, narrower than `canEdit`'s
-  /// submitter-inclusive gate used by the standalone create pages' `submitCreate`. Reuses
+  /// A picker's published options plus the caller's own pending records of `type`.
+  private func ownPendingOptions(
+    _ type: String, _ req: Request, _ user: SessionUser,
+    published: () async throws -> [(id: String, name: String)]
+  ) async rethrows -> [(id: String, name: String)] {
+    try await NewVolumePickers.withOwnPending(
+      type: type, req: req, token: user.accessToken, published: published)
+  }
+
+  /// The license picker's options; an outage leaves the picker empty rather than failing the page.
+  private func fetchLicenseOptionsOrEmpty(_ req: Request) async -> [(id: String, name: String)] {
+    do {
+      return try await req.catalogAPI.fetchLicenseOptions()
+    } catch {
+      req.logger.warning("edit form: license options unavailable", metadata: ["error": "\(error)"])
+      return []
+    }
+  }
+
+  /// Creates a publisher/studio/person/license from the volume edit page's pickers (a license's
+  /// popup name is sent as its `title`). Every write role may
+  /// (add-web-volume-submission design.md section 6); a submitter's record is held for review and
+  /// catalog-api answers `202 {id}`, which `createEntity(acceptPending:)` reads. Reuses
   /// `createEntity`/`invalidateEntityListCache`, the same calls the standalone create pages make.
   @Sendable
   func createEntityInline(req: Request) async throws -> Response {
@@ -1349,14 +1389,19 @@ struct VolumesController: RouteCollection {
         throw Abort(.badRequest, reason: "Unknown entityType")
       }
       let known = Set(entity.fields.map(\.key))
-      let filtered = input.fields.filter { known.contains($0.key) }
-      guard let name = filtered["name"], !name.isEmpty else {
+      var filtered = input.fields.filter { known.contains($0.key) }
+      // The popup's name box is a license's title.
+      if input.entityType == "license", let title = input.fields["name"] {
+        filtered["title"] = title
+      }
+      let nameKey = input.entityType == "license" ? "title" : "name"
+      guard let name = filtered[nameKey], !name.isEmpty else {
         throw Abort(.badRequest, reason: "name is required")
       }
 
       do {
         let id = try await req.catalogAPI.createEntity(
-          path: entity.path, token: user.accessToken, fields: filtered)
+          path: entity.path, token: user.accessToken, fields: filtered, acceptPending: true)
         await req.catalogAPI.invalidateEntityListCache(path: entity.path)
         req.logger.info(
           "createEntityInline: created",

@@ -1,4 +1,18 @@
 
+## 0.64.0 - 2026-12-26
+
+### Added
+- License picker and submitter "Create new" on the edit page
+- List the caller's own pending records in the pickers
+- Create new license popup on the new-volume and edit pages
+
+
+### Fixed
+- Fetch own pending records alongside the published lists
+- Escape < > & in JSON printed into script elements
+
+
+
 ## 0.63.0 - 2026-12-25
 
 ### Added
