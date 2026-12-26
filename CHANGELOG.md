@@ -1,4 +1,12 @@
 
+## 0.65.1 - 2026-12-26
+
+### Fixed
+- Keep a queue page's own error in the entry-users warning
+- Build the page-read result without an async Result initializer
+
+
+
 ## 0.65.0 - 2026-12-26
 
 ### Added
