@@ -120,7 +120,8 @@ struct NewVolumeController: RouteCollection {
     req: Request, user: SessionUser, meta: PageMeta, session: EditSession?, available: Bool,
     values: NewVolumeValues, titleError: Bool = false, submitError: String? = nil
   ) async throws -> Response {
-    let pickers = await NewVolumePickers.make(req: req, session: session, roles: user.roles)
+    let pickers = await NewVolumePickers.make(
+      req: req, session: session, roles: user.roles, token: user.accessToken)
     let editors = await NewVolumeEditors.make(req: req, session: session, user: user)
     let view = try await req.view.render(
       "volumes/new",

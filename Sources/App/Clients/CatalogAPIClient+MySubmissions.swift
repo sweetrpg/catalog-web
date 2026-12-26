@@ -29,6 +29,23 @@ extension CatalogAPIClientService {
     }
   }
 
+  /// The caller's own pending records of one entity type as picker options, each name followed by
+  /// `marker` in parentheses. Never cached: the answer belongs to one user. An error leaves the
+  /// picker with published records only.
+  func fetchOwnPendingOptions(
+    type: String, token: String, marker: String
+  ) async -> [(id: String, name: String)] {
+    do {
+      let page = try await fetchPendingQueue(
+        type: type, start: 0, limit: 100, token: token, ownOnly: true)
+      return page.items.map { ($0.record.recordId, "\($0.record.displayName) (\(marker))") }
+    } catch {
+      req.logger.warning(
+        "own pending \(type) options unavailable", metadata: ["error": "\(error)"])
+      return []
+    }
+  }
+
   /// The caller's live volume draft and those that expired in the last 30 days.
   func fetchMyVolumeDrafts(token: String) async throws -> [VolumeDraft] {
     try await withSpan("fetch-my-volume-drafts") { _ in

@@ -55,7 +55,8 @@ struct NewVolumeEditors: Content {
     async let names = try? req.catalogAPI.fetchVocabulary(
       type: "property-name", token: user.accessToken)
     async let tags = try? req.catalogAPI.fetchVocabulary(type: "tag", token: user.accessToken)
-    let personList = await people ?? []
+    let personList = await NewVolumePickers.withOwnPending(
+      await people ?? [], type: "person", req: req, token: user.accessToken)
     let canAdd = canCreateVocabularyValue(user.roles)
     let unknownPerson = I18n.table(for: req)["volume_new.unknown_person"] ?? "Unknown person"
 

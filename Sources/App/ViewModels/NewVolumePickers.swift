@@ -30,6 +30,18 @@ struct NewVolumePickers {
     return ids.map { LeafNamedOption(id: $0, name: byID[$0] ?? unknown) }
   }
 
+  /// `published` plus the caller's own pending records of `type`, marked "pending". A record
+  /// that is already listed isn't repeated.
+  static func withOwnPending(
+    _ published: [(id: String, name: String)], type: String, req: Request, token: String
+  ) async -> [(id: String, name: String)] {
+    let marker = I18n.table(for: req)["common.pending_marker"] ?? "pending"
+    let pending = await req.catalogAPI.fetchOwnPendingOptions(
+      type: type, token: token, marker: marker)
+    let known = Set(published.map(\.id))
+    return published + pending.filter { !known.contains($0.id) }
+  }
+
   static func encode(_ options: [(id: String, name: String)]) -> String {
     let named = options.map { LeafNamedOption(id: $0.id, name: $0.name) }
     return (try? JSONEncoder().encode(named)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
@@ -37,12 +49,21 @@ struct NewVolumePickers {
 
   /// Fetches the option lists (each fails open to empty, so a catalog-api outage leaves an
   /// empty picker rather than a broken page) and builds the pickers from the caller's session.
-  static func make(req: Request, session: EditSession?, roles: [String]) async -> NewVolumePickers {
+  static func make(
+    req: Request, session: EditSession?, roles: [String], token: String
+  ) async -> NewVolumePickers {
     async let systems = req.catalogAPI.fetchSystemOptions()
     async let publishers = try? req.catalogAPI.fetchPublisherOptions()
     async let studios = try? req.catalogAPI.fetchStudioOptions()
     async let licenses = try? req.catalogAPI.fetchLicenseOptions()
-    let lists = await (systems, publishers ?? [], studios ?? [], licenses ?? [])
+    let (basePublishers, baseStudios, baseLicenses) = await (
+      publishers ?? [], studios ?? [], licenses ?? []
+    )
+    async let ownPublishers = withOwnPending(
+      basePublishers, type: "publisher", req: req, token: token)
+    async let ownStudios = withOwnPending(baseStudios, type: "studio", req: req, token: token)
+    async let ownLicenses = withOwnPending(baseLicenses, type: "license", req: req, token: token)
+    let lists = await (systems, ownPublishers, ownStudios, ownLicenses)
     let l10n = I18n.table(for: req)
     let canCreate = canCreateEntities(roles)
     func text(_ key: String, _ fallback: String) -> String { l10n[key] ?? fallback }
