@@ -13,7 +13,10 @@ struct NewVolumePullBackTests {
   /// A stand-in catalog-api. The resubmit route answers `resubmit`; the draft-reservation route
   /// answers "no slot needed" and is recorded, so a test can show it was not called.
   private func withFake(
-    resubmit: HTTPStatus = .accepted, _ test: (Application, Seen) async throws -> Void
+    resubmit: HTTPStatus = .accepted,
+    versions: String =
+      #"[{"version":2,"state":"submitted"},{"version":3,"state":"returned"},{"version":1,"state":"returned"}]"#,
+    _ test: (Application, Seen) async throws -> Void
   ) async throws {
     I18n.ensureLoaded()
     let seen = Seen([])
@@ -31,6 +34,11 @@ struct NewVolumePullBackTests {
       return Response(
         status: .ok, headers: ["content-type": "application/json"],
         body: .init(string: #"{"required":false}"#))
+    }
+    fake.get("volumes", ":id", "versions") { req async -> Response in
+      seen.withLockedValue { $0.append("GET \(req.url.path)") }
+      return Response(
+        status: .ok, headers: ["content-type": "application/json"], body: .init(string: versions))
     }
     fake.get("volumes", ":id") { _ async -> Response in Response(status: .notFound) }
     fake.get("**") { _ async -> Response in Response(status: .internalServerError) }
@@ -172,6 +180,42 @@ struct NewVolumePullBackTests {
       }
       #expect(seen.withLockedValue { $0 } == ["POST /volumes/vol-9/versions/3/resubmit"])
       #expect(sessionTitle(app) == nil)
+    }
+  }
+
+  @Test("a submit without a version resubmits the latest returned one")
+  func submitDerivesVersion() async throws {
+    try await withFake { app, seen in
+      store(app, recordID: "vol-9")
+      try await app.testing().test(
+        .POST, "volumes/new/from/vol-9",
+        beforeRequest: {
+          try $0.content.encode(
+            ["title": "Edited", "description": "", "notes": ""], as: .urlEncodedForm)
+        }
+      ) { #expect($0.status == .seeOther) }
+      #expect(
+        seen.withLockedValue { $0 }
+          == ["GET /volumes/vol-9/versions", "POST /volumes/vol-9/versions/3/resubmit"])
+    }
+  }
+
+  @Test("a submit without a version and none returned shows the refusal and keeps the session")
+  func submitWithoutReturnedVersion() async throws {
+    try await withFake(versions: #"[{"version":2,"state":"submitted"}]"#) { app, seen in
+      store(app, recordID: "vol-9")
+      try await app.testing().test(
+        .POST, "volumes/new/from/vol-9",
+        beforeRequest: {
+          try $0.content.encode(
+            ["title": "Edited", "description": "", "notes": ""], as: .urlEncodedForm)
+        }
+      ) { res in
+        #expect(res.status == .ok)
+        #expect(res.body.string.contains("changed since you opened this page"))
+      }
+      #expect(seen.withLockedValue { $0 } == ["GET /volumes/vol-9/versions"])
+      #expect(sessionTitle(app) == "Edited")
     }
   }
 

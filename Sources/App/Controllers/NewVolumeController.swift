@@ -265,9 +265,9 @@ struct NewVolumeController: RouteCollection {
     req: Request, user: SessionUser, meta: PageMeta, volumeID: String, session: EditSession?,
     available: Bool, input: NewVolumeValues
   ) async throws -> Response {
-    let version = (try? req.content.decode(ResubmitInput.self))?.resubmitVersion.flatMap { Int($0) }
-    let pullBack = PullBack(volumeID: volumeID, version: version)
-    guard var session, let version else {
+    var version = (try? req.content.decode(ResubmitInput.self))?.resubmitVersion.flatMap { Int($0) }
+    var pullBack = PullBack(volumeID: volumeID, version: version)
+    guard var session else {
       return req.redirect(to: "\(req.basePath)/my-submissions?type=volume")
     }
     guard !input.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -283,6 +283,21 @@ struct NewVolumeController: RouteCollection {
     session.fields["notes"] = .string(input.notes)
     session.updatedAt = Date()
     try await req.editSessions.save(session, for: user)
+
+    // A link from the Drafts list carries no version: take the latest one returned to the caller.
+    if version == nil {
+      version = await withTimeout(resubmitTimeout) {
+        await req.catalogAPI.latestReturnedVersion(volumeID: volumeID, token: user.accessToken)
+      }.flatMap { $0 }
+      pullBack = PullBack(volumeID: volumeID, version: version)
+    }
+    guard let version else {
+      let reason = WithdrawFailure.alreadyResubmitted
+      return try await renderForm(
+        req: req, user: user, meta: meta, session: session, available: available, values: input,
+        submitError: I18n.table(for: req)[reason.messageKey] ?? reason.messageKey,
+        pullBack: pullBack)
+    }
 
     // A timeout or a transport error leaves the outcome unknown: the request may have landed.
     let outcome =

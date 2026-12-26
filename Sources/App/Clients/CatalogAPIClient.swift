@@ -1032,6 +1032,23 @@ struct CatalogAPIClientService {
     }) ?? .unknown
   }
 
+  /// The latest of the caller's versions of a volume that is returned for revision, or `nil` when
+  /// there is none or the read fails. catalog-api scopes the list to the caller's own versions.
+  func latestReturnedVersion(volumeID: String, token: String) async -> Int? {
+    try? await withSpan("latest-returned-version") { _ -> Int? in
+      let response = try await req.client.get(
+        URI(string: req.backendConfig.catalogAPIURL + "/volumes/\(volumeID)/versions"),
+        headers: ["Authorization": "Bearer \(token)"])
+      guard response.status == .ok else { return nil }
+      struct Row: Decodable {
+        let version: Int
+        let state: String
+      }
+      let rows = try response.content.decode([Row].self)
+      return rows.filter { $0.state == "returned" }.map(\.version).max()
+    }
+  }
+
   /// Fetches one record's display name directly by id, bypassing the (deleted-record-excluding)
   /// list endpoints - `Get*ByID` stays unfiltered per design.md, so this reaches a soft-deleted
   /// record's name too. Returns `nil` on any error (not-found or otherwise) rather than
