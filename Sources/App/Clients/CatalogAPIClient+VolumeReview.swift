@@ -10,11 +10,17 @@ extension CatalogAPIClientService {
   /// The queue item for one pending volume (its unpublished entries and the pending volumes
   /// using them), or `nil` when it is not in the queue.
   func fetchPendingVolumeItem(volumeID: String, token: String) async throws -> PendingItem? {
+    try await fetchPendingItem(type: "volume", id: volumeID, token: token)
+  }
+
+  /// The queue item for one pending record of `type` (for an entry, the volumes using it in
+  /// `usedBy`), or `nil` when it is not in the queue.
+  func fetchPendingItem(type: String, id: String, token: String) async throws -> PendingItem? {
     for page in 0..<pendingLookupPages {
       let result = try await fetchPendingQueue(
-        type: "volume", start: page * pendingLookupPageSize, limit: pendingLookupPageSize,
+        type: type, start: page * pendingLookupPageSize, limit: pendingLookupPageSize,
         token: token)
-      if let item = result.items.first(where: { $0.record.recordId == volumeID }) { return item }
+      if let item = result.items.first(where: { $0.record.recordId == id }) { return item }
       if (page + 1) * pendingLookupPageSize >= result.total { return nil }
     }
     return nil

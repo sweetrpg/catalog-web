@@ -105,6 +105,8 @@ struct VolumeReviewController: RouteCollection {
     let item = try await req.catalogAPI.fetchPendingVolumeItem(
       volumeID: target.volumeID, token: token)
     let table = I18n.table(for: req)
+    let used = await entryUsers(
+      item?.references ?? [], excluding: target.volumeID, req: req, token: token)
     let entries = (item?.references ?? []).map { ref in
       let key = entryFieldKey(ref)
       return LeafReviewEntry(
@@ -116,7 +118,8 @@ struct VolumeReviewController: RouteCollection {
             value: $0, label: table["volume_review.choice_\($0)"] ?? $0,
             isSelected: form["decision_\(key)"] == $0)
         },
-        comment: form["comment_\(key)"] ?? "", usedBy: [], hasUsedBy: false)
+        comment: form["comment_\(key)"] ?? "", usedBy: used[key]?.uses ?? [],
+        hasUsedBy: !(used[key]?.uses.isEmpty ?? true), usedByMore: used[key]?.more ?? 0)
     }
     let base = "\(req.basePath)/review-queue/volumes/\(target.volumeID)/versions/\(target.version)"
     let who = submitterDisplay(
