@@ -14,13 +14,14 @@ struct EntityCreateResultTests {
       (.accepted, #"{"id":"p2","version":1,"state":"submitted"}"#, .submitted(id: "p2")),
       (.accepted, "{}", .failed(.outcomeUnknown)),
       (.created, "{}", .failed(.outcomeUnknown)),
-      (.conflict, #"{"error":"submission_cap_reached"}"#, .failed(.capReached)),
-      (.conflict, #"{"error":"duplicate_name"}"#, .failed(.duplicate)),
+      (.badRequest, #"{"error":"submission_cap_reached"}"#, .failed(.capReached)),
+      (.unauthorized, "{}", .failed(.signInRequired)),
       (.badRequest, "{}", .failed(.invalidRequest)),
       (.forbidden, "{}", .failed(.forbidden)),
       (.tooManyRequests, "{}", .failed(.tooManyRequests)),
       (.gatewayTimeout, "", .failed(.outcomeUnknown)),
-      (.internalServerError, "", .failed(.unavailable)),
+      (.internalServerError, "", .failed(.outcomeUnknown)),
+      (.badGateway, "", .failed(.unavailable)),
     ])
   func classifies(status: HTTPStatus, body: String, expected: EntityCreateOutcome) {
     #expect(EntityCreateOutcome.classify(status: status, body: Data(body.utf8)) == expected)
@@ -88,6 +89,16 @@ struct EntityCreateResultTests {
       afterResponse: check)
   }
 
+  @Test("a 401 sends the user to log in")
+  func signInRequired() async throws {
+    try await withFake(status: .unauthorized, body: "{}") { app in
+      try await post(app) {
+        #expect($0.status == .seeOther)
+        #expect($0.headers.first(name: .location)?.contains("/auth/login") == true)
+      }
+    }
+  }
+
   @Test("a live create goes to the new record's page")
   func published() async throws {
     try await withFake(status: .created, body: #"{"data":{"id":"p1"}}"#) { app in
@@ -112,10 +123,10 @@ struct EntityCreateResultTests {
   @Test(
     "a refusal shows the form again as 422 with the entries kept",
     arguments: [
-      (HTTPStatus.conflict, #"{"error":"submission_cap_reached"}"#, "too many submissions"),
-      (.conflict, #"{"error":"duplicate_name"}"#, "already exists"),
+      (HTTPStatus.badRequest, #"{"error":"submission_cap_reached"}"#, "too many submissions"),
       (.badRequest, "{}", "not accepted"),
-      (.internalServerError, "", "not available right now"),
+      (.badGateway, "", "not available right now"),
+      (.internalServerError, "", "My submissions or the catalog"),
     ])
   func refused(status: HTTPStatus, body: String, message: String) async throws {
     try await withFake(status: status, body: body) { app in

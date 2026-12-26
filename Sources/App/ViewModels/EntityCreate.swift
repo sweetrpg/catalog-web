@@ -18,10 +18,10 @@ extension Application {
 enum EntityCreateFailure: String, Equatable, CaseIterable {
   /// The submitter has too many open submissions of this type.
   case capReached
-  /// Another record has this name.
-  case duplicate
   case invalidRequest
   case forbidden
+  /// The session expired; the page redirects to log in.
+  case signInRequired
   case tooManyRequests
   case unavailable
   /// The request may have reached catalog-api: the record may exist.
@@ -30,9 +30,9 @@ enum EntityCreateFailure: String, Equatable, CaseIterable {
   var messageKey: String {
     switch self {
     case .capReached: "entity_new.err_cap"
-    case .duplicate: "entity_new.err_duplicate"
     case .invalidRequest: "entity_new.err_invalid"
     case .forbidden: "entity_new.err_forbidden"
+    case .signInRequired: "entity_new.err_forbidden"
     case .tooManyRequests: "entity_new.err_too_many"
     case .unavailable: "entity_new.err_unavailable"
     case .outcomeUnknown: "entity_new.err_unknown_outcome"
@@ -60,16 +60,18 @@ enum EntityCreateOutcome: Equatable {
     case .accepted:
       guard let id = json?["id"] as? String else { return .failed(.outcomeUnknown) }
       return .submitted(id: id)
-    case .unauthorized, .forbidden:
+    case .unauthorized:
+      return .failed(.signInRequired)
+    case .forbidden:
       return .failed(.forbidden)
-    case .conflict:
-      return .failed(
-        json?["error"] as? String == "submission_cap_reached" ? .capReached : .duplicate)
+    case .badRequest where json?["error"] as? String == "submission_cap_reached":
+      return .failed(.capReached)
     case .badRequest, .unprocessableEntity:
       return .failed(.invalidRequest)
     case .tooManyRequests:
       return .failed(.tooManyRequests)
-    case .gatewayTimeout:
+    // A 500 (query_failed) can follow a record that was created.
+    case .gatewayTimeout, .internalServerError:
       return .failed(.outcomeUnknown)
     default:
       return .failed(.unavailable)

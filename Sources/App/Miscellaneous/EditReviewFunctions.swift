@@ -254,9 +254,8 @@ func makeCreateContext(
 }
 
 /// Creates a publisher/studio/person/license - the generic counterpart of `submitEdit`.
-/// Editor/admin/submitter, same gate as editing (`canEdit`); catalog-api always creates the
-/// record live regardless of role (see sweetrpg/catalog-api#220 - there's no prior version to
-/// submit a proposal against).
+/// Editor/admin/submitter, same gate as editing (`canEdit`). catalog-api answers 201 when the
+/// record is live and 202 when it waits for review.
 func submitCreate(
   req: Request, path: String, fields: [EntityFieldSpec],
   resolveUser: @Sendable (Request) async -> SessionUser? = { await $0.currentUser }
@@ -274,6 +273,8 @@ func submitCreate(
         await client.createEntityResult(path: path, token: user.accessToken, fields: filtered)
       } ?? .failed(.outcomeUnknown)
     switch outcome {
+    case .failed(.signInRequired):
+      return req.redirect(to: (await PageMeta.make(req)).loginURL)
     case .published(let id):
       await client.invalidateEntityListCache(path: path)
       return req.redirect(to: "\(req.basePath)\(path)/\(id)")
