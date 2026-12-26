@@ -257,6 +257,25 @@ struct CombinedPageState {
   var fingerprint = ""
 }
 
+extension CombinedReviewView.Slot {
+  /// Not on the live record at all (absent or null).
+  var isOnRecord: Bool { !(current?.isNull ?? true) }
+  /// A list entry proposed for a record that does not have it.
+  var isAddition: Bool { kind == "item" && !isOnRecord }
+  /// Proposes taking away something the live record has; removing what is already gone is a no-op.
+  var isRemoval: Bool { isOnRecord && proposals.contains { $0.content?.isNull ?? true } }
+}
+
+/// Slots with an addition, with a real removal, and changed since the base.
+func changeCounts(_ view: CombinedReviewView) -> (additions: Int, removals: Int, live: Int) {
+  (
+    view.slots.filter { $0.isAddition && $0.proposals.contains { !($0.content?.isNull ?? true) } }
+      .count,
+    view.slots.filter(\.isRemoval).count,
+    view.slots.filter { !$0.liveChanged.isEmpty }.count
+  )
+}
+
 /// The page's rows for one view. `table` is the request's locale table.
 func combinedReviewContext(
   _ view: CombinedReviewView, type: String, backURL: String, actionURL: String,
@@ -288,7 +307,7 @@ func combinedReviewContext(
         return LeafCombinedOption(
           value: "\(option)",
           text: removal ? text("removal", "Remove") : (proposal.content?.text ?? ""),
-          isRemoval: removal, isAddition: !removal && isList && current.isEmpty,
+          isRemoval: removal, isAddition: !removal && slot.isAddition,
           by: versionList(proposal.by), isSelected: chosen == option)
       },
       sigName: "sig_\(index)", sigValue: signature, choiceName: "c_\(index)",
@@ -299,13 +318,13 @@ func combinedReviewContext(
       hasLiveChanged: !slot.liveChanged.isEmpty,
       isNew: state.markNew && !state.form.signatures.contains(signature))
   }
+  let counts = changeCounts(view)
   let summary = filled(
     text(
       "summary", "Additions: {additions}. Removals: {removals}. Changed since the base: {live}."),
     [
-      "additions": "\(slots.filter { $0.options.contains { $0.isAddition } }.count)",
-      "removals": "\(slots.filter { $0.options.contains { $0.isRemoval } }.count)",
-      "live": "\(slots.filter(\.hasLiveChanged).count)",
+      "additions": "\(counts.additions)", "removals": "\(counts.removals)",
+      "live": "\(counts.live)",
     ])
   let references = view.entries.map { PendingReference(type: $0.type, id: $0.id, state: $0.state) }
   let entries = references.map { ref -> LeafReviewEntry in
