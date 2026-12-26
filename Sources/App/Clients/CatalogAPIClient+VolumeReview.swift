@@ -34,10 +34,13 @@ extension CatalogAPIClientService {
         guard
           let read = await withTimeout(
             pageTimeout,
-            {
-              await Result {
-                try await fetchPendingQueue(
-                  type: type, start: start, limit: pendingLookupPageSize, token: token)
+            { () async -> Result<PendingQueuePage, Error> in
+              do {
+                return .success(
+                  try await fetchPendingQueue(
+                    type: type, start: start, limit: pendingLookupPageSize, token: token))
+              } catch {
+                return .failure(error)
               }
             })
         else { throw Abort(.gatewayTimeout, reason: "pending queue page timed out") }
