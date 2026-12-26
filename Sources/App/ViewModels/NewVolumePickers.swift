@@ -46,7 +46,7 @@ struct NewVolumePickers {
 
   static func encode(_ options: [(id: String, name: String)]) -> String {
     let named = options.map { LeafNamedOption(id: $0.id, name: $0.name) }
-    return (try? JSONEncoder().encode(named)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    return jsonForScript(named)
   }
 
   /// Fetches the option lists (each fails open to empty, so a catalog-api outage leaves an

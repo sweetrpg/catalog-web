@@ -15,7 +15,7 @@ struct NewVolumeEditors: Content {
   var selectedProperties: [LeafProperty] = []
 
   static func encode(_ values: [String]) -> String {
-    (try? JSONEncoder().encode(values)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    jsonForScript(values)
   }
 
   /// Credits from the session, each person resolved by name; a person missing from the options

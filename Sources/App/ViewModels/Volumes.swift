@@ -128,8 +128,7 @@ struct LeafEntityCreatePopupConfig: Content {
     self.volumeID = volumeID
     self.fields = fields
     self.fieldKeysJSON =
-      (try? JSONEncoder().encode(fields.map(\.key))).flatMap { String(data: $0, encoding: .utf8) }
-      ?? "[]"
+      jsonForScript(fields.map(\.key))
   }
 }
 
@@ -345,9 +344,7 @@ struct LeafVolumeEditForm: Content {
     self.personOptionsJSON =
       Self.encodeOptions(personOptions.map { LeafNamedOption(id: $0.id, name: $0.name) })
     self.contributionTypeOptionsJSON =
-      (try? JSONEncoder().encode(contributionTypeOptions)).flatMap {
-        String(data: $0, encoding: .utf8)
-      } ?? "[]"
+      jsonForScript(contributionTypeOptions)
     self.canAddContributionType = canAddContributionType
 
     let personByID = Dictionary(uniqueKeysWithValues: personOptions)
@@ -367,9 +364,7 @@ struct LeafVolumeEditForm: Content {
     self.hasSelectedCredits = !self.selectedCredits.isEmpty
 
     self.propertyNameOptionsJSON =
-      (try? JSONEncoder().encode(propertyNameOptions)).flatMap {
-        String(data: $0, encoding: .utf8)
-      } ?? "[]"
+      jsonForScript(propertyNameOptions)
     self.canAddPropertyName = canAddPropertyName
 
     if let sessionProperties = session.objectArrayField("properties") {
@@ -391,9 +386,7 @@ struct LeafVolumeEditForm: Content {
     self.selectedTags = session.stringArrayField("tags") ?? volume.tags
     self.hasTags = !self.selectedTags.isEmpty
     self.tagOptionsJSON =
-      (try? JSONEncoder().encode(tagOptions)).flatMap {
-        String(data: $0, encoding: .utf8)
-      } ?? "[]"
+      jsonForScript(tagOptions)
     self.canAddTag = canAddTag
 
     self.livingSamplePaths = volume.samplePaths
@@ -433,7 +426,7 @@ struct LeafVolumeEditForm: Content {
   }
 
   private static func encodeOptions(_ options: [LeafNamedOption]) -> String {
-    (try? JSONEncoder().encode(options)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    jsonForScript(options)
   }
 }
 

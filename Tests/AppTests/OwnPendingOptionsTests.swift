@@ -10,7 +10,7 @@ struct OwnPendingOptionsTests {
   /// A stand-in catalog-api on a free port. The port is read back after binding, so concurrent
   /// suites never collide, and the server is shut down before this returns or throws.
   private func withFakeQueue<T>(
-    status: HTTPStatus, body: String,
+    status: HTTPStatus, body: String, hold: NIOLockedValueBox<Bool>? = nil,
     _ run: (Application, NIOLockedValueBox<String>) async throws -> T
   ) async throws -> T {
     let seen = NIOLockedValueBox("")
@@ -19,6 +19,8 @@ struct OwnPendingOptionsTests {
     fake.http.server.configuration.port = 0
     fake.get("review-queue", "pending") { req -> Response in
       seen.withLockedValue { $0 = req.url.query ?? "" }
+      // Held until the test releases it, so the reply is never ready inside the timeout.
+      while hold?.withLockedValue({ $0 }) == true { try await Task.sleep(for: .milliseconds(20)) }
       return Response(
         status: status, headers: ["content-type": "application/json"], body: .init(string: body))
     }
@@ -86,6 +88,17 @@ struct OwnPendingOptionsTests {
     }
   }
 
+  @Test("a reply that never comes within the timeout leaves the published options alone")
+  func failsOpenOnTimeout() async throws {
+    let hold = NIOLockedValueBox(true)
+    try await withFakeQueue(status: .ok, body: Self.page, hold: hold) { app, _ in
+      app.ownPendingTimeout = .milliseconds(100)
+      let result = try await options(app, published: [("p2", "Other")])
+      hold.withLockedValue { $0 = false }
+      #expect(result == ["p2=Other"])
+    }
+  }
+
   @Test("an undecodable reply leaves the published options alone")
   func failsOpenOnDecodeError() async throws {
     try await withFakeQueue(status: .ok, body: "not json") { app, _ in
@@ -111,7 +124,7 @@ struct OwnPendingOptionsTests {
 
   @Test("a name with markup is escaped in the chips and cannot close the options script")
   func namesAreEscaped() async throws {
-    let hostile = "</script><img src=x onerror=alert(1)>"
+    let hostile = "</script><img src=x onerror=alert(1)><!--<script>"
     let volume = VolumeViewModel(
       id: "1", title: "Rusthaven", description: "", notes: "",
       tags: [], systemNames: [], publisherNames: [], studioNames: [], licenseNames: [])
@@ -130,9 +143,9 @@ struct OwnPendingOptionsTests {
       }
       try await app.testing().test(.GET, "test-edit") { res in
         #expect(res.status == .ok)
-        #expect(!res.body.string.contains("</script><img"))
         #expect(res.body.string.contains("&lt;img src=x onerror"))
-        #expect(res.body.string.contains(#"<\/script>"#))
+        #expect(!res.body.string.contains("<!--"))
+        #expect(res.body.string.contains(#"\u003c!--\u003cscript\u003e"#))
       }
     }
   }
