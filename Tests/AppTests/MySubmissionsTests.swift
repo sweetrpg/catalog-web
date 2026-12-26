@@ -327,9 +327,10 @@ struct MySubmissionsTests {
     try await fake.asyncShutdown()
   }
 
-  private func register(_ app: Application, roles: [String]? = ["submitter"], timeout: Duration)
-    throws
-  {
+  private func register(
+    _ app: Application, roles: [String]? = ["submitter"], timeout: Duration,
+    liveness: Duration = .seconds(30)
+  ) throws {
     var controller = MySubmissionsController()
     controller.sectionTimeout = .seconds(30)
     let signedIn = roles.map {
@@ -339,6 +340,7 @@ struct MySubmissionsTests {
     }
     controller.resolveUser = { _ in signedIn }
     controller.withdrawTimeout = timeout
+    controller.livenessTimeout = liveness
     try app.register(collection: controller)
   }
 
@@ -554,7 +556,7 @@ struct MySubmissionsTests {
     let hold = NIOLockedValueBox(true)
     defer { hold.withLockedValue { $0 = false } }
     try await withFakeCatalogAPI(status: .ok, liveVolume: true, holdVolume: hold) { app, _ in
-      try register(app, timeout: .seconds(1))
+      try register(app, timeout: .seconds(30), liveness: .seconds(1))
       try await app.testing().test(.POST, "my-submissions/volume/vol-1/3/pull-back") { res in
         #expect(res.status == .seeOther)
         #expect(res.headers.first(name: .location) == "/my-submissions?type=volume")

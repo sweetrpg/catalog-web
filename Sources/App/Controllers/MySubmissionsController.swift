@@ -15,6 +15,8 @@ struct MySubmissionsController: RouteCollection {
   var sectionTimeout: Duration = .seconds(3)
   /// How long a withdraw may take before its outcome is reported as unknown.
   var withdrawTimeout: Duration = .seconds(10)
+  /// How long the post-pull-back liveness read may take before the user stays on the list.
+  var livenessTimeout: Duration = .seconds(3)
 
   func boot(routes: RoutesBuilder) throws {
     routes.get("my-submissions", use: show)
@@ -198,7 +200,7 @@ struct MySubmissionsController: RouteCollection {
         // A never-published volume has no live page to edit, so it stays on this list.
         // The check is bounded like the action: a stalled catalog-api leaves the user here.
         if action == .pullBack, type == "volume",
-          await withTimeout(withdrawTimeout, { await req.catalogAPI.volumeIsLive(id: recordID) })
+          await withTimeout(livenessTimeout, { await req.catalogAPI.volumeIsLive(id: recordID) })
             == true
         {
           return req.redirect(to: "\(req.basePath)/volumes/\(recordID)/edit")
