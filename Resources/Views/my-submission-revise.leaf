@@ -1,0 +1,47 @@
+#extend("base"):
+	#export("body"):
+		<a class="back-link" href="#(backURL)">&larr; #(meta.l10n.my_submissions.outcome_back)</a>
+
+		<section class="page-header">
+			<span class="section-label">#(meta.l10n.my_submissions.revise_section)</span>
+			<h2>#(typeLabel)</h2>
+			<p>#(versionLabel)</p>
+			<p>#(meta.l10n.my_submissions.revise_help)</p>
+		</section>
+
+		#if(hasError):
+			<p class="form-error" role="alert">#(errorMessage)</p>
+		#endif
+
+		#if(hasFeedback):
+			<div class="detail-block">
+				<h3>#(meta.l10n.my_submissions.outcome_comment)</h3>
+				<p>#(feedback)</p>
+			</div>
+		#endif
+
+		#if(hasForm):
+		<form class="form" action="#(actionURL)" method="post">
+			#for(field in fields):
+				<label class="form-label" for="#(field.key)">#(field.label)</label>
+				#if(field.isTextarea):
+					<textarea class="input" id="#(field.key)" name="#(field.key)" rows="8">#(field.value)</textarea>
+				#elseif(field.isSelect):
+					<select class="input" id="#(field.key)" name="#(field.key)">
+						#for(option in field.selectOptions):
+							<option value="#(option.value)" #if(option.isSelected): selected #endif>#(option.value)</option>
+						#endfor
+					</select>
+				#else:
+					<input class="input" type="text" id="#(field.key)" name="#(field.key)" value="#(field.value)">
+				#endif
+			#endfor
+
+			<div class="form-actions">
+				<button type="submit" class="btn btn-primary">#(meta.l10n.my_submissions.resubmit_for_review)</button>
+				<a class="btn btn-ghost" href="#(backURL)">#(meta.l10n.common.cancel)</a>
+			</div>
+		</form>
+		#endif
+	#endexport
+#endextend

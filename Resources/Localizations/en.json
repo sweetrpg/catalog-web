@@ -537,6 +537,8 @@
   "my_submissions.withdraw_confirm": "Withdraw this submission? It leaves the review queue and its slot is freed. You can submit it again later.",
   "my_submissions.resubmit": "Resubmit",
   "my_submissions.edit_resubmit": "Edit and resubmit",
+  "my_submissions.revise_section": "Revise your submission",
+  "my_submissions.revise_help": "Change what the reviewer asked for. Only the fields you change are sent, and the submission goes back to review.",
   "my_submissions.resubmit_for_review": "Resubmit for review",
   "my_submissions.pull_back": "Pull back",
   "my_submissions.pull_back_confirm": "Pull this submission back to revise it? It leaves the review queue until you submit it again.",
