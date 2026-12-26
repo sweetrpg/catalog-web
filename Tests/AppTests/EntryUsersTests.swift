@@ -139,6 +139,26 @@ struct EntryUsersTests {
     }
   }
 
+  @Test("a failing page keeps its own error instead of reading as a timeout")
+  func failureIsNotATimeout() async throws {
+    try await withFake(status: .internalServerError, queue: "{}") { app in
+      let outcome = NIOLockedValueBox<String>("")
+      app.get("test-page-error") { req async throws -> String in
+        do {
+          _ = try await req.catalogAPI.fetchPendingItems(
+            type: "publisher", ids: ["pub-1"], token: "t", pageTimeout: .seconds(30))
+        } catch let abort as Abort {
+          outcome.withLockedValue { $0 = abort.status == .gatewayTimeout ? "timeout" : "other" }
+        } catch {
+          outcome.withLockedValue { $0 = "other" }
+        }
+        return "ok"
+      }
+      try await app.testing().test(.GET, "test-page-error") { _ in }
+      #expect(outcome.withLockedValue { $0 } == "other")
+    }
+  }
+
   @Test("a queue that does not answer within the timeout leaves the entry without a list")
   func timesOut() async throws {
     let hold = NIOLockedValueBox(true)
