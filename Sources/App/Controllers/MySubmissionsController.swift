@@ -194,6 +194,13 @@ struct MySubmissionsController: RouteCollection {
       case .done:
         // The queue just changed, so the header badge's cached counts are stale.
         await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
+        // A pulled-back edit of a live volume opens in the editor (catalog-api made the session).
+        // A never-published volume has no live page to edit, so it stays on this list.
+        if action == .pullBack, type == "volume",
+          (try? await req.catalogAPI.fetchVolume(id: recordID)) != nil
+        {
+          return req.redirect(to: "\(req.basePath)/volumes/\(recordID)/edit")
+        }
         return req.redirect(to: "\(req.basePath)/my-submissions?type=\(type)")
       case .failed(let failure):
         return try await render(req, type: type, user: user, meta: meta, error: failure)

@@ -218,6 +218,7 @@ struct NewVolumeSubmissionTests {
       try await app.testing().test(.GET, "test-new-submitted") { res in
         let body = res.body.string
         #expect(body.contains("Submitted for review"))
+        #expect(body.contains(#"href="/my-submissions""#))
         #expect(body.contains("/browse"))
       }
     }

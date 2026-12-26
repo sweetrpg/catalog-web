@@ -224,6 +224,7 @@ struct MySubmissionsTests {
   /// sections show as failed.
   private func withFakeCatalogAPI(
     status: HTTPStatus, delay: Duration = .zero, dropConnection: Bool = false,
+    liveVolume: Bool = false,
     _ test: (Application, NIOLockedValueBox<[Seen]>) async throws -> Void
   ) async throws {
     I18n.ensureLoaded()
@@ -253,6 +254,15 @@ struct MySubmissionsTests {
           status: status, headers: ["content-type": "application/json"],
           body: .init(string: #"{"version":1,"state":"withdrawn"}"#))
       }
+    }
+    fake.get("volumes", ":id") { _ -> Response in
+      guard liveVolume else { return Response(status: .notFound) }
+      return Response(
+        status: .ok, headers: ["content-type": "application/vnd.api+json"],
+        body: .init(
+          string:
+            #"{"data":{"id":"vol-1","type":"volumes","attributes":{"title":"Rusthaven","description":"","notes":""}}}"#
+        ))
     }
     fake.get("**") { _ -> Response in Response(status: .internalServerError) }
     do { try await fake.startup() } catch {
@@ -473,6 +483,17 @@ struct MySubmissionsTests {
       #expect(call?.path == "/volumes/vol-1/versions/3/pull-back")
       #expect(call?.method == "POST")
       #expect(call?.authorization == "Bearer tok-123")
+    }
+  }
+
+  @Test("pulling back an edit of a live volume opens the editor")
+  func pullBackOpensEditorForLiveVolume() async throws {
+    try await withFakeCatalogAPI(status: .ok, liveVolume: true) { app, _ in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/3/pull-back") { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location) == "/volumes/vol-1/edit")
+      }
     }
   }
 
