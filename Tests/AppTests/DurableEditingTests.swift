@@ -231,6 +231,10 @@ struct DurableEditingTests {
         #expect(res.body.string.contains("New Studio"))
         #expect(res.body.string.contains("New Person"))
         #expect(res.body.string.contains(#"/volumes/1/create-entity"#))
+        // The duplicate warning's text arrives by data attribute from the English table.
+        #expect(res.body.string.contains("-duplicates\" role=\"status\""))
+        #expect(res.body.string.contains("A record with this name already exists:"))
+        #expect(res.body.string.contains("Create anyway"))
       }
     }
   }

@@ -30,15 +30,21 @@ extension CatalogAPIClientService {
       let start = page * pendingLookupPageSize
       let result: PendingQueuePage
       if let pageTimeout {
+        // withTimeout drops a thrown error, so the page read returns it as a value.
         guard
           let read = await withTimeout(
             pageTimeout,
-            {
-              try await fetchPendingQueue(
-                type: type, start: start, limit: pendingLookupPageSize, token: token)
+            { () async -> Result<PendingQueuePage, Error> in
+              do {
+                return .success(
+                  try await fetchPendingQueue(
+                    type: type, start: start, limit: pendingLookupPageSize, token: token))
+              } catch {
+                return .failure(error)
+              }
             })
         else { throw Abort(.gatewayTimeout, reason: "pending queue page timed out") }
-        result = read
+        result = try read.get()
       } else {
         result = try await fetchPendingQueue(
           type: type, start: start, limit: pendingLookupPageSize, token: token)
