@@ -15,7 +15,7 @@ struct NewVolumeEditors: Content {
   var selectedProperties: [LeafProperty] = []
 
   static func encode(_ values: [String]) -> String {
-    (try? JSONEncoder().encode(values)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    jsonForScript(values)
   }
 
   /// Credits from the session, each person resolved by name; a person missing from the options
@@ -49,13 +49,14 @@ struct NewVolumeEditors: Content {
   static func make(req: Request, session: EditSession?, user: SessionUser) async
     -> NewVolumeEditors
   {
-    async let people = try? req.catalogAPI.fetchPersonOptions()
     async let types = try? req.catalogAPI.fetchVocabulary(
       type: "contribution-type", token: user.accessToken)
     async let names = try? req.catalogAPI.fetchVocabulary(
       type: "property-name", token: user.accessToken)
     async let tags = try? req.catalogAPI.fetchVocabulary(type: "tag", token: user.accessToken)
-    let personList = await people ?? []
+    let personList = await NewVolumePickers.withOwnPending(
+      type: "person", req: req, token: user.accessToken
+    ) { (try? await req.catalogAPI.fetchPersonOptions()) ?? [] }
     let canAdd = canCreateVocabularyValue(user.roles)
     let unknownPerson = I18n.table(for: req)["volume_new.unknown_person"] ?? "Unknown person"
 

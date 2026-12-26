@@ -586,10 +586,18 @@ struct VolumesController: RouteCollection {
       }
 
       async let systemOptions = req.catalogAPI.fetchSystemOptions()
-      async let publisherOptions = req.catalogAPI.fetchPublisherOptions()
-      async let studioOptions = req.catalogAPI.fetchStudioOptions()
-      async let licenseOptions = fetchLicenseOptionsOrEmpty(req)
-      async let personOptions = req.catalogAPI.fetchPersonOptions()
+      async let publisherOptions = ownPendingOptions("publisher", req, user) {
+        try await req.catalogAPI.fetchPublisherOptions()
+      }
+      async let studioOptions = ownPendingOptions("studio", req, user) {
+        try await req.catalogAPI.fetchStudioOptions()
+      }
+      async let licenseOptions = ownPendingOptions("license", req, user) {
+        await fetchLicenseOptionsOrEmpty(req)
+      }
+      async let personOptions = ownPendingOptions("person", req, user) {
+        try await req.catalogAPI.fetchPersonOptions()
+      }
       async let contributionTypeOptions = req.catalogAPI.fetchVocabulary(
         type: "contribution-type", token: user.accessToken)
       async let propertyNameOptions = req.catalogAPI.fetchVocabulary(
@@ -612,8 +620,8 @@ struct VolumesController: RouteCollection {
             volume: volumeWithCredits, session: session, userSub: sanitizedAssetUserID(user.sub),
             req: req,
             systemOptions: await systemOptions,
-            publisherOptions: try await publisherOptions, studioOptions: try await studioOptions,
-            licenseOptions: await licenseOptions,
+            publisherOptions: try await publisherOptions,
+            studioOptions: try await studioOptions, licenseOptions: await licenseOptions,
             personOptions: try await personOptions,
             contributionTypeOptions: try await contributionTypeOptions,
             canAddContributionType: canCreateVocabularyValue(user.roles),
@@ -658,10 +666,18 @@ struct VolumesController: RouteCollection {
     }
     volume = await req.catalogAPI.resolveDeletedReferences(volume)
     async let systemOptions = req.catalogAPI.fetchSystemOptions()
-    async let publisherOptions = req.catalogAPI.fetchPublisherOptions()
-    async let studioOptions = req.catalogAPI.fetchStudioOptions()
-    async let licenseOptions = fetchLicenseOptionsOrEmpty(req)
-    async let personOptions = req.catalogAPI.fetchPersonOptions()
+    async let publisherOptions = ownPendingOptions("publisher", req, user) {
+      try await req.catalogAPI.fetchPublisherOptions()
+    }
+    async let studioOptions = ownPendingOptions("studio", req, user) {
+      try await req.catalogAPI.fetchStudioOptions()
+    }
+    async let licenseOptions = ownPendingOptions("license", req, user) {
+      await fetchLicenseOptionsOrEmpty(req)
+    }
+    async let personOptions = ownPendingOptions("person", req, user) {
+      try await req.catalogAPI.fetchPersonOptions()
+    }
     async let contributionTypeOptions = req.catalogAPI.fetchVocabulary(
       type: "contribution-type", token: user.accessToken)
     async let propertyNameOptions = req.catalogAPI.fetchVocabulary(
@@ -1331,6 +1347,15 @@ struct VolumesController: RouteCollection {
 
   private struct CreateEntityInlineError: Content {
     let message: String
+  }
+
+  /// A picker's published options plus the caller's own pending records of `type`.
+  private func ownPendingOptions(
+    _ type: String, _ req: Request, _ user: SessionUser,
+    published: () async throws -> [(id: String, name: String)]
+  ) async rethrows -> [(id: String, name: String)] {
+    try await NewVolumePickers.withOwnPending(
+      type: type, req: req, token: user.accessToken, published: published)
   }
 
   /// The license picker's options; an outage leaves the picker empty rather than failing the page.

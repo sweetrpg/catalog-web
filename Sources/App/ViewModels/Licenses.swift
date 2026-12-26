@@ -116,13 +116,13 @@ struct LicenseEditContext: Content {
     self.fields = base.fields
     self.tags = tags.map { LeafNamedOption(id: $0, name: $0) }
     self.tagOptionsJSON =
-      (try? JSONEncoder().encode(tagOptions)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+      jsonForScript(tagOptions)
     self.canAddTag = canAddTag
     self.canManageVolumes = canManageVolumes
     self.selectedVolumes = selectedVolumes.map { LeafNamedOption(id: $0.id, name: $0.title) }
     let options = allVolumes.map { LeafNamedOption(id: $0.id, name: $0.title) }
     self.volumeOptionsJSON =
-      (try? JSONEncoder().encode(options)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+      jsonForScript(options)
     self.user = base.user
     self.meta = base.meta
   }
