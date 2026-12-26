@@ -5,8 +5,8 @@ private struct EntryUsersTimeoutKey: StorageKey {
 }
 
 extension Application {
-  /// How long a review screen waits for one entry type's queue before listing no other users for
-  /// those entries. A test raises it so a slow runner doesn't flip the result.
+  /// How long a review screen waits for each page of one entry type's queue before listing no other
+  /// users for those entries. A test raises it so a slow runner doesn't flip the result.
   var entryUsersTimeout: Duration {
     get { storage[EntryUsersTimeoutKey.self] ?? .seconds(3) }
     set { storage[EntryUsersTimeoutKey.self] = newValue }
@@ -27,7 +27,7 @@ struct EntryUsers: Sendable {
 
 /// For each entry, the pending volumes besides `volumeID` that use it, keyed by `entryFieldKey`.
 /// Each entry type's queue is read once for all its entries. A lookup that fails or runs long
-/// leaves those entries' lists empty and logs a warning: the reviewer can still decide, and the
+/// leaves those entries' lists empty and logs a warning (each queue page has its own time budget): the reviewer can still decide, and the
 /// page says nothing false.
 func entryUsers(
   _ references: [PendingReference], excluding volumeID: String, req: Request, token: String
@@ -41,17 +41,13 @@ func entryUsers(
     for (type, refs) in byType {
       group.addTask {
         let wanted = Set(refs.map(\.id))
-        let items = await withTimeout(limit) {
-          do {
-            return try await client.fetchPendingItems(type: type, ids: wanted, token: token)
-          } catch {
-            logger.warning(
-              "entry users: lookup failed", metadata: ["type": "\(type)", "error": "\(error)"])
-            return [:]
-          }
-        }
-        if items == nil {
-          logger.warning("entry users: lookup timed out", metadata: ["type": "\(type)"])
+        var items: [String: PendingItem]?
+        do {
+          items = try await client.fetchPendingItems(
+            type: type, ids: wanted, token: token, pageTimeout: limit)
+        } catch {
+          logger.warning(
+            "entry users: lookup failed", metadata: ["type": "\(type)", "error": "\(error)"])
         }
         var found: [String: EntryUsers] = [:]
         for ref in refs {

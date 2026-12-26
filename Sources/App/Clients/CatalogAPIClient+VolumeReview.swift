@@ -20,15 +20,29 @@ extension CatalogAPIClientService {
   }
 
   /// The queue items of `type` whose record is in `ids`, keyed by record ID. The queue is paged
-  /// once for all of them and the walk stops when each is found.
-  func fetchPendingItems(type: String, ids: Set<String>, token: String) async throws
-    -> [String: PendingItem]
-  {
+  /// once for all of them and the walk stops when each is found. `pageTimeout` bounds each page
+  /// read, so a long queue gets a budget per page and not one for the whole walk.
+  func fetchPendingItems(
+    type: String, ids: Set<String>, token: String, pageTimeout: Duration? = nil
+  ) async throws -> [String: PendingItem] {
     var found: [String: PendingItem] = [:]
     for page in 0..<pendingLookupPages {
-      let result = try await fetchPendingQueue(
-        type: type, start: page * pendingLookupPageSize, limit: pendingLookupPageSize,
-        token: token)
+      let start = page * pendingLookupPageSize
+      let result: PendingQueuePage
+      if let pageTimeout {
+        guard
+          let read = await withTimeout(
+            pageTimeout,
+            {
+              try await fetchPendingQueue(
+                type: type, start: start, limit: pendingLookupPageSize, token: token)
+            })
+        else { throw Abort(.gatewayTimeout, reason: "pending queue page timed out") }
+        result = read
+      } else {
+        result = try await fetchPendingQueue(
+          type: type, start: start, limit: pendingLookupPageSize, token: token)
+      }
       for item in result.items where ids.contains(item.record.recordId) {
         found[item.record.recordId] = item
       }
