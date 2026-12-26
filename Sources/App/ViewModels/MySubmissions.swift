@@ -173,6 +173,10 @@ struct LeafOwnSubmission: Content {
   let canEditResubmit: Bool
   let editResubmitURL: String
   let dialogID: String
+  /// Pending volumes that use this entry; withdrawing it leaves them without it. Only a count,
+  /// since the titles may belong to other submitters.
+  let usedByTotal: Int
+  let hasUsedBy: Bool
   /// Decided submissions link to what the review did with them.
   let hasOutcome: Bool
   let outcomeURL: String
@@ -227,7 +231,7 @@ func dateOnly(_ timestamp: String?) -> String { String((timestamp ?? "").prefix(
 
 func leafOwnSubmission(
   recordId: String, version: Int, title: String, state: String, submittedAt: String?,
-  note: String?, type: String, basePath: String, stateLabel: String
+  note: String?, type: String, basePath: String, stateLabel: String, usedByTotal: Int = 0
 ) -> LeafOwnSubmission {
   let url = type == "volume" ? "\(basePath)/volumes/\(recordId)/versions/\(version)" : ""
   let canWithdraw = withdrawableStates.contains(state)
@@ -251,7 +255,8 @@ func leafOwnSubmission(
       : type == "volume"
         ? "\(basePath)/volumes/\(recordId)/edit?resubmit=\(version)"
         : "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/revise",
-    dialogID: "withdraw-\(recordId)-\(version)", hasOutcome: outcomeStates.contains(state),
+    dialogID: "withdraw-\(recordId)-\(version)", usedByTotal: usedByTotal,
+    hasUsedBy: usedByTotal > 0, hasOutcome: outcomeStates.contains(state),
     outcomeURL: "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/outcome",
     stateLabel: stateLabel,
     submittedOn: dateOnly(submittedAt), note: note ?? "", hasNote: !(note ?? "").isEmpty)
