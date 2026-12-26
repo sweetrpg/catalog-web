@@ -11,16 +11,19 @@ struct EntryUsersTests {
   /// `hold` delays that answer until released; the volume version read always answers.
   private func withFake<T>(
     status: HTTPStatus = .ok, queue: String, queues: [String: String] = [:],
-    hold: NIOLockedValueBox<Bool>? = nil,
+    pages: [String: String] = [:], holdStart: String = "0", hold: NIOLockedValueBox<Bool>? = nil,
     requests: NIOLockedValueBox<Int> = .init(0), _ run: (Application) async throws -> T
   ) async throws -> T {
     let fake = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
     fake.http.server.configuration.hostname = "127.0.0.1"
     fake.http.server.configuration.port = 0
     fake.get("review-queue", "pending") { req -> Response in
-      let body = queues[req.query[String.self, at: "type"] ?? ""] ?? queue
+      let start = req.query[String.self, at: "start"] ?? "0"
+      let body = pages[start] ?? queues[req.query[String.self, at: "type"] ?? ""] ?? queue
       requests.withLockedValue { $0 += 1 }
-      while hold?.withLockedValue({ $0 }) == true { try await Task.sleep(for: .milliseconds(20)) }
+      while start == holdStart, hold?.withLockedValue({ $0 }) == true {
+        try await Task.sleep(for: .milliseconds(20))
+      }
       return Response(
         status: status, headers: ["content-type": "application/json"], body: .init(string: body))
     }
@@ -140,10 +143,37 @@ struct EntryUsersTests {
   func timesOut() async throws {
     let hold = NIOLockedValueBox(true)
     try await withFake(queue: #"{"items":[],"total":0}"#, hold: hold) { app in
+      defer { hold.withLockedValue { $0 = false } }
       app.entryUsersTimeout = .milliseconds(100)
       let result = try await lookup(app, [Self.ref])
       #expect(result[Self.key] == nil)
-      hold.withLockedValue { $0 = false }
+    }
+  }
+
+  private static let entryPage = """
+    {"items":[{"record":{"recordId":"pub-1","version":1,"name":"Acme"},
+    "usedBy":[{"id":"vol-2","version":1,"title":"Other"}],"usedByTotal":2}],"total":150}
+    """
+  private static let emptyPage = #"{"items":[],"total":150}"#
+
+  @Test("an entry past the first page of a long queue is still found")
+  func longQueue() async throws {
+    try await withFake(queue: Self.emptyPage, pages: ["100": Self.entryPage]) { app in
+      let result = try await lookup(app, [Self.ref])
+      #expect(result[Self.key]?.uses.map(\.title) == ["Other"])
+    }
+  }
+
+  @Test("a page that does not answer within its budget leaves the entry without a list")
+  func laterPageTimesOut() async throws {
+    let hold = NIOLockedValueBox(true)
+    try await withFake(
+      queue: Self.emptyPage, pages: ["100": Self.entryPage], holdStart: "100", hold: hold
+    ) { app in
+      defer { hold.withLockedValue { $0 = false } }
+      app.entryUsersTimeout = .milliseconds(100)
+      let result = try await lookup(app, [Self.ref])
+      #expect(result[Self.key] == nil)
     }
   }
 
