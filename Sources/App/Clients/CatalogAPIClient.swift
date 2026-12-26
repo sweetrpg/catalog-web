@@ -1010,6 +1010,19 @@ struct CatalogAPIClientService {
     }) ?? false
   }
 
+  /// Whether `GET /volumes/:id` returns a live (not soft-deleted) record: one read of the volume
+  /// alone, without the publisher, studio and license name maps `fetchVolume` adds. Any failure
+  /// reads as `false`.
+  func volumeIsLive(id: String) async -> Bool {
+    (try? await withSpan("volume-is-live") { _ -> Bool in
+      let response = try await req.client.get(
+        URI(string: req.backendConfig.catalogAPIURL + "/volumes/\(id)"))
+      guard response.status == .ok else { return false }
+      let doc = try response.content.decode(JSONAPISingleDocument<DeletionAttributes>.self)
+      return !doc.data.attributes.isDeleted
+    }) ?? false
+  }
+
   /// Fetches one record's display name directly by id, bypassing the (deleted-record-excluding)
   /// list endpoints - `Get*ByID` stays unfiltered per design.md, so this reaches a soft-deleted
   /// record's name too. Returns `nil` on any error (not-found or otherwise) rather than

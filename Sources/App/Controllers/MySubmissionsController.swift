@@ -196,8 +196,10 @@ struct MySubmissionsController: RouteCollection {
         await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
         // A pulled-back edit of a live volume opens in the editor (catalog-api made the session).
         // A never-published volume has no live page to edit, so it stays on this list.
+        // The check is bounded like the action: a stalled catalog-api leaves the user here.
         if action == .pullBack, type == "volume",
-          (try? await req.catalogAPI.fetchVolume(id: recordID)) != nil
+          await withTimeout(withdrawTimeout, { await req.catalogAPI.volumeIsLive(id: recordID) })
+            == true
         {
           return req.redirect(to: "\(req.basePath)/volumes/\(recordID)/edit")
         }
