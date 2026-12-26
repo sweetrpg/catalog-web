@@ -144,6 +144,8 @@ struct LeafCombinedOption: Content {
   let value: String
   let text: String
   let isRemoval: Bool
+  /// A new entry on a list the live record does not have it on.
+  let isAddition: Bool
   let by: String
   let isSelected: Bool
 }
@@ -186,6 +188,8 @@ struct CombinedReviewContext: Content {
   let submissions: [LeafCombinedSubmission]
   let slots: [LeafCombinedSlot]
   let hasSlots: Bool
+  /// "Additions: 2. Removals: 1. Changed since the base: 1."
+  let summary: String
   let entries: [LeafReviewEntry]
   let hasEntries: Bool
   let unfinished: Bool
@@ -284,7 +288,8 @@ func combinedReviewContext(
         return LeafCombinedOption(
           value: "\(option)",
           text: removal ? text("removal", "Remove") : (proposal.content?.text ?? ""),
-          isRemoval: removal, by: versionList(proposal.by), isSelected: chosen == option)
+          isRemoval: removal, isAddition: !removal && isList && current.isEmpty,
+          by: versionList(proposal.by), isSelected: chosen == option)
       },
       sigName: "sig_\(index)", sigValue: signature, choiceName: "c_\(index)",
       keepSelected: chosen == -1,
@@ -294,6 +299,14 @@ func combinedReviewContext(
       hasLiveChanged: !slot.liveChanged.isEmpty,
       isNew: state.markNew && !state.form.signatures.contains(signature))
   }
+  let summary = filled(
+    text(
+      "summary", "Additions: {additions}. Removals: {removals}. Changed since the base: {live}."),
+    [
+      "additions": "\(slots.filter { $0.options.contains { $0.isAddition } }.count)",
+      "removals": "\(slots.filter { $0.options.contains { $0.isRemoval } }.count)",
+      "live": "\(slots.filter(\.hasLiveChanged).count)",
+    ])
   let references = view.entries.map { PendingReference(type: $0.type, id: $0.id, state: $0.state) }
   let entries = references.map { ref -> LeafReviewEntry in
     let key = entryFieldKey(ref)
@@ -328,7 +341,8 @@ func combinedReviewContext(
         },
         modeRequired: state.modeRequired.contains(submission.version))
     },
-    slots: slots, hasSlots: !slots.isEmpty, entries: entries, hasEntries: !entries.isEmpty,
+    slots: slots, hasSlots: !slots.isEmpty, summary: summary, entries: entries,
+    hasEntries: !entries.isEmpty,
     unfinished: view.unfinished,
     errorMessage: state.error.flatMap { table[$0.messageKey] } ?? "", hasError: state.error != nil,
     preview: state.preview.map { previewContext($0, text: text, versionLabel: versionLabel) },

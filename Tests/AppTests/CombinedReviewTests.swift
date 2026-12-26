@@ -20,6 +20,9 @@ struct CombinedReviewTests: CombinedReviewFixture {
         #expect(body.contains("Changed since the base of: Version 6"))
         #expect(body.contains("Publishers"))
         #expect(body.contains("<em>Remove</em>"))
+        #expect(body.contains("Additions: 1. Removals: 1. Changed since the base: 1."))
+        // Only the list entry the live record lacks is marked as an addition.
+        #expect(body.components(separatedBy: #"tag-neutral">Add</span>"#).count == 2)
         #expect(body.contains("Not on the list"))
         #expect(body.contains("zzz_unknown"))
         #expect(body.contains("Alpha, Beta"))

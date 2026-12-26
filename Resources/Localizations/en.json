@@ -571,6 +571,8 @@
   "combined_review.none": "None",
   "combined_review.not_on_list": "Not on the list",
   "combined_review.removal": "Remove",
+  "combined_review.addition": "Add",
+  "combined_review.summary": "Additions: {additions}. Removals: {removals}. Changed since the base: {live}.",
   "combined_review.no_changes": "No submitted edit changes anything.",
   "combined_review.entries_heading": "New entries",
   "combined_review.field_title": "Title",
