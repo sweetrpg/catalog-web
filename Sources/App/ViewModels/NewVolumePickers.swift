@@ -108,6 +108,11 @@ struct NewVolumePickers {
             LeafEntityCreatePopupField(key: "website", label: website),
           ]),
         LeafEntityCreatePopupConfig(
+          popupID: "license-create-popup",
+          popupTitle: text("volume_edit.new_license_title", "New License"),
+          entityType: "license", volumeID: newVolumeRecordID,
+          fields: [LeafEntityCreatePopupField(key: "website", label: website)]),
+        LeafEntityCreatePopupConfig(
           popupID: "person-create-popup",
           popupTitle: text("volume_edit.new_person_title", "New Person"),
           entityType: "person", volumeID: newVolumeRecordID,
@@ -119,7 +124,7 @@ struct NewVolumePickers {
         picker("system", "systemIds", lists.0, creatable: false),
         picker("publisher", "publisherIds", lists.1, creatable: true),
         picker("studio", "studioIds", lists.2, creatable: true),
-        picker("license", "licenseIds", lists.3, creatable: false),
+        picker("license", "licenseIds", lists.3, creatable: true),
       ],
       popups: popups, popupsEnabled: canCreate)
   }

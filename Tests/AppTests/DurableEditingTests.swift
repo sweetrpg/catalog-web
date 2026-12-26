@@ -172,6 +172,32 @@ struct DurableEditingTests {
     }
   }
 
+  @Test("edit page offers Create new license with its popup when the caller can create")
+  func editPageOffersLicenseCreatePopup() async throws {
+    let volume = VolumeViewModel(
+      id: "1", title: "Rusthaven", description: "", notes: "",
+      tags: [], systemNames: [], publisherNames: [], studioNames: [], licenseNames: [])
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-edit") { req async throws -> View in
+        try await req.view.render(
+          "volumes/edit",
+          EditContext(
+            volume: try LeafVolumeEditForm(
+              volume: volume, session: testEditSession(for: volume), userSub: "auth0-tester",
+              req: req, canCreateEntities: true),
+            canUploadCover: false, submitError: nil, user: nil,
+            meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-edit") { res in
+        #expect(res.status == .ok)
+        #expect(res.body.string.contains("New License"))
+        #expect(res.body.string.contains("license-create-popup"))
+        #expect(res.body.string.contains("Create new license..."))
+      }
+    }
+  }
+
   @Test("a submitter can create entities inline from the edit page")
   func submitterCanCreateEntitiesInline() {
     #expect(canCreateEntities(["submitter"]))

@@ -331,6 +331,11 @@ struct LeafVolumeEditForm: Content {
             LeafEntityCreatePopupField(key: "website", label: websiteLabel),
           ]),
         LeafEntityCreatePopupConfig(
+          popupID: "license-create-popup",
+          popupTitle: l10n["volume_edit.new_license_title"] ?? "New License",
+          entityType: "license", volumeID: volume.id,
+          fields: [LeafEntityCreatePopupField(key: "website", label: websiteLabel)]),
+        LeafEntityCreatePopupConfig(
           popupID: "person-create-popup",
           popupTitle: l10n["volume_edit.new_person_title"] ?? "New Person",
           entityType: "person", volumeID: volume.id,
@@ -421,7 +426,7 @@ struct LeafVolumeEditForm: Content {
         self.studioOptionsJSON, creatable: true),
       picker(
         "license", text("volume_edit.licenses", "Licenses"), selectedLicenses, licenseOptionsJSON,
-        creatable: false),
+        creatable: true),
     ]
   }
 

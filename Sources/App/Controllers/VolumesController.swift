@@ -1333,6 +1333,7 @@ struct VolumesController: RouteCollection {
       "publisher": (path: "/publishers", fields: publisherFields),
       "studio": (path: "/studios", fields: studioFields),
       "person": (path: "/persons", fields: personFields),
+      "license": (path: "/licenses", fields: licenseFields),
     ]
 
   private struct CreateEntityInlineInput: Content {
@@ -1368,7 +1369,8 @@ struct VolumesController: RouteCollection {
     }
   }
 
-  /// Creates a publisher/studio/person from the volume edit page's pickers. Every write role may
+  /// Creates a publisher/studio/person/license from the volume edit page's pickers (a license's
+  /// popup name is sent as its `title`). Every write role may
   /// (add-web-volume-submission design.md section 6); a submitter's record is held for review and
   /// catalog-api answers `202 {id}`, which `createEntity(acceptPending:)` reads. Reuses
   /// `createEntity`/`invalidateEntityListCache`, the same calls the standalone create pages make.
@@ -1387,8 +1389,13 @@ struct VolumesController: RouteCollection {
         throw Abort(.badRequest, reason: "Unknown entityType")
       }
       let known = Set(entity.fields.map(\.key))
-      let filtered = input.fields.filter { known.contains($0.key) }
-      guard let name = filtered["name"], !name.isEmpty else {
+      var filtered = input.fields.filter { known.contains($0.key) }
+      // The popup's name box is a license's title.
+      if input.entityType == "license", let title = input.fields["name"] {
+        filtered["title"] = title
+      }
+      let nameKey = input.entityType == "license" ? "title" : "name"
+      guard let name = filtered[nameKey], !name.isEmpty else {
         throw Abort(.badRequest, reason: "name is required")
       }
 
