@@ -245,7 +245,8 @@ struct MySubmissionsController: RouteCollection {
       leafOwnSubmission(
         recordId: $0.record.recordId, version: $0.record.version, title: $0.record.displayName,
         state: "submitted", submittedAt: $0.record.submittedAt, note: nil, type: type,
-        basePath: basePath, stateLabel: label("my_submissions.state_submitted"))
+        basePath: basePath, stateLabel: label("my_submissions.state_submitted"),
+        usedByTotal: $0.usedByTotal ?? 0)
     }
     let decidedRows = (decided?.items ?? []).map {
       leafOwnSubmission(

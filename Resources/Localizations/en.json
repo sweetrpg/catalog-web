@@ -550,6 +550,7 @@
   "my_submissions.pull_back_confirm": "Pull this submission back to revise it? It leaves the review queue until you submit it again.",
   "my_submissions.pull_back_accept": "Pull back",
   "my_submissions.confirm_cancel": "Keep it",
+  "my_submissions.withdraw_used": "Pending volumes that use this record will show it as unavailable and need it left out to be accepted. Volumes using it:",
   "my_submissions.withdraw_accept": "Withdraw",
   "my_submissions.err_not_found": "That submission was not found. It may already have been withdrawn or reviewed.",
   "my_submissions.err_already_resubmitted": "That submission changed since you opened this page, so it was not resubmitted. Check its state on My submissions.",
