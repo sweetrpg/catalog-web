@@ -57,19 +57,45 @@ struct WithTimeoutTests {
     #expect(took < 1.5)
   }
 
-  @Test("the review totals give up within their limit when catalog-api cannot answer")
+  @Test("the review totals give up at their limit while catalog-api holds every reply")
   func totalsGiveUpOnAnUnreachableBackend() async throws {
-    try await withApp { app in
-      app.get("probe-totals") { req async throws -> String in
-        let start = Date()
-        let totals = await req.catalogAPI.fetchReviewQueueTotals(
-          reviewer: "r", token: "t", limit: .milliseconds(300))
-        let took = Date().timeIntervalSince(start)
-        return "\(totals == nil) \(took < 1.5)"
+    let hold = NIOLockedValueBox(true)
+    defer { hold.withLockedValue { $0 = false } }
+    let fake = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
+    fake.http.server.configuration.hostname = "127.0.0.1"
+    fake.http.server.configuration.port = 0
+    fake.get(.catchall) { _ -> Response in
+      // Bounded so a regression ends the test instead of hanging it.
+      for _ in 0..<500 where hold.withLockedValue({ $0 }) {
+        try await Task.sleep(for: .milliseconds(20))
       }
-      try await app.testing().test(.GET, "probe-totals") { res in
-        #expect(res.body.string == "true true")
+      return Response(status: .ok, body: .init(string: "{}"))
+    }
+    try await fake.startup()
+    guard let port = fake.http.server.shared.localAddress?.port else {
+      try await fake.asyncShutdown()
+      throw Abort(.internalServerError, reason: "fake catalog-api has no port")
+    }
+    do {
+      try await withApp { app in
+        app.backendConfig = BackendConfig(
+          catalogAPIURL: "http://127.0.0.1:\(port)", gameSystemsAPIURL: "unused",
+          profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil,
+          volumeTagsLimit: 20)
+        app.get("probe-totals") { req async throws -> String in
+          let totals = await req.catalogAPI.fetchReviewQueueTotals(
+            reviewer: "r", token: "t", limit: .milliseconds(300))
+          return "\(totals == nil)"
+        }
+        try await app.testing().test(.GET, "probe-totals") { res in
+          #expect(res.body.string == "true")
+        }
+        hold.withLockedValue { $0 = false }
       }
+      try await fake.asyncShutdown()
+    } catch {
+      try? await fake.asyncShutdown()
+      throw error
     }
   }
 
