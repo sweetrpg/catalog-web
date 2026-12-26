@@ -31,7 +31,7 @@
 					<fieldset class="detail-block">
 						<legend>#(entry.typeLabel) &middot; #(meta.l10n.volume_review.entry_state): #(entry.state)</legend>
 						#if(entry.hasUsedBy):
-							<p role="note">#(meta.l10n.volume_review.used_by) #for(use in entry.usedBy):<a href="#(use.url)">#(use.title)</a> #endfor#if(entry.usedByMore > 0):+#(entry.usedByMore)#endif</p>
+							<p role="note">#(meta.l10n.volume_review.used_by) #for(use in entry.usedBy):<a href="#(use.url)">#(use.title)</a> #endfor#if(entry.usedByMore > 0):#(entry.usedByMoreText)#endif</p>
 						#endif
 						#if(entry.hasChoices):
 							<div role="radiogroup" aria-label="#(meta.l10n.volume_review.choices_aria)">

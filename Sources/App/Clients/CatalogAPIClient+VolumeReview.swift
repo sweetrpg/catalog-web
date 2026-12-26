@@ -16,14 +16,27 @@ extension CatalogAPIClientService {
   /// The queue item for one pending record of `type` (for an entry, the volumes using it in
   /// `usedBy`), or `nil` when it is not in the queue.
   func fetchPendingItem(type: String, id: String, token: String) async throws -> PendingItem? {
+    try await fetchPendingItems(type: type, ids: [id], token: token)[id]
+  }
+
+  /// The queue items of `type` whose record is in `ids`, keyed by record ID. The queue is paged
+  /// once for all of them and the walk stops when each is found.
+  func fetchPendingItems(type: String, ids: Set<String>, token: String) async throws
+    -> [String: PendingItem]
+  {
+    var found: [String: PendingItem] = [:]
     for page in 0..<pendingLookupPages {
       let result = try await fetchPendingQueue(
         type: type, start: page * pendingLookupPageSize, limit: pendingLookupPageSize,
         token: token)
-      if let item = result.items.first(where: { $0.record.recordId == id }) { return item }
-      if (page + 1) * pendingLookupPageSize >= result.total { return nil }
+      for item in result.items where ids.contains(item.record.recordId) {
+        found[item.record.recordId] = item
+      }
+      if found.count == ids.count || (page + 1) * pendingLookupPageSize >= result.total {
+        break
+      }
     }
-    return nil
+    return found
   }
 
   /// Accepts a submitted volume with one decision per entry that has a choice. Repeating the

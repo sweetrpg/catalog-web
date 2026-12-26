@@ -6,6 +6,8 @@ import Vapor
 /// The single-volume review screen (add-web-volume-submission, task 3.4a): a submitted volume
 /// with its new entries and one decision per entry, accepted in one action. Editor and admin only.
 struct VolumeReviewController: RouteCollection {
+  var resolveUser: @Sendable (Request) async -> SessionUser? = { await $0.currentUser }
+
   func boot(routes: RoutesBuilder) throws {
     let path = routes.grouped("review-queue", "volumes", ":volumeID", "versions", ":version")
     path.get(use: show)
@@ -24,11 +26,13 @@ struct VolumeReviewController: RouteCollection {
   }
 
   /// The route's IDs and a reviewer, or the response that sends the visitor elsewhere.
-  static func resolve(_ req: Request, meta: PageMeta) async throws -> Resolved {
+  static func resolve(
+    _ req: Request, meta: PageMeta, user resolveUser: @Sendable (Request) async -> SessionUser?
+  ) async throws -> Resolved {
     guard let volumeID = req.parameters.get("volumeID"),
       let version = req.parameters.get("version", as: Int.self)
     else { throw Abort(.badRequest) }
-    guard let user = await req.currentUser else {
+    guard let user = await resolveUser(req) else {
       return .redirect(req.redirect(to: meta.loginURL))
     }
     guard canReview(user.roles) else { throw Abort(.forbidden) }
@@ -39,7 +43,7 @@ struct VolumeReviewController: RouteCollection {
   func show(req: Request) async throws -> Response {
     try await withSpan("volume-review") { _ in
       let meta = await PageMeta.make(req)
-      switch try await Self.resolve(req, meta: meta) {
+      switch try await Self.resolve(req, meta: meta, user: resolveUser) {
       case .redirect(let redirect): return redirect
       case .found(let target):
         return try await render(req, target: target, meta: meta, error: nil)
@@ -52,7 +56,7 @@ struct VolumeReviewController: RouteCollection {
     try await withSpan("volume-review-accept") { _ in
       let meta = await PageMeta.make(req)
       let target: Target
-      switch try await Self.resolve(req, meta: meta) {
+      switch try await Self.resolve(req, meta: meta, user: resolveUser) {
       case .redirect(let redirect): return redirect
       case .found(let found): target = found
       }
@@ -119,7 +123,8 @@ struct VolumeReviewController: RouteCollection {
             isSelected: form["decision_\(key)"] == $0)
         },
         comment: form["comment_\(key)"] ?? "", usedBy: used[key]?.uses ?? [],
-        hasUsedBy: !(used[key]?.uses.isEmpty ?? true), usedByMore: used[key]?.more ?? 0)
+        hasUsedBy: !(used[key]?.uses.isEmpty ?? true), usedByMore: used[key]?.more ?? 0,
+        usedByMoreText: used[key]?.moreText(table) ?? "")
     }
     let base = "\(req.basePath)/review-queue/volumes/\(target.volumeID)/versions/\(target.version)"
     let who = submitterDisplay(

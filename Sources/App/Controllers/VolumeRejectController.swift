@@ -7,6 +7,8 @@ import Vapor
 /// or remove), an optional note, and a choice for each of its new entries, in one action. No mode
 /// is preselected; every entry starts on "keep in review". Editor and admin only.
 struct VolumeRejectController: RouteCollection {
+  var resolveUser: @Sendable (Request) async -> SessionUser? = { await $0.currentUser }
+
   func boot(routes: RoutesBuilder) throws {
     let path = routes.grouped(
       "review-queue", "volumes", ":volumeID", "versions", ":version", "reject")
@@ -18,7 +20,7 @@ struct VolumeRejectController: RouteCollection {
   func show(req: Request) async throws -> Response {
     try await withSpan("volume-reject") { _ in
       let meta = await PageMeta.make(req)
-      switch try await VolumeReviewController.resolve(req, meta: meta) {
+      switch try await VolumeReviewController.resolve(req, meta: meta, user: resolveUser) {
       case .redirect(let redirect): return redirect
       case .found(let target):
         return try await render(req, target: target, meta: meta, error: nil, form: [:])
@@ -31,7 +33,7 @@ struct VolumeRejectController: RouteCollection {
     try await withSpan("volume-reject-submit") { _ in
       let meta = await PageMeta.make(req)
       let target: VolumeReviewController.Target
-      switch try await VolumeReviewController.resolve(req, meta: meta) {
+      switch try await VolumeReviewController.resolve(req, meta: meta, user: resolveUser) {
       case .redirect(let redirect): return redirect
       case .found(let found): target = found
       }
@@ -101,7 +103,8 @@ struct VolumeRejectController: RouteCollection {
             value: $0, label: table["volume_reject.choice_\($0)"] ?? $0, isSelected: chosen == $0)
         },
         comment: form["comment_\(key)"] ?? "", usedBy: used[key]?.uses ?? [],
-        hasUsedBy: !(used[key]?.uses.isEmpty ?? true), usedByMore: used[key]?.more ?? 0)
+        hasUsedBy: !(used[key]?.uses.isEmpty ?? true), usedByMore: used[key]?.more ?? 0,
+        usedByMoreText: used[key]?.moreText(table) ?? "")
     }
     let base = "\(req.basePath)/review-queue/volumes/\(target.volumeID)/versions/\(target.version)"
     let context = VolumeRejectContext(

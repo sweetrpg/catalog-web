@@ -118,7 +118,7 @@ struct VolumeRejectTests {
             },
             comment: "",
             usedBy: [LeafPendingUse(title: "Other Volume", url: "/volumes/v2/versions/1")],
-            hasUsedBy: true, usedByMore: 2)
+            hasUsedBy: true, usedByMore: 2, usedByMoreText: "and 2 more")
         }
         return try await req.view.render(
           "review-queue/volume-reject",
@@ -154,7 +154,7 @@ struct VolumeRejectTests {
     let body = try await render()
     #expect(body.contains("Also used by these submissions"))
     #expect(body.contains(#"<a href="/volumes/v2/versions/1">Other Volume</a>"#))
-    #expect(body.contains("+2"))
+    #expect(body.contains("and 2 more"))
   }
 
   @Test("a published entry has no controls")
