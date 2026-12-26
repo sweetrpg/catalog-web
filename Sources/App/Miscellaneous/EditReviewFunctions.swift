@@ -220,7 +220,8 @@ func makeEditContext(
 /// values, and a `submitPath`/`backPath` pointing at the collection (`/new`, the browse page)
 /// instead of an existing record.
 func makeCreateContext(
-  basePath: String, fields: [EntityFieldSpec], user: SessionUser, meta: PageMeta
+  basePath: String, fields: [EntityFieldSpec], user: SessionUser, meta: PageMeta,
+  values: [String: String] = [:]
 ) -> EntityEditContext {
   EntityEditContext(
     id: "",
@@ -230,16 +231,21 @@ func makeCreateContext(
       switch spec.kind {
       case .text:
         return LeafEntityFieldInput(
-          key: spec.key, label: spec.label, value: "", isTextarea: false, isSelect: false,
+          key: spec.key, label: spec.label, value: values[spec.key] ?? "", isTextarea: false,
+          isSelect: false,
           selectOptions: [])
       case .textarea:
         return LeafEntityFieldInput(
-          key: spec.key, label: spec.label, value: "", isTextarea: true, isSelect: false,
+          key: spec.key, label: spec.label, value: values[spec.key] ?? "", isTextarea: true,
+          isSelect: false,
           selectOptions: [])
       case .select(let options):
         return LeafEntityFieldInput(
-          key: spec.key, label: spec.label, value: "", isTextarea: false, isSelect: true,
-          selectOptions: options.map { LeafSelectOption(value: $0, isSelected: false) })
+          key: spec.key, label: spec.label, value: values[spec.key] ?? "", isTextarea: false,
+          isSelect: true,
+          selectOptions: options.map {
+            LeafSelectOption(value: $0, isSelected: $0 == values[spec.key])
+          })
       }
     },
     user: LeafUser(user),
@@ -251,19 +257,41 @@ func makeCreateContext(
 /// Editor/admin/submitter, same gate as editing (`canEdit`); catalog-api always creates the
 /// record live regardless of role (see sweetrpg/catalog-api#220 - there's no prior version to
 /// submit a proposal against).
-func submitCreate(req: Request, path: String, fields: [EntityFieldSpec]) async throws -> Response {
+func submitCreate(
+  req: Request, path: String, fields: [EntityFieldSpec],
+  resolveUser: @Sendable (Request) async -> SessionUser? = { await $0.currentUser }
+) async throws -> Response {
   try await withSpan("submit-create") { _ in
-    guard let user = await req.currentUser, canEdit(user.roles) else { throw Abort(.forbidden) }
+    guard let user = await resolveUser(req), canEdit(user.roles) else { throw Abort(.forbidden) }
 
-    let input = try req.content.decode([String: String].self)
+    let input = (try? req.content.decode([String: String].self)) ?? [:]
     let known = Set(fields.map(\.key))
     let filtered = input.filter { known.contains($0.key) }
 
-    let id = try await req.catalogAPI.createEntity(
-      path: path, token: user.accessToken, fields: filtered)
-    await req.catalogAPI.invalidateEntityListCache(path: path)
-
-    return req.redirect(to: "\(req.basePath)\(path)/\(id)")
+    let client = req.catalogAPI
+    let outcome =
+      await withTimeout(req.application.entityCreateTimeout) {
+        await client.createEntityResult(path: path, token: user.accessToken, fields: filtered)
+      } ?? .failed(.outcomeUnknown)
+    switch outcome {
+    case .published(let id):
+      await client.invalidateEntityListCache(path: path)
+      return req.redirect(to: "\(req.basePath)\(path)/\(id)")
+    case .submitted:
+      // A pending record has no public page; My submissions lists it.
+      let type = String(path.dropFirst().dropLast())
+      return req.redirect(to: "\(req.basePath)/my-submissions?type=\(type)")
+    case .failed(let failure):
+      var context = makeCreateContext(
+        basePath: path, fields: fields, user: user, meta: await PageMeta.make(req),
+        values: filtered)
+      context.errorMessage = I18n.table(for: req)[failure.messageKey] ?? failure.rawValue
+      context.hasError = true
+      let response = try await req.view.render("\(path.dropFirst())/create", context)
+        .encodeResponse(for: req)
+      response.status = formErrorStatus
+      return response
+    }
   }
 }
 
