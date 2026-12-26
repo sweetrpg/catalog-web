@@ -116,7 +116,9 @@ struct VolumeRejectTests {
                 value: $0, label: table["volume_reject.choice_\($0)"] ?? $0,
                 isSelected: ($0 == (form["decision_\(key)"] ?? "keep")))
             },
-            comment: "", usedBy: [], hasUsedBy: false)
+            comment: "",
+            usedBy: [LeafPendingUse(title: "Other Volume", url: "/volumes/v2/versions/1")],
+            hasUsedBy: true, usedByMore: 2, usedByMoreText: "and 2 more")
         }
         return try await req.view.render(
           "review-queue/volume-reject",
@@ -145,6 +147,14 @@ struct VolumeRejectTests {
     #expect(body.contains(#"name="mode" value="remove" required>"#))
     #expect(body.contains(#"name="decision_publisher_pub-1" value="keep" required checked"#))
     #expect(!body.contains(#"value="reject_remove" required checked"#))
+  }
+
+  @Test("an entry lists the other submissions using it beside its choices")
+  func listsSharedUsers() async throws {
+    let body = try await render()
+    #expect(body.contains("Also used by these submissions"))
+    #expect(body.contains(#"<a href="/volumes/v2/versions/1">Other Volume</a>"#))
+    #expect(body.contains("and 2 more"))
   }
 
   @Test("a published entry has no controls")

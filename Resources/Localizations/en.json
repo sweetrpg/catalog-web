@@ -435,6 +435,8 @@
   "footer.support": "Support",
   "volume_review.section": "Review",
   "volume_review.back": "Back to the review queue",
+  "volume_review.used_by": "Also used by these submissions, which this decision does not change:",
+  "volume_review.used_by_more": "and {count} more",
   "volume_review.entries_heading": "New entries",
   "volume_review.entries_none": "This volume has no new entries to decide on.",
   "volume_review.entries_help": "Choose what happens to each entry. Nothing is chosen for you.",
