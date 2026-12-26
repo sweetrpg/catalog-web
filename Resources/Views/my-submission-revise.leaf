@@ -20,6 +20,7 @@
 			</div>
 		#endif
 
+		#if(hasForm):
 		<form class="form" action="#(actionURL)" method="post">
 			#for(field in fields):
 				<label class="form-label" for="#(field.key)">#(field.label)</label>
@@ -41,5 +42,6 @@
 				<a class="btn btn-ghost" href="#(backURL)">#(meta.l10n.common.cancel)</a>
 			</div>
 		</form>
+		#endif
 	#endexport
 #endextend

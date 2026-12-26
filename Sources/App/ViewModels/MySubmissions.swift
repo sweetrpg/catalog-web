@@ -232,7 +232,8 @@ func leafOwnSubmission(
   let url = type == "volume" ? "\(basePath)/volumes/\(recordId)/versions/\(version)" : ""
   let canWithdraw = withdrawableStates.contains(state)
   let canResubmit = state == "returned" && resubmittableTypes.contains(type)
-  let canEditResubmit = state == "returned"
+  let canEditResubmit =
+    state == "returned" && (type == "volume" || reviseFieldSpecs[type] != nil)
   return LeafOwnSubmission(
     title: title, url: url, hasURL: !url.isEmpty, canWithdraw: canWithdraw,
     withdrawURL: canWithdraw

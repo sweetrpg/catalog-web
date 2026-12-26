@@ -18,6 +18,8 @@ struct ReviseContext: Content {
   let backURL: String
   let errorMessage: String
   let hasError: Bool
+  /// False when the version could not be read, so there is nothing to revise.
+  let hasForm: Bool
   let user: LeafUser
   let meta: PageMeta
 }
@@ -35,57 +37,123 @@ extension MySubmissionsController {
         let version = req.parameters.get("version", as: Int.self)
       else { throw Abort(.notFound) }
       let token = user.accessToken
-      guard
-        let current = try await req.catalogAPI.fetchEntityVersionValues(
-          type: type, id: recordID, version: version, token: token)
-      else { throw Abort(.notFound) }
+      let limit = req.application.entityReviseTimeout
+      let client = req.catalogAPI
+      let table = I18n.table(for: req)
+      var loadFailed = false
+      var snapshot: EntityVersionSnapshot?
+      if let read = await withTimeout(
+        limit,
+        {
+          try await client.fetchEntityVersionValues(
+            type: type, id: recordID, version: version, token: token)
+        })
+      {
+        snapshot = read
+      } else {
+        loadFailed = true
+      }
+      // Reviewers can read every version, so the page is the owner's alone; anything else is
+      // as missing as an absent version.
+      if !loadFailed {
+        guard let found = snapshot, found.submittedBy == user.sub, found.state == "returned"
+        else { throw Abort(.notFound) }
+      }
+      let current = snapshot?.values ?? [:]
 
       var values = current
-      var failure: WithdrawFailure?
-      if submitting {
-        let form = (try? req.content.decode([String: String].self)) ?? [:]
+      var failure: WithdrawFailure? = loadFailed ? .outcomeUnknown : nil
+      if submitting, !loadFailed {
+        guard let form = try? req.content.decode([String: String].self) else {
+          return try await renderRevise(
+            req, context: (type, specs, recordID, version), values: current,
+            failure: .invalidRequest,
+            comment: "", user: user, meta: meta, table: table, loadFailed: false)
+        }
         let known = Set(specs.map(\.key))
         values = current.merging(form.filter { known.contains($0.key) }) { $1 }
         let changes = values.filter { current[$0.key] != $0.value }
         let outcome =
           await withTimeout(withdrawTimeout) {
-            try await req.catalogAPI.submissionAction(
+            try await client.submissionAction(
               .resubmit, type: type, recordID: recordID, version: version, token: token,
               changes: changes)
           } ?? .failed(.outcomeUnknown)
         switch outcome {
         case .signInRequired: return req.redirect(to: meta.loginURL)
         case .done:
-          await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
+          await client.forgetReviewQueueTotals(reviewer: user.sub)
           return req.redirect(to: "\(req.basePath)/my-submissions?type=\(type)")
         case .failed(let reason):
           failure = reason == .stateChanged ? .alreadyResubmitted : reason
         }
       }
 
-      let table = I18n.table(for: req)
       var comment = ""
-      if case .outcome(let result)? = try? await req.catalogAPI.loadSubmissionOutcome(
-        type: type, recordID: recordID, version: version, token: token)
+      if !loadFailed,
+        case .outcome(let result)? = await withTimeout(
+          limit,
+          {
+            try await client.loadSubmissionOutcome(
+              type: type, recordID: recordID, version: version, token: token)
+          })
       {
         comment = result.comment ?? ""
       }
-      let edit = makeEditContext(
-        id: recordID, basePath: "", fields: specs, values: values, user: user, meta: meta)
-      let context = ReviseContext(
-        typeLabel: table["review_queue.type_\(type)"] ?? type,
-        versionLabel: filled(
-          table["combined_review.version_label"] ?? "Version {version}",
-          ["version": "\(version)"]),
-        feedback: comment, hasFeedback: !comment.isEmpty, fields: edit.fields,
-        actionURL: "\(req.basePath)/my-submissions/\(type)/\(recordID)/\(version)/revise",
-        backURL: "\(req.basePath)/my-submissions?type=\(type)",
-        errorMessage: failure.flatMap { table[$0.messageKey] } ?? "", hasError: failure != nil,
-        user: LeafUser(user), meta: meta)
-      let response = try await req.view.render("my-submission-revise", context)
-        .encodeResponse(for: req)
-      response.status = failure?.httpStatus ?? .ok
-      return response
+      return try await renderRevise(
+        req, context: (type, specs, recordID, version), values: values, failure: failure,
+        comment: comment, user: user, meta: meta, table: table, loadFailed: loadFailed)
     }
+  }
+
+  private func renderRevise(
+    _ req: Request, context ids: (type: String, specs: [EntityFieldSpec], id: String, version: Int),
+    values: [String: String], failure: WithdrawFailure?, comment: String, user: SessionUser,
+    meta: PageMeta, table: [String: String], loadFailed: Bool
+  ) async throws -> Response {
+    let edit = makeEditContext(
+      id: ids.id, basePath: "", fields: ids.specs, values: values, user: user, meta: meta)
+    let context = ReviseContext(
+      typeLabel: table["review_queue.type_\(ids.type)"] ?? ids.type,
+      versionLabel: filled(
+        table["combined_review.version_label"] ?? "Version {version}",
+        ["version": "\(ids.version)"]),
+      feedback: comment, hasFeedback: !comment.isEmpty,
+      fields: keepingStoredChoices(edit.fields),
+      actionURL: "\(req.basePath)/my-submissions/\(ids.type)/\(ids.id)/\(ids.version)/revise",
+      backURL: "\(req.basePath)/my-submissions?type=\(ids.type)",
+      errorMessage: failure.flatMap { table[$0.messageKey] } ?? "", hasError: failure != nil,
+      hasForm: !loadFailed, user: LeafUser(user), meta: meta)
+    let response = try await req.view.render("my-submission-revise", context)
+      .encodeResponse(for: req)
+    response.status = failure?.httpStatus ?? .ok
+    return response
+  }
+}
+
+/// A select whose stored value is not among its options would show the first option, and the
+/// submit would then send a change the submitter never made. The stored value is added and kept.
+func keepingStoredChoices(_ fields: [LeafEntityFieldInput]) -> [LeafEntityFieldInput] {
+  fields.map { field in
+    guard field.isSelect, !field.selectOptions.contains(where: { $0.isSelected }) else {
+      return field
+    }
+    return LeafEntityFieldInput(
+      key: field.key, label: field.label, value: field.value, isTextarea: false, isSelect: true,
+      selectOptions: [LeafSelectOption(value: field.value, isSelected: true)]
+        + field.selectOptions)
+  }
+}
+
+private struct EntityReviseTimeoutKey: StorageKey {
+  typealias Value = Duration
+}
+
+extension Application {
+  /// How long the revise page waits to read a version or its outcome. A test raises it so a slow
+  /// runner doesn't flip the result.
+  var entityReviseTimeout: Duration {
+    get { storage[EntityReviseTimeoutKey.self] ?? .seconds(5) }
+    set { storage[EntityReviseTimeoutKey.self] = newValue }
   }
 }

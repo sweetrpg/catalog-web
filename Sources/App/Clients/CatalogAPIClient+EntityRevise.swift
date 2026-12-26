@@ -1,17 +1,28 @@
 import CatalogAPIClient
 import Vapor
 
+/// One entry version as the revise form needs it.
+struct EntityVersionSnapshot: Sendable {
+  /// Keyed like the entry's form.
+  let values: [String: String]
+  /// `nil` when catalog-api does not show it to this caller.
+  let submittedBy: String?
+  let state: String
+}
+
 extension CatalogAPIClientService {
-  /// The field values of one entry version of the caller's, keyed like the entry's form, or `nil`
-  /// when there is no such version. An error propagates.
+  /// One entry version, or `nil` when there is no such version. catalog-api shows reviewers every
+  /// version, so the caller checks the owner. An error propagates.
   func fetchEntityVersionValues(type: String, id: String, version: Int, token: String)
-    async throws -> [String: String]?
+    async throws -> EntityVersionSnapshot?
   {
     func values<T: EntityVersionAttributes>(
       _ path: String, _ map: (T) -> [String: String]
-    ) async throws -> [String: String]? {
+    ) async throws -> EntityVersionSnapshot? {
       let all: [T] = try await fetchEntityVersions(path: path, id: id, token: token)
-      return all.first { $0.version == version }.map(map)
+      return all.first { $0.version == version }.map {
+        EntityVersionSnapshot(values: map($0), submittedBy: $0.submittedBy, state: $0.state)
+      }
     }
     switch type {
     case "publisher":
