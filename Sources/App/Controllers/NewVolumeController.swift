@@ -169,7 +169,10 @@ struct NewVolumeController: RouteCollection {
         stagedSamples: (session?.sampleAssetIds ?? []).map {
           LeafStagedAsset(id: $0, path: "asset/sample-staged/\($0)")
         }, user: LeafUser(user), meta: meta))
-    return try await view.encodeResponse(for: req)
+    let response = try await view.encodeResponse(for: req)
+    // A refused resubmit must not be swapped by the ingress's error pages.
+    if pullBack != nil, titleError || submitError != nil { response.status = formErrorStatus }
+    return response
   }
 
   /// Creates the volume from the submitted form and the caller's session. The session is
@@ -268,7 +271,12 @@ struct NewVolumeController: RouteCollection {
     var version = (try? req.content.decode(ResubmitInput.self))?.resubmitVersion.flatMap { Int($0) }
     var pullBack = PullBack(volumeID: volumeID, version: version)
     guard var session else {
-      return req.redirect(to: "\(req.basePath)/my-submissions?type=volume")
+      // The session ended (another tab, expiry): keep the entries on screen with the reason.
+      let reason = WithdrawFailure.stateChanged
+      return try await renderForm(
+        req: req, user: user, meta: meta, session: nil, available: available, values: input,
+        submitError: I18n.table(for: req)[reason.messageKey] ?? reason.messageKey,
+        pullBack: pullBack)
     }
     guard !input.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       return try await renderForm(

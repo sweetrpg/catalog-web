@@ -16,6 +16,8 @@ struct NewVolumePullBackTests {
     resubmit: HTTPStatus = .accepted,
     versions: String =
       #"[{"version":2,"state":"submitted"},{"version":3,"state":"returned"},{"version":1,"state":"returned"}]"#,
+    holdResubmit: NIOLockedValueBox<Bool> = .init(false),
+    resubmitTimeout: Duration = .seconds(30),
     _ test: (Application, Seen) async throws -> Void
   ) async throws {
     I18n.ensureLoaded()
@@ -23,8 +25,13 @@ struct NewVolumePullBackTests {
     let fake = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
     fake.http.server.configuration.hostname = "127.0.0.1"
     fake.http.server.configuration.port = 0
-    fake.post("volumes", ":id", "versions", ":version", "resubmit") { req async -> Response in
+    fake.post("volumes", ":id", "versions", ":version", "resubmit") {
+      req async throws -> Response in
       seen.withLockedValue { $0.append("POST \(req.url.path)") }
+      // Bounded so a regression ends the test instead of hanging it.
+      for _ in 0..<500 where holdResubmit.withLockedValue({ $0 }) {
+        try await Task.sleep(for: .milliseconds(20))
+      }
       return Response(
         status: resubmit, headers: ["content-type": "application/json"],
         body: .init(string: #"{"version":4,"state":"submitted"}"#))
@@ -55,6 +62,7 @@ struct NewVolumePullBackTests {
           profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil,
           volumeTagsLimit: 20)
         var controller = NewVolumeController()
+        controller.resubmitTimeout = resubmitTimeout
         controller.resolveUser = { _ in
           SessionUser(
             sub: "abc", name: "Person", email: nil, roles: ["submitter"], accessToken: "tok-1",
@@ -211,11 +219,64 @@ struct NewVolumePullBackTests {
             ["title": "Edited", "description": "", "notes": ""], as: .urlEncodedForm)
         }
       ) { res in
-        #expect(res.status == .ok)
+        #expect(res.status == .unprocessableEntity)
         #expect(res.body.string.contains("changed since you opened this page"))
       }
       #expect(seen.withLockedValue { $0 } == ["GET /volumes/vol-9/versions"])
       #expect(sessionTitle(app) == "Edited")
+    }
+  }
+
+  private func submit(
+    _ app: Application, version: String? = "3",
+    _ check: (TestingHTTPResponse) async throws -> Void
+  ) async throws {
+    var form = ["title": "Edited", "description": "", "notes": ""]
+    if let version { form["resubmitVersion"] = version }
+    try await app.testing().test(
+      .POST, "volumes/new/from/vol-9",
+      beforeRequest: { try $0.content.encode(form, as: .urlEncodedForm) },
+      afterResponse: check)
+  }
+
+  @Test("a resubmit that times out says the outcome is unknown and is sent once")
+  func resubmitTimesOut() async throws {
+    let hold = NIOLockedValueBox(true)
+    defer { hold.withLockedValue { $0 = false } }
+    try await withFake(holdResubmit: hold, resubmitTimeout: .milliseconds(300)) { app, seen in
+      store(app, recordID: "vol-9")
+      try await submit(app) { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains("did not give a clear answer"))
+      }
+      hold.withLockedValue { $0 = false }
+      #expect(seen.withLockedValue { $0 } == ["POST /volumes/vol-9/versions/3/resubmit"])
+      #expect(sessionTitle(app) == "Edited")
+    }
+  }
+
+  @Test("a submit with the session gone shows the entries and a message, and sends nothing")
+  func submitWithoutSession() async throws {
+    try await withFake { app, seen in
+      try await submit(app) { res in
+        #expect(res.status == .unprocessableEntity)
+        #expect(res.body.string.contains(#"value="Edited""#))
+        #expect(res.body.string.contains("no longer waiting for review"))
+      }
+      #expect(seen.withLockedValue { $0.isEmpty })
+    }
+  }
+
+  @Test("a submit while the session holds another record gets the conflict page and sends nothing")
+  func submitWithOtherSession() async throws {
+    try await withFake { app, seen in
+      store(app, recordID: "vol-other")
+      try await submit(app) { res in
+        #expect(!res.body.string.contains(#"name="resubmitVersion""#))
+        #expect(res.body.string.contains("vol-other"))
+      }
+      #expect(seen.withLockedValue { $0.isEmpty })
+      #expect(sessionTitle(app) == "Rusthaven")
     }
   }
 
@@ -236,6 +297,7 @@ struct NewVolumePullBackTests {
             as: .urlEncodedForm)
         }
       ) { res in
+        #expect(res.status == .unprocessableEntity)
         #expect(res.body.string.contains(#"value="Edited""#))
         #expect(res.body.string.contains(message))
       }
@@ -255,6 +317,7 @@ struct NewVolumePullBackTests {
             as: .urlEncodedForm)
         }
       ) { res in
+        #expect(res.status == .unprocessableEntity)
         #expect(res.body.string.contains("title-error"))
       }
       #expect(seen.withLockedValue { $0.isEmpty })
