@@ -657,6 +657,11 @@ struct AppTests {
         #expect(res.body.string.contains("sample-thumbnail-small"))
         #expect(res.body.string.contains("sample-upload-input"))
         #expect(res.body.string.contains(#"accept="image/png,image/jpeg,image/webp""#))
+        let tag = try #require(
+          res.body.string.range(
+            of: #"<input type="file" id="sample-upload-input"[^>]*>"#, options: .regularExpression))
+        #expect(res.body.string[tag].contains(#"class="file-input-hidden""#))
+        #expect(!res.body.string[tag].contains(" hidden"))
       }
     }
   }
