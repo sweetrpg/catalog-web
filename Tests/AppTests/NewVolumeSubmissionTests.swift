@@ -273,6 +273,12 @@ struct NewVolumeSubmissionTests {
         let titleAt = body.range(of: #"id="title""#)?.lowerBound
         let coverAt = body.range(of: "data-cover-upload")?.lowerBound
         #expect(titleAt != nil && coverAt != nil && titleAt! < coverAt!)
+        // The placement rule lives in shared-web's edit.css, keyed on these two classes.
+        #expect(body.contains(#"class="new-volume-page detail-layout""#))
+        #expect(body.contains(#"class="new-volume-main""#))
+        #expect(body.contains("/static/css/catalog/edit.css"))
+        #expect(!body.contains(".file-input-hidden {"))
+        #expect(!body.contains("grid-column"))
         #expect(body.contains("data-samples-upload"))
         #expect(body.contains(#"data-text-uploading="Uploading cover...""#))
         #expect(body.contains(#"data-text-uploaded="Sample uploaded""#))
