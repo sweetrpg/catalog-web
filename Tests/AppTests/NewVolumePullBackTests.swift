@@ -32,6 +32,7 @@ struct NewVolumePullBackTests {
         status: .ok, headers: ["content-type": "application/json"],
         body: .init(string: #"{"required":false}"#))
     }
+    fake.get("volumes", ":id") { _ async -> Response in Response(status: .notFound) }
     fake.get("**") { _ async -> Response in Response(status: .internalServerError) }
     try await fake.startup()
     let port = try #require(fake.http.server.shared.localAddress?.port)
@@ -52,6 +53,13 @@ struct NewVolumePullBackTests {
             expiry: Date().addingTimeInterval(3600))
         }
         try app.register(collection: controller)
+        var volumes = VolumesController()
+        volumes.resolveUser = { _ in
+          SessionUser(
+            sub: "abc", name: "Person", email: nil, roles: ["submitter"], accessToken: "tok-1",
+            expiry: Date().addingTimeInterval(3600))
+        }
+        try app.register(collection: volumes)
         try await test(app, seen)
       }
     } catch {
@@ -113,6 +121,18 @@ struct NewVolumePullBackTests {
         #expect(res.status == .seeOther)
         #expect(res.headers.first(name: .location) == "/my-submissions?type=volume")
       }
+    }
+  }
+
+  @Test("the edit page of a never-published volume with a held session restores it instead")
+  func editLinkRedirectsToRestore() async throws {
+    try await withFake { app, _ in
+      store(app, recordID: "vol-9")
+      try await app.testing().test(.GET, "volumes/vol-9/edit") { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location) == "/volumes/new/from/vol-9")
+      }
+      try await app.testing().test(.GET, "volumes/vol-8/edit") { #expect($0.status == .notFound) }
     }
   }
 

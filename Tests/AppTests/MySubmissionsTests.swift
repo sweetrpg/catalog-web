@@ -194,6 +194,42 @@ struct MySubmissionsTests {
     #expect(row("submitted").dialogID == "withdraw-pub-3-2")
   }
 
+  @Test(
+    "withdrawing an entry that pending volumes use says how many, and an unused one says nothing")
+  func withdrawWarnsAboutUsers() async throws {
+    let open = try decode(
+      PendingQueuePage.self,
+      """
+      {"items":[
+      {"record":{"id":"v1","recordId":"pub-1","version":1,"title":"Used","submittedBy":"abc",
+      "submittedAt":"2026-12-16T20:01:02Z"},"usedByTotal":2},
+      {"record":{"id":"v2","recordId":"pub-2","version":1,"title":"Alone","submittedBy":"abc",
+      "submittedAt":"2026-12-16T20:01:02Z"},"usedByTotal":0}],"total":2}
+      """)
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("t") { req async throws -> View in
+        I18n.ensureLoaded()
+        return try await req.view.render(
+          "my-submissions",
+          MySubmissionsController.context(
+            type: "publisher", table: I18n.tables["en"] ?? [:], basePath: "/catalog", caps: [],
+            open: open, decided: nil, drafts: [], user: user, meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "t") { res in
+        let body = res.body.string
+        let used = try #require(body.range(of: #"<dialog id="withdraw-pub-1-1""#))
+        let alone = try #require(body.range(of: #"<dialog id="withdraw-pub-2-1""#))
+        let warning = "need it left out to be accepted. Volumes using it: 2"
+        let warned = body.ranges(of: warning)
+        #expect(warned.count == 1)
+        #expect(
+          warned.first.map { used.lowerBound < $0.lowerBound && $0.lowerBound < alone.lowerBound }
+            == true)
+      }
+    }
+  }
+
   @Test("every record type has a route segment")
   func routePlurals() {
     #expect(Set(submissionRoutePlurals.keys) == Set(reviewQueueTypes))
@@ -291,9 +327,10 @@ struct MySubmissionsTests {
     try await fake.asyncShutdown()
   }
 
-  private func register(_ app: Application, roles: [String]? = ["submitter"], timeout: Duration)
-    throws
-  {
+  private func register(
+    _ app: Application, roles: [String]? = ["submitter"], timeout: Duration,
+    liveness: Duration = .seconds(30)
+  ) throws {
     var controller = MySubmissionsController()
     controller.sectionTimeout = .seconds(30)
     let signedIn = roles.map {
@@ -303,6 +340,7 @@ struct MySubmissionsTests {
     }
     controller.resolveUser = { _ in signedIn }
     controller.withdrawTimeout = timeout
+    controller.livenessTimeout = liveness
     try app.register(collection: controller)
   }
 
@@ -519,7 +557,7 @@ struct MySubmissionsTests {
     let hold = NIOLockedValueBox(true)
     defer { hold.withLockedValue { $0 = false } }
     try await withFakeCatalogAPI(status: .ok, liveVolume: true, holdVolume: hold) { app, _ in
-      try register(app, timeout: .seconds(1))
+      try register(app, timeout: .seconds(30), liveness: .seconds(1))
       try await app.testing().test(.POST, "my-submissions/volume/vol-1/3/pull-back") { res in
         #expect(res.status == .seeOther)
         #expect(res.headers.first(name: .location) == "/my-submissions?type=volume")

@@ -1,22 +1,5 @@
 #extend("base"):
 	#export("body"):
-		<style>
-		  /* A file input stays in the tab order and the accessibility tree; only its look is hidden.
-		     Its label shows the focus ring (2px, WCAG 2.2 2.4.11). */
-		  .file-input-hidden {
-		    position: absolute;
-		    width: 1px;
-		    height: 1px;
-		    margin: -1px;
-		    overflow: hidden;
-		    clip: rect(0 0 0 0);
-		    white-space: nowrap;
-		  }
-		  label:has(~ .file-input-hidden:focus-visible) {
-		    outline: 2px solid var(--color-accent, currentColor);
-		    outline-offset: 2px;
-		  }
-		</style>
 		<link rel="stylesheet" href="#(meta.sharedURL)/static/css/catalog/edit.css">
 		<a class="back-link" href="#(meta.basePath)/browse">&larr; #(meta.l10n.volumes.title)</a>
 
@@ -39,14 +22,6 @@
 			</div>
 		#endif
 
-		#if(sessionAvailable):
-		<style>
-			@media (min-width: 721px) {
-				.new-volume-page.detail-layout > .detail-cover-column { grid-column: 1; grid-row: 1 }
-				.new-volume-page.detail-layout > .new-volume-main { grid-column: 2; grid-row: 1 }
-			}
-		</style>
-		#endif
 		<div class="new-volume-page#if(sessionAvailable): detail-layout#endif" data-confirm-host>
 
 			<div class="new-volume-main">
