@@ -38,3 +38,25 @@ extension CatalogAPIClientService {
     }
   }
 }
+
+extension CatalogAPIClientService {
+  /// Creates a publisher/studio/person/license for a standalone create page. A transport error
+  /// leaves the outcome unknown: the request may have landed.
+  func createEntityResult(path: String, token: String, fields: [String: String]) async
+    -> EntityCreateOutcome
+  {
+    do {
+      let response = try await req.client.post(URI(string: req.backendConfig.catalogAPIURL + path))
+      {
+        $0.headers.bearerAuthorization = BearerAuthorization(token: token)
+        try $0.content.encode(fields, as: .json)
+      }
+      var buffer = response.body ?? ByteBuffer()
+      let data = buffer.readData(length: buffer.readableBytes) ?? Data()
+      return EntityCreateOutcome.classify(status: response.status, body: data)
+    } catch {
+      req.logger.warning("create entity: no answer: \(error)")
+      return .failed(.outcomeUnknown)
+    }
+  }
+}
