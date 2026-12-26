@@ -270,6 +270,9 @@ struct NewVolumeSubmissionTests {
       try await app.testing().test(.GET, "test-new-uploads") { res in
         let body = res.body.string
         #expect(body.contains("data-cover-upload"))
+        let titleAt = body.range(of: #"id="title""#)?.lowerBound
+        let coverAt = body.range(of: "data-cover-upload")?.lowerBound
+        #expect(titleAt != nil && coverAt != nil && titleAt! < coverAt!)
         #expect(body.contains("data-samples-upload"))
         #expect(body.contains(#"data-text-uploading="Uploading cover...""#))
         #expect(body.contains(#"data-text-uploaded="Sample uploaded""#))
