@@ -30,20 +30,27 @@ extension CatalogAPIClientService {
   }
 
   /// The caller's own pending records of one entity type as picker options, each name followed by
-  /// `marker` in parentheses. Never cached: the answer belongs to one user. An error leaves the
-  /// picker with published records only.
+  /// `marker` in parentheses. Never cached: the answer belongs to one user. A slow or failed
+  /// read, or an undecodable reply, leaves the picker with published records only. Only the
+  /// first `ownPendingLimit` are listed; the rest are logged, since the submission cap keeps a
+  /// caller far below it.
   func fetchOwnPendingOptions(
     type: String, token: String, marker: String
   ) async -> [(id: String, name: String)] {
-    do {
-      let page = try await fetchPendingQueue(
-        type: type, start: 0, limit: 100, token: token, ownOnly: true)
-      return page.items.map { ($0.record.recordId, "\($0.record.displayName) (\(marker))") }
-    } catch {
-      req.logger.warning(
-        "own pending \(type) options unavailable", metadata: ["error": "\(error)"])
+    let page = await withTimeout(req.application.ownPendingTimeout) {
+      try await self.fetchPendingQueue(
+        type: type, start: 0, limit: ownPendingLimit, token: token, ownOnly: true)
+    }
+    guard let page else {
+      req.logger.warning("own pending \(type) options unavailable")
       return []
     }
+    if page.total > page.items.count {
+      req.logger.warning(
+        "own pending \(type) options truncated",
+        metadata: ["total": "\(page.total)", "listed": "\(page.items.count)"])
+    }
+    return page.items.map { ($0.record.recordId, "\($0.record.displayName) (\(marker))") }
   }
 
   /// The caller's live volume draft and those that expired in the last 30 days.
@@ -113,5 +120,21 @@ extension CatalogAPIClientService {
       default: return .failed
       }
     }
+  }
+}
+
+/// How many of the caller's own pending records a picker lists.
+let ownPendingLimit = 50
+
+private struct OwnPendingTimeoutKey: StorageKey {
+  typealias Value = Duration
+}
+
+extension Application {
+  /// How long a page waits for the caller's own pending records before listing published ones
+  /// only. A test raises it so a slow runner doesn't flip the result.
+  var ownPendingTimeout: Duration {
+    get { storage[OwnPendingTimeoutKey.self] ?? .seconds(3) }
+    set { storage[OwnPendingTimeoutKey.self] = newValue }
   }
 }

@@ -30,16 +30,18 @@ struct NewVolumePickers {
     return ids.map { LeafNamedOption(id: $0, name: byID[$0] ?? unknown) }
   }
 
-  /// `published` plus the caller's own pending records of `type`, marked "pending". A record
-  /// that is already listed isn't repeated.
+  /// What `published` returns plus the caller's own pending records of `type`, marked
+  /// "pending". Both reads run at once. A record that is already listed isn't repeated.
   static func withOwnPending(
-    _ published: [(id: String, name: String)], type: String, req: Request, token: String
-  ) async -> [(id: String, name: String)] {
+    type: String, req: Request, token: String,
+    published: () async throws -> [(id: String, name: String)]
+  ) async rethrows -> [(id: String, name: String)] {
     let marker = I18n.table(for: req)["common.pending_marker"] ?? "pending"
-    let pending = await req.catalogAPI.fetchOwnPendingOptions(
+    async let pending = req.catalogAPI.fetchOwnPendingOptions(
       type: type, token: token, marker: marker)
-    let known = Set(published.map(\.id))
-    return published + pending.filter { !known.contains($0.id) }
+    let base = try await published()
+    let known = Set(base.map(\.id))
+    return base + (await pending).filter { !known.contains($0.id) }
   }
 
   static func encode(_ options: [(id: String, name: String)]) -> String {
@@ -53,16 +55,15 @@ struct NewVolumePickers {
     req: Request, session: EditSession?, roles: [String], token: String
   ) async -> NewVolumePickers {
     async let systems = req.catalogAPI.fetchSystemOptions()
-    async let publishers = try? req.catalogAPI.fetchPublisherOptions()
-    async let studios = try? req.catalogAPI.fetchStudioOptions()
-    async let licenses = try? req.catalogAPI.fetchLicenseOptions()
-    let (basePublishers, baseStudios, baseLicenses) = await (
-      publishers ?? [], studios ?? [], licenses ?? []
-    )
-    async let ownPublishers = withOwnPending(
-      basePublishers, type: "publisher", req: req, token: token)
-    async let ownStudios = withOwnPending(baseStudios, type: "studio", req: req, token: token)
-    async let ownLicenses = withOwnPending(baseLicenses, type: "license", req: req, token: token)
+    async let ownPublishers = withOwnPending(type: "publisher", req: req, token: token) {
+      (try? await req.catalogAPI.fetchPublisherOptions()) ?? []
+    }
+    async let ownStudios = withOwnPending(type: "studio", req: req, token: token) {
+      (try? await req.catalogAPI.fetchStudioOptions()) ?? []
+    }
+    async let ownLicenses = withOwnPending(type: "license", req: req, token: token) {
+      (try? await req.catalogAPI.fetchLicenseOptions()) ?? []
+    }
     let lists = await (systems, ownPublishers, ownStudios, ownLicenses)
     let l10n = I18n.table(for: req)
     let canCreate = canCreateEntities(roles)

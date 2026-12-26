@@ -1,4 +1,5 @@
 import Foundation
+import NIOConcurrencyHelpers
 import Testing
 import VaporTesting
 
@@ -6,47 +7,44 @@ import VaporTesting
 
 @Suite("Own pending options")
 struct OwnPendingOptionsTests {
-  // Stand-in catalog-api, as in CreateEntityTests; ports are suite-distinct.
+  /// A stand-in catalog-api on a free port. The port is read back after binding, so concurrent
+  /// suites never collide, and the server is shut down before this returns or throws.
   private func withFakeQueue<T>(
-    port: Int, status: HTTPStatus, body: String, _ run: (Application, Locked) async throws -> T
+    status: HTTPStatus, body: String,
+    _ run: (Application, NIOLockedValueBox<String>) async throws -> T
   ) async throws -> T {
-    let seen = Locked()
+    let seen = NIOLockedValueBox("")
     let fake = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
     fake.http.server.configuration.hostname = "127.0.0.1"
-    fake.http.server.configuration.port = port
+    fake.http.server.configuration.port = 0
     fake.get("review-queue", "pending") { req -> Response in
-      seen.set(req.url.query ?? "")
+      seen.withLockedValue { $0 = req.url.query ?? "" }
       return Response(
         status: status, headers: ["content-type": "application/json"], body: .init(string: body))
     }
+    try await fake.startup()
+    guard let port = fake.http.server.shared.localAddress?.port else {
+      try await fake.asyncShutdown()
+      throw Abort(.internalServerError, reason: "fake catalog-api has no port")
+    }
     do {
-      try await fake.startup()
+      let result = try await withBackend(port: port) { try await run($0, seen) }
+      try await fake.asyncShutdown()
+      return result
     } catch {
       try? await fake.asyncShutdown()
       throw error
     }
-    defer { Task { try? await fake.asyncShutdown() } }
-    return try await withApp { app in
+  }
+
+  private func withBackend<T>(port: Int, _ run: (Application) async throws -> T) async throws -> T {
+    try await withApp { app in
       app.backendConfig = BackendConfig(
         catalogAPIURL: "http://127.0.0.1:\(port)", gameSystemsAPIURL: "unused",
         profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil,
         volumeTagsLimit: 20)
-      return try await run(app, seen)
-    }
-  }
-
-  final class Locked: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = ""
-    func set(_ new: String) {
-      lock.lock()
-      value = new
-      lock.unlock()
-    }
-    func get() -> String {
-      lock.lock()
-      defer { lock.unlock() }
-      return value
+      app.ownPendingTimeout = .seconds(30)
+      return try await run(app)
     }
   }
 
@@ -57,9 +55,9 @@ struct OwnPendingOptionsTests {
     -> [String]
   {
     app.get("test-options") { req async throws -> [String] in
-      await NewVolumePickers.withOwnPending(
-        published, type: "publisher", req: req, token: "t"
-      ).map { "\($0.id)=\($0.name)" }
+      await NewVolumePickers.withOwnPending(type: "publisher", req: req, token: "t") {
+        published
+      }.map { "\($0.id)=\($0.name)" }
     }
     var out: [String] = []
     try await app.testing().test(.GET, "test-options") { res in
@@ -70,19 +68,72 @@ struct OwnPendingOptionsTests {
 
   @Test("own pending records are appended, marked pending, and asked for with owner=me")
   func appendsMarkedPending() async throws {
-    try await withFakeQueue(port: 18_861, status: .ok, body: Self.page) { app, seen in
+    try await withFakeQueue(status: .ok, body: Self.page) { app, seen in
       let result = try await options(app, published: [("p1", "Dupe"), ("p2", "Other")])
       #expect(result == ["p1=Dupe", "p2=Other", "p7=Mine Press (pending)"])
-      #expect(seen.get().contains("owner=me"))
-      #expect(seen.get().contains("type=publisher"))
+      let query = seen.withLockedValue { $0 }
+      #expect(query.contains("owner=me"))
+      #expect(query.contains("type=publisher"))
+      #expect(query.contains("limit=\(ownPendingLimit)"))
     }
   }
 
-  @Test("a catalog-api failure leaves the published options alone")
-  func failsOpen() async throws {
-    try await withFakeQueue(port: 18_862, status: .internalServerError, body: "{}") { app, _ in
+  @Test("a catalog-api error status leaves the published options alone")
+  func failsOpenOnStatus() async throws {
+    try await withFakeQueue(status: .internalServerError, body: "{}") { app, _ in
       let result = try await options(app, published: [("p2", "Other")])
       #expect(result == ["p2=Other"])
+    }
+  }
+
+  @Test("an undecodable reply leaves the published options alone")
+  func failsOpenOnDecodeError() async throws {
+    try await withFakeQueue(status: .ok, body: "not json") { app, _ in
+      let result = try await options(app, published: [("p2", "Other")])
+      #expect(result == ["p2=Other"])
+    }
+  }
+
+  @Test("a refused connection leaves the published options alone")
+  func failsOpenOnConnectionRefused() async throws {
+    // Bind to learn a free port, then close it so nothing listens there.
+    let probe = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
+    probe.http.server.configuration.hostname = "127.0.0.1"
+    probe.http.server.configuration.port = 0
+    try await probe.startup()
+    let port = probe.http.server.shared.localAddress?.port ?? 1
+    try await probe.asyncShutdown()
+    try await withBackend(port: port) { app in
+      let result = try await options(app, published: [("p2", "Other")])
+      #expect(result == ["p2=Other"])
+    }
+  }
+
+  @Test("a name with markup is escaped in the chips and cannot close the options script")
+  func namesAreEscaped() async throws {
+    let hostile = "</script><img src=x onerror=alert(1)>"
+    let volume = VolumeViewModel(
+      id: "1", title: "Rusthaven", description: "", notes: "",
+      tags: [], systemNames: [], publisherNames: [], studioNames: [], licenseNames: [])
+    var session = testEditSession(for: volume)
+    session.fields["licenseIds"] = .stringArray(["l1"])
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-edit") { [session] req async throws -> View in
+        try await req.view.render(
+          "volumes/edit",
+          EditContext(
+            volume: try LeafVolumeEditForm(
+              volume: volume, session: session, userSub: "u", req: req,
+              licenseOptions: [("l1", hostile)]),
+            canUploadCover: false, submitError: nil, user: nil, meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-edit") { res in
+        #expect(res.status == .ok)
+        #expect(!res.body.string.contains("</script><img"))
+        #expect(res.body.string.contains("&lt;img src=x onerror"))
+        #expect(res.body.string.contains(#"<\/script>"#))
+      }
     }
   }
 }
