@@ -27,8 +27,8 @@ struct EntryUsers: Sendable {
 
 /// For each entry, the pending volumes besides `volumeID` that use it, keyed by `entryFieldKey`.
 /// Each entry type's queue is read once for all its entries. A lookup that fails or runs long
-/// leaves those entries' lists empty and logs a warning (each queue page has its own time budget): the reviewer can still decide, and the
-/// page says nothing false.
+/// leaves those entries' lists empty and logs a warning (each queue page has its own time
+/// budget): the reviewer can still decide, and the page says nothing false.
 func entryUsers(
   _ references: [PendingReference], excluding volumeID: String, req: Request, token: String
 ) async -> [String: EntryUsers] {
