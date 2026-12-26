@@ -9,13 +9,14 @@ import VaporTesting
 struct EntityReviseTests {
   private static let versions = """
     [{"id":"v2","recordId":"pub-1","version":2,"name":"Acme","address":"1 Main","notes":"",
-    "state":"returned","submittedBy":"u1","submittedAt":"2026-12-01T00:00:00Z"}]
+    "state":"returned","submittedBy":"canon-1","submittedAt":"2026-12-01T00:00:00Z"}]
     """
   private static let outcome = #"{"state":"returned","comment":"Add the address","changes":[]}"#
 
   /// A stand-in catalog-api on a free port that records each resubmit body.
   private func withFake<T>(
     resubmit: HTTPStatus = .accepted, versionsStatus: HTTPStatus = .ok, sub: String = "u1",
+    canonical: String = "canon-1",
     roles: [String] = ["submitter"], bodies: NIOLockedValueBox<[String]> = .init([]),
     _ run: (Application) async throws -> T
   ) async throws -> T {
@@ -23,6 +24,11 @@ struct EntityReviseTests {
     fake.http.server.configuration.hostname = "127.0.0.1"
     fake.http.server.configuration.port = 0
     let json: HTTPHeaders = ["content-type": "application/json"]
+    // The canonical ID differs from the session's Auth0 subject, so comparing the subject fails.
+    fake.get("profile") { _ in
+      Response(
+        status: .ok, headers: json, body: .init(string: #"{"user_id":"\#(canonical)"}"#))
+    }
     fake.get("publishers", "pub-1", "versions") { _ in
       Response(status: versionsStatus, headers: json, body: .init(string: Self.versions))
     }
@@ -43,7 +49,8 @@ struct EntityReviseTests {
         app.backendConfig = BackendConfig(
           catalogAPIURL: "http://127.0.0.1:\(port)", gameSystemsAPIURL: "unused",
           profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil,
-          volumeTagsLimit: 20)
+          volumeTagsLimit: 20,
+          usersAPIURL: "http://127.0.0.1:\(port)")
         app.views.use(.leaf)
         app.entityReviseTimeout = .seconds(30)
         var controller = MySubmissionsController()
@@ -128,7 +135,8 @@ struct EntityReviseTests {
   @Test("an editor who is not the submitter gets 404 on both the form and the submit")
   func nonOwnerIsNotFound() async throws {
     let bodies = NIOLockedValueBox<[String]>([])
-    try await withFake(sub: "someone-else", roles: ["editor"], bodies: bodies) { app in
+    try await withFake(sub: "someone-else", canonical: "canon-2", roles: ["editor"], bodies: bodies)
+    { app in
       try await app.testing().test(.GET, Self.path) { #expect($0.status == .notFound) }
       try await app.testing().test(
         .POST, Self.path,

@@ -56,7 +56,9 @@ extension MySubmissionsController {
       // Reviewers can read every version, so the page is the owner's alone; anything else is
       // as missing as an absent version.
       if !loadFailed {
-        guard let found = snapshot, found.submittedBy == user.sub, found.state == "returned"
+        // `submittedBy` is the canonical user ID, not the Auth0 subject.
+        let owner = await req.canonicalUserID(for: user)
+        guard let found = snapshot, found.submittedBy == owner, found.state == "returned"
         else { throw Abort(.notFound) }
       }
       let current = snapshot?.values ?? [:]
