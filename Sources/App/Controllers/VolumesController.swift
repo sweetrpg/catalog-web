@@ -1369,7 +1369,8 @@ struct VolumesController: RouteCollection {
     }
   }
 
-  /// Creates a publisher/studio/person from the volume edit page's pickers. Every write role may
+  /// Creates a publisher/studio/person/license from the volume edit page's pickers (a license's
+  /// popup name is sent as its `title`). Every write role may
   /// (add-web-volume-submission design.md section 6); a submitter's record is held for review and
   /// catalog-api answers `202 {id}`, which `createEntity(acceptPending:)` reads. Reuses
   /// `createEntity`/`invalidateEntityListCache`, the same calls the standalone create pages make.

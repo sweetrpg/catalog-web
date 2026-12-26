@@ -73,6 +73,80 @@ struct CreateEntityTests {
     }
   }
 
+  private final class Posted: @unchecked Sendable {
+    private let lock = NSLock()
+    private var bodies: [String] = []
+    func add(_ body: String) { lock.withLock { bodies.append(body) } }
+    var all: [String] { lock.withLock { bodies } }
+  }
+
+  /// Posts a popup payload to the inline-create route as an editor, against a fake /licenses.
+  private func postInlineLicense(
+    fields: String, _ check: (TestingHTTPResponse, [String]) -> Void
+  ) async throws {
+    let posted = Posted()
+    let fake = try await Application.make(Environment(name: "testing", arguments: ["vapor"]))
+    fake.http.server.configuration.hostname = "127.0.0.1"
+    fake.http.server.configuration.port = 0
+    fake.post("licenses") { req -> Response in
+      posted.add(req.body.string ?? "")
+      return Response(
+        status: .created, headers: ["content-type": "application/json"],
+        body: .init(string: #"{"data":{"id":"l1","type":"licenses","attributes":{"title":"x"}}}"#))
+    }
+    do {
+      try await fake.startup()
+    } catch {
+      try? await fake.asyncShutdown()
+      throw error
+    }
+    let port = fake.http.server.shared.localAddress?.port ?? 0
+    do {
+      try await withApp { app in
+        app.backendConfig = BackendConfig(
+          catalogAPIURL: "http://127.0.0.1:\(port)", gameSystemsAPIURL: "unused",
+          profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil,
+          volumeTagsLimit: 20)
+        var controller = VolumesController()
+        controller.resolveUser = { _ in
+          SessionUser(
+            sub: "abc", name: "E", email: nil, roles: ["editor"], accessToken: "tok",
+            expiry: Date().addingTimeInterval(3600))
+        }
+        try app.register(collection: controller)
+        try await app.testing().test(
+          .POST, "volumes/1/create-entity",
+          beforeRequest: { req in
+            req.headers.contentType = .json
+            req.body = ByteBuffer(string: #"{"entityType":"license","fields":\#(fields)}"#)
+          },
+          afterResponse: { res in check(res, posted.all) })
+      }
+    } catch {
+      try? await fake.asyncShutdown()
+      throw error
+    }
+    try await fake.asyncShutdown()
+  }
+
+  @Test("a license popup's name is sent to catalog-api as the license title")
+  func inlineLicenseMapsNameToTitle() async throws {
+    try await postInlineLicense(fields: #"{"name":"Open Game License"}"#) { res, posted in
+      #expect(res.status == .created)
+      #expect(posted.count == 1)
+      #expect(posted.first?.contains(#""title":"Open Game License""#) == true)
+      #expect(posted.first?.contains(#""name""#) == false)
+    }
+  }
+
+  @Test("a license popup with an empty name is a 400 and never reaches catalog-api")
+  func inlineLicenseRequiresName() async throws {
+    try await postInlineLicense(fields: #"{"name":""}"#) { res, posted in
+      #expect(res.status == .badRequest)
+      #expect(posted.isEmpty)
+    }
+  }
+
   @Test("a 202 body without an id fails to decode instead of returning an empty id")
   func acceptedWithBadBodyFails() async throws {
     try await withFakePublishers(port: 18_853, status: .accepted, body: #"{"state":"submitted"}"#) {
