@@ -24,6 +24,7 @@
 				<h3 id="combined-changes">#(meta.l10n.combined_review.changes_heading)</h3>
 				<p>#(meta.l10n.combined_review.choices_help)</p>
 				#if(hasSlots):
+					<p role="status">#(summary)</p>
 					#for(slot in slots):
 						<fieldset class="detail-block">
 							<legend>#(slot.label)#if(slot.hasItem): <span class="muted">#(slot.item)</span>#endif#if(slot.isNew): <span class="tag tag-neutral">#(meta.l10n.combined_review.new_badge)</span>#endif</legend>
@@ -35,7 +36,7 @@
 							<div role="radiogroup" aria-label="#(slot.label)">
 								<label><input type="radio" name="#(slot.choiceName)" value="-1" required#if(slot.keepSelected): checked#endif> #(meta.l10n.combined_review.keep_current)</label><br>
 								#for(option in slot.options):
-									<label><input type="radio" name="#(slot.choiceName)" value="#(option.value)" required#if(option.isSelected): checked#endif> #if(option.isRemoval):<em>#(option.text)</em>#else:#(option.text)#endif <span class="muted">(#(option.by))</span></label><br>
+									<label><input type="radio" name="#(slot.choiceName)" value="#(option.value)" required#if(option.isSelected): checked#endif> #if(option.isRemoval):<em>#(option.text)</em>#else:#if(option.isAddition):<span class="tag tag-neutral">#(meta.l10n.combined_review.addition)</span> #endif#(option.text)#endif <span class="muted">(#(option.by))</span></label><br>
 								#endfor
 							</div>
 						</fieldset>
