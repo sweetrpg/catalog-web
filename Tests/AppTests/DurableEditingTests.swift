@@ -144,6 +144,40 @@ struct DurableEditingTests {
     }
   }
 
+  @Test("edit page shows a license picker with the session's selected licenses")
+  func editPageShowsLicensePicker() async throws {
+    let volume = VolumeViewModel(
+      id: "1", title: "Rusthaven", description: "", notes: "",
+      tags: [], systemNames: [], publisherNames: [], studioNames: [], licenseNames: [])
+    var session = testEditSession(for: volume)
+    session.fields["licenseIds"] = .stringArray(["lic-1"])
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-edit") { req async throws -> View in
+        try await req.view.render(
+          "volumes/edit",
+          EditContext(
+            volume: try LeafVolumeEditForm(
+              volume: volume, session: session, userSub: "auth0-tester", req: req,
+              licenseOptions: [("lic-1", "OGL 1.0a"), ("lic-2", "CC-BY")]),
+            canUploadCover: false, submitError: nil, user: nil,
+            meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-edit") { res in
+        #expect(res.status == .ok)
+        #expect(res.body.string.contains(#"data-entity-type="license""#))
+        #expect(res.body.string.contains(#"data-field-key="licenseIds""#))
+        #expect(res.body.string.contains(#"data-id="lic-1""#))
+      }
+    }
+  }
+
+  @Test("a submitter can create entities inline from the edit page")
+  func submitterCanCreateEntitiesInline() {
+    #expect(canCreateEntities(["submitter"]))
+    #expect(!canCreateEntities(["reader"]))
+  }
+
   @Test(
     "edit page shows the entity-creation popups and create-new pickers for an editor/admin session")
   func editPageShowsEntityCreatePopupsForEditor() async throws {

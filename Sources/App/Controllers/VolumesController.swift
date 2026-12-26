@@ -588,6 +588,7 @@ struct VolumesController: RouteCollection {
       async let systemOptions = req.catalogAPI.fetchSystemOptions()
       async let publisherOptions = req.catalogAPI.fetchPublisherOptions()
       async let studioOptions = req.catalogAPI.fetchStudioOptions()
+      async let licenseOptions = try? req.catalogAPI.fetchLicenseOptions()
       async let personOptions = req.catalogAPI.fetchPersonOptions()
       async let contributionTypeOptions = req.catalogAPI.fetchVocabulary(
         type: "contribution-type", token: user.accessToken)
@@ -612,6 +613,7 @@ struct VolumesController: RouteCollection {
             req: req,
             systemOptions: await systemOptions,
             publisherOptions: try await publisherOptions, studioOptions: try await studioOptions,
+            licenseOptions: await licenseOptions ?? [],
             personOptions: try await personOptions,
             contributionTypeOptions: try await contributionTypeOptions,
             canAddContributionType: canCreateVocabularyValue(user.roles),
@@ -658,6 +660,7 @@ struct VolumesController: RouteCollection {
     async let systemOptions = req.catalogAPI.fetchSystemOptions()
     async let publisherOptions = req.catalogAPI.fetchPublisherOptions()
     async let studioOptions = req.catalogAPI.fetchStudioOptions()
+    async let licenseOptions = try? req.catalogAPI.fetchLicenseOptions()
     async let personOptions = req.catalogAPI.fetchPersonOptions()
     async let contributionTypeOptions = req.catalogAPI.fetchVocabulary(
       type: "contribution-type", token: user.accessToken)
@@ -680,7 +683,7 @@ struct VolumesController: RouteCollection {
           req: req,
           systemOptions: await systemOptions,
           publisherOptions: try await publisherOptions,
-          studioOptions: try await studioOptions,
+          studioOptions: try await studioOptions, licenseOptions: await licenseOptions ?? [],
           personOptions: try await personOptions,
           contributionTypeOptions: try await contributionTypeOptions,
           canAddContributionType: canCreateVocabularyValue(user.roles),
@@ -1356,7 +1359,7 @@ struct VolumesController: RouteCollection {
 
       do {
         let id = try await req.catalogAPI.createEntity(
-          path: entity.path, token: user.accessToken, fields: filtered)
+          path: entity.path, token: user.accessToken, fields: filtered, acceptPending: true)
         await req.catalogAPI.invalidateEntityListCache(path: entity.path)
         req.logger.info(
           "createEntityInline: created",
