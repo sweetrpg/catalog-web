@@ -144,6 +144,8 @@ struct LeafCombinedOption: Content {
   let value: String
   let text: String
   let isRemoval: Bool
+  /// A new entry on a list the live record does not have it on.
+  let isAddition: Bool
   let by: String
   let isSelected: Bool
 }
@@ -186,6 +188,8 @@ struct CombinedReviewContext: Content {
   let submissions: [LeafCombinedSubmission]
   let slots: [LeafCombinedSlot]
   let hasSlots: Bool
+  /// "Additions: 2. Removals: 1. Changed since the base: 1."
+  let summary: String
   let entries: [LeafReviewEntry]
   let hasEntries: Bool
   let unfinished: Bool
@@ -253,6 +257,25 @@ struct CombinedPageState {
   var fingerprint = ""
 }
 
+extension CombinedReviewView.Slot {
+  /// Not on the live record at all (absent or null).
+  var isOnRecord: Bool { !(current?.isNull ?? true) }
+  /// A list entry proposed for a record that does not have it.
+  var isAddition: Bool { kind == "item" && !isOnRecord }
+  /// Proposes taking away something the live record has; removing what is already gone is a no-op.
+  var isRemoval: Bool { isOnRecord && proposals.contains { $0.content?.isNull ?? true } }
+}
+
+/// Slots with an addition, with a real removal, and changed since the base.
+func changeCounts(_ view: CombinedReviewView) -> (additions: Int, removals: Int, live: Int) {
+  (
+    view.slots.filter { $0.isAddition && $0.proposals.contains { !($0.content?.isNull ?? true) } }
+      .count,
+    view.slots.filter(\.isRemoval).count,
+    view.slots.filter { !$0.liveChanged.isEmpty }.count
+  )
+}
+
 /// The page's rows for one view. `table` is the request's locale table.
 func combinedReviewContext(
   _ view: CombinedReviewView, type: String, backURL: String, actionURL: String,
@@ -284,7 +307,8 @@ func combinedReviewContext(
         return LeafCombinedOption(
           value: "\(option)",
           text: removal ? text("removal", "Remove") : (proposal.content?.text ?? ""),
-          isRemoval: removal, by: versionList(proposal.by), isSelected: chosen == option)
+          isRemoval: removal, isAddition: !removal && slot.isAddition,
+          by: versionList(proposal.by), isSelected: chosen == option)
       },
       sigName: "sig_\(index)", sigValue: signature, choiceName: "c_\(index)",
       keepSelected: chosen == -1,
@@ -294,6 +318,14 @@ func combinedReviewContext(
       hasLiveChanged: !slot.liveChanged.isEmpty,
       isNew: state.markNew && !state.form.signatures.contains(signature))
   }
+  let counts = changeCounts(view)
+  let summary = filled(
+    text(
+      "summary", "Additions: {additions}. Removals: {removals}. Changed since the base: {live}."),
+    [
+      "additions": "\(counts.additions)", "removals": "\(counts.removals)",
+      "live": "\(counts.live)",
+    ])
   let references = view.entries.map { PendingReference(type: $0.type, id: $0.id, state: $0.state) }
   let entries = references.map { ref -> LeafReviewEntry in
     let key = entryFieldKey(ref)
@@ -328,7 +360,8 @@ func combinedReviewContext(
         },
         modeRequired: state.modeRequired.contains(submission.version))
     },
-    slots: slots, hasSlots: !slots.isEmpty, entries: entries, hasEntries: !entries.isEmpty,
+    slots: slots, hasSlots: !slots.isEmpty, summary: summary, entries: entries,
+    hasEntries: !entries.isEmpty,
     unfinished: view.unfinished,
     errorMessage: state.error.flatMap { table[$0.messageKey] } ?? "", hasError: state.error != nil,
     preview: state.preview.map { previewContext($0, text: text, versionLabel: versionLabel) },

@@ -599,7 +599,7 @@ struct MySubmissionsTests {
     }
   }
 
-  @Test("a returned volume links to its edit page to resubmit, and nothing else does")
+  @Test("a returned submission links to the form that revises it, and nothing else does")
   func editResubmitRows() {
     func row(_ state: String, _ type: String) -> LeafOwnSubmission {
       leafOwnSubmission(
@@ -609,7 +609,9 @@ struct MySubmissionsTests {
     let returned = row("returned", "volume")
     #expect(returned.canEditResubmit && !returned.canResubmit)
     #expect(returned.editResubmitURL == "/catalog/volumes/vol-1/edit?resubmit=2")
-    #expect(!row("returned", "publisher").canEditResubmit)
+    let entry = row("returned", "publisher")
+    #expect(entry.canEditResubmit && entry.canResubmit)
+    #expect(entry.editResubmitURL == "/catalog/my-submissions/publisher/vol-1/2/revise")
     #expect(!row("submitted", "volume").canEditResubmit)
     #expect(row("submitted", "volume").editResubmitURL.isEmpty)
   }

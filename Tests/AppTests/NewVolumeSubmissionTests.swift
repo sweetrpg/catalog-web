@@ -270,11 +270,21 @@ struct NewVolumeSubmissionTests {
       try await app.testing().test(.GET, "test-new-uploads") { res in
         let body = res.body.string
         #expect(body.contains("data-cover-upload"))
+        let titleAt = body.range(of: #"id="title""#)?.lowerBound
+        let coverAt = body.range(of: "data-cover-upload")?.lowerBound
+        #expect(titleAt != nil && coverAt != nil && titleAt! < coverAt!)
         #expect(body.contains("data-samples-upload"))
         #expect(body.contains(#"data-text-uploading="Uploading cover...""#))
         #expect(body.contains(#"data-text-uploaded="Sample uploaded""#))
         #expect(body.contains(#"data-cover="status" aria-live="polite""#))
         #expect(body.contains(#"<progress data-samples="progress" hidden>"#))
+        // The file inputs stay focusable: visually hidden, never `hidden`.
+        for id in ["cover-upload-input", "sample-upload-input"] {
+          let tag = try #require(
+            body.range(of: #"<input type="file" id="\#(id)"[^>]*>"#, options: .regularExpression))
+          #expect(body[tag].contains(#"class="file-input-hidden""#))
+          #expect(!body[tag].contains(" hidden"))
+        }
         #expect(body.contains("data-user-sub=\"auth0-abc\""))
         #expect(body.contains("data-discard-form-id=\"new-volume-discard\""))
         #expect(body.contains("id=\"new-volume-discard\""))

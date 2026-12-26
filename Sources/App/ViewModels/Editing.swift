@@ -111,6 +111,9 @@ struct EntityEditContext: Content {
   let fields: [LeafEntityFieldInput]
   let user: LeafUser?
   let meta: PageMeta
+  /// Shown above a create form that was refused.
+  var errorMessage = ""
+  var hasError = false
 }
 
 /// `EntityEditContext` plus a volume-association picker - for entity types (studio today; see

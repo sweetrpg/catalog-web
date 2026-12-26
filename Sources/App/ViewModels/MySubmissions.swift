@@ -168,7 +168,8 @@ struct LeafOwnSubmission: Content {
   let pullBackDialogID: String
   let canResubmit: Bool
   let resubmitURL: String
-  /// A returned volume is revised on its edit page, which resubmits it.
+  /// A returned submission is revised on a form that resubmits it: a volume on its edit page, an
+  /// entry on its own revise page.
   let canEditResubmit: Bool
   let editResubmitURL: String
   let dialogID: String
@@ -231,7 +232,8 @@ func leafOwnSubmission(
   let url = type == "volume" ? "\(basePath)/volumes/\(recordId)/versions/\(version)" : ""
   let canWithdraw = withdrawableStates.contains(state)
   let canResubmit = state == "returned" && resubmittableTypes.contains(type)
-  let canEditResubmit = state == "returned" && type == "volume"
+  let canEditResubmit =
+    state == "returned" && (type == "volume" || reviseFieldSpecs[type] != nil)
   return LeafOwnSubmission(
     title: title, url: url, hasURL: !url.isEmpty, canWithdraw: canWithdraw,
     withdrawURL: canWithdraw
@@ -244,8 +246,11 @@ func leafOwnSubmission(
     resubmitURL: canResubmit
       ? "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/resubmit" : "",
     canEditResubmit: canEditResubmit,
-    editResubmitURL: canEditResubmit
-      ? "\(basePath)/volumes/\(recordId)/edit?resubmit=\(version)" : "",
+    editResubmitURL: !canEditResubmit
+      ? ""
+      : type == "volume"
+        ? "\(basePath)/volumes/\(recordId)/edit?resubmit=\(version)"
+        : "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/revise",
     dialogID: "withdraw-\(recordId)-\(version)", hasOutcome: outcomeStates.contains(state),
     outcomeURL: "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/outcome",
     stateLabel: stateLabel,

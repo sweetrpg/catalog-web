@@ -7,6 +7,10 @@
 			<h2>#(meta.l10n.entity.license)</h2>
 		</section>
 
+		#if(hasError):
+			<p class="form-error" role="alert">#(errorMessage)</p>
+		#endif
+
 		<form class="form" action="#(meta.basePath)#(submitPath)" method="post">
 			#for(field in fields):
 				<label class="form-label" for="#(field.key)">#(field.label)</label>

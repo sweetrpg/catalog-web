@@ -155,6 +155,10 @@ struct LeafReviewEntry: Content {
   let comment: String
   let usedBy: [LeafPendingUse]
   let hasUsedBy: Bool
+  /// Users past the ones listed.
+  var usedByMore = 0
+  /// "and 3 more".
+  var usedByMoreText = ""
 }
 
 struct VolumeReviewContext: Content {

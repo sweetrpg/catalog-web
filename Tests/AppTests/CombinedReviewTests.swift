@@ -20,6 +20,9 @@ struct CombinedReviewTests: CombinedReviewFixture {
         #expect(body.contains("Changed since the base of: Version 6"))
         #expect(body.contains("Publishers"))
         #expect(body.contains("<em>Remove</em>"))
+        #expect(body.contains("Additions: 1. Removals: 1. Changed since the base: 1."))
+        // Only the list entry the live record lacks is marked as an addition.
+        #expect(body.components(separatedBy: #"tag-neutral">Add</span>"#).count == 2)
         #expect(body.contains("Not on the list"))
         #expect(body.contains("zzz_unknown"))
         #expect(body.contains("Alpha, Beta"))
@@ -535,5 +538,40 @@ struct CombinedReviewTests: CombinedReviewFixture {
         #expect(!body.contains("name=\"c_0\" value=\"1\" required checked"))
       }
     }
+  }
+}
+
+@Suite("Combined review change counts")
+struct CombinedReviewCountTests {
+  private func counts(_ slots: String) throws -> (additions: Int, removals: Int, live: Int) {
+    let json = #"{"current":1,"slots":[\#(slots)]}"#
+    return changeCounts(try JSONDecoder().decode(CombinedReviewView.self, from: Data(json.utf8)))
+  }
+
+  @Test("removing an item the live record lacks counts as nothing")
+  func noOpRemovalIsNotCounted() throws {
+    let result = try counts(
+      #"{"field":"tags","key":"x","kind":"item","current":null,"proposals":[{"content":null,"by":[2]}]}"#
+    )
+    #expect(result.removals == 0 && result.additions == 0)
+  }
+
+  @Test("a scalar proposed as null counts as a removal when the record has a value")
+  func scalarNullIsRemoval() throws {
+    let result = try counts(
+      #"{"field":"title","kind":"value","current":"Rusthaven","proposals":[{"content":null,"by":[2]}]}"#
+    )
+    #expect(result.removals == 1 && result.additions == 0)
+  }
+
+  @Test("a slot with two proposals counts once, and a removal beside an edit still counts")
+  func twoProposalsCountOnce() throws {
+    let result = try counts(
+      #"{"field":"title","kind":"value","current":"A","proposals":[{"content":"B","by":[2]},{"content":null,"by":[3]}],"liveChanged":[3]}"#
+        + #",{"field":"publisher_ids","key":"p","kind":"item","proposals":[{"content":"p","by":[2]},{"content":"p","by":[3]}]}"#
+    )
+    #expect(result.removals == 1)
+    #expect(result.additions == 1)
+    #expect(result.live == 1)
   }
 }

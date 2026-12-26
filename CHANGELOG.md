@@ -1,4 +1,25 @@
 
+## 0.65.0 - 2026-12-26
+
+### Added
+- Mark additions and summarize changes on the edit review
+- Revise a returned entry and resubmit it with changes
+- List the other submissions using each entry on accept and reject
+- Handle 202, caps and failures on the four /new pages
+
+
+### Fixed
+- Count only real additions and removals on the edit review
+- Limit revise to the owner and bound its reads
+- Compare the version owner to the canonical user ID
+- Bound and batch the shared-entry lookup, count users correctly
+- Give each queue page its own time budget in the shared-entry lookup
+- Classify cap as 400, 500 as unknown outcome, 401 as re-login
+- Keep the cover and sample file inputs keyboard focusable
+- Put the new-volume form before the cover column in DOM order
+
+
+
 ## 0.64.0 - 2026-12-26
 
 ### Added
