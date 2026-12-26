@@ -483,7 +483,8 @@ struct MySubmissionsTests {
       try register(app, timeout: .seconds(5))
       try await app.testing().test(.POST, "my-submissions/volume/vol-1/3/pull-back") { res in
         #expect(res.status == .seeOther)
-        #expect(res.headers.first(name: .location) == "/my-submissions?type=volume")
+        // The fake has no live volume (404), so the new-volume page restores the session.
+        #expect(res.headers.first(name: .location) == "/volumes/new/from/vol-1?resubmit=3")
       }
       let call = seen.withLockedValue { $0.first }
       #expect(call?.path == "/volumes/vol-1/versions/3/pull-back")
