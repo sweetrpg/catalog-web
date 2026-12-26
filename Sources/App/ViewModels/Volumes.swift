@@ -224,6 +224,7 @@ struct LeafVolumeEditForm: Content {
     systemOptions: [(id: String, name: String)] = [],
     publisherOptions: [(id: String, name: String)] = [],
     studioOptions: [(id: String, name: String)] = [],
+    licenseOptions: [(id: String, name: String)] = [],
     personOptions: [(id: String, name: String)] = [],
     contributionTypeOptions: [String] = [],
     canAddContributionType: Bool = false,
@@ -298,6 +299,15 @@ struct LeafVolumeEditForm: Content {
     self.hasSelectedStudios = !self.selectedStudios.isEmpty
     self.studioOptionsJSON =
       Self.encodeOptions(studioOptions.map { LeafNamedOption(id: $0.id, name: $0.name) })
+
+    let deletedLicenseByID = Dictionary(
+      uniqueKeysWithValues: volume.licenseRefs.filter(\.isDeleted).map { ($0.id, $0.name) })
+    let selectedLicenses = NewVolumePickers.selectedOptions(
+      ids: session.stringArrayField("licenseIds") ?? volume.licenseIds,
+      options: licenseOptions
+        + deletedLicenseByID.map { (id: $0.key, name: "\($0.value) (deleted)") },
+      unknown: I18n.table(for: req)["volume_new.unknown_license"] ?? "Unknown license")
+    let licenseOptionsJSON = NewVolumePickers.encode(licenseOptions)
 
     self.canCreateEntities = canCreateEntities
     if canCreateEntities {
@@ -416,6 +426,9 @@ struct LeafVolumeEditForm: Content {
       picker(
         "studio", text("volume_edit.studios", "Studios"), self.selectedStudios,
         self.studioOptionsJSON, creatable: true),
+      picker(
+        "license", text("volume_edit.licenses", "Licenses"), selectedLicenses, licenseOptionsJSON,
+        creatable: false),
     ]
   }
 

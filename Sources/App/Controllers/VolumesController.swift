@@ -588,6 +588,7 @@ struct VolumesController: RouteCollection {
       async let systemOptions = req.catalogAPI.fetchSystemOptions()
       async let publisherOptions = req.catalogAPI.fetchPublisherOptions()
       async let studioOptions = req.catalogAPI.fetchStudioOptions()
+      async let licenseOptions = fetchLicenseOptionsOrEmpty(req)
       async let personOptions = req.catalogAPI.fetchPersonOptions()
       async let contributionTypeOptions = req.catalogAPI.fetchVocabulary(
         type: "contribution-type", token: user.accessToken)
@@ -612,6 +613,7 @@ struct VolumesController: RouteCollection {
             req: req,
             systemOptions: await systemOptions,
             publisherOptions: try await publisherOptions, studioOptions: try await studioOptions,
+            licenseOptions: await licenseOptions,
             personOptions: try await personOptions,
             contributionTypeOptions: try await contributionTypeOptions,
             canAddContributionType: canCreateVocabularyValue(user.roles),
@@ -658,6 +660,7 @@ struct VolumesController: RouteCollection {
     async let systemOptions = req.catalogAPI.fetchSystemOptions()
     async let publisherOptions = req.catalogAPI.fetchPublisherOptions()
     async let studioOptions = req.catalogAPI.fetchStudioOptions()
+    async let licenseOptions = fetchLicenseOptionsOrEmpty(req)
     async let personOptions = req.catalogAPI.fetchPersonOptions()
     async let contributionTypeOptions = req.catalogAPI.fetchVocabulary(
       type: "contribution-type", token: user.accessToken)
@@ -680,7 +683,7 @@ struct VolumesController: RouteCollection {
           req: req,
           systemOptions: await systemOptions,
           publisherOptions: try await publisherOptions,
-          studioOptions: try await studioOptions,
+          studioOptions: try await studioOptions, licenseOptions: await licenseOptions,
           personOptions: try await personOptions,
           contributionTypeOptions: try await contributionTypeOptions,
           canAddContributionType: canCreateVocabularyValue(user.roles),
@@ -1330,9 +1333,19 @@ struct VolumesController: RouteCollection {
     let message: String
   }
 
-  /// Creates a publisher/studio/person from the volume edit page's pickers (task 1.1-1.4,
-  /// add-entity-popup-volume-edit) - editor/admin only per design.md, narrower than `canEdit`'s
-  /// submitter-inclusive gate used by the standalone create pages' `submitCreate`. Reuses
+  /// The license picker's options; an outage leaves the picker empty rather than failing the page.
+  private func fetchLicenseOptionsOrEmpty(_ req: Request) async -> [(id: String, name: String)] {
+    do {
+      return try await req.catalogAPI.fetchLicenseOptions()
+    } catch {
+      req.logger.warning("edit form: license options unavailable", metadata: ["error": "\(error)"])
+      return []
+    }
+  }
+
+  /// Creates a publisher/studio/person from the volume edit page's pickers. Every write role may
+  /// (add-web-volume-submission design.md section 6); a submitter's record is held for review and
+  /// catalog-api answers `202 {id}`, which `createEntity(acceptPending:)` reads. Reuses
   /// `createEntity`/`invalidateEntityListCache`, the same calls the standalone create pages make.
   @Sendable
   func createEntityInline(req: Request) async throws -> Response {
@@ -1356,7 +1369,7 @@ struct VolumesController: RouteCollection {
 
       do {
         let id = try await req.catalogAPI.createEntity(
-          path: entity.path, token: user.accessToken, fields: filtered)
+          path: entity.path, token: user.accessToken, fields: filtered, acceptPending: true)
         await req.catalogAPI.invalidateEntityListCache(path: entity.path)
         req.logger.info(
           "createEntityInline: created",

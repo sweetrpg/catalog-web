@@ -721,20 +721,28 @@ struct CatalogAPIClientService {
   /// worth it for the one page (this create form) that needs it; revisit if a second consumer of
   /// entity creation shows up. `path` is the resource's collection path (e.g. `/publishers`).
   /// Returns the new record's id.
-  func createEntity(path: String, token: String, fields: [String: String]) async throws -> String {
+  func createEntity(
+    path: String, token: String, fields: [String: String], acceptPending: Bool = false
+  ) async throws -> String {
     try await withSpan("create-entity") { _ in
       let uri = URI(string: req.backendConfig.catalogAPIURL + path)
       let response = try await req.client.post(uri) { clientReq in
         clientReq.headers.bearerAuthorization = BearerAuthorization(token: token)
         try clientReq.content.encode(fields, as: .json)
       }
-      guard response.status == .created else {
+      switch response.status {
+      case .created:
+        return try response.content.decode(JSONAPISingleDocument<NamedAttributes>.self).data.id
+      case .accepted where acceptPending:
+        // A submitter's create waits for review; the body is a plain `{id, version, state}`.
+        return try response.content.decode(AcceptedCreate.self).id
+      default:
         throw Abort(response.status, reason: "catalog-api create failed")
       }
-      let doc = try response.content.decode(JSONAPISingleDocument<NamedAttributes>.self)
-      return doc.data.id
     }
   }
+
+  private struct AcceptedCreate: Decodable { let id: String }
 
   /// Creates a volume (`POST /volumes`) with the caller's token and returns catalog-api's
   /// outcome. The response is read, not decoded, since a `201` is JSON:API and a `202` is not.
