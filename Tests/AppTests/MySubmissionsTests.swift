@@ -260,6 +260,8 @@ struct MySubmissionsTests {
   /// sections show as failed.
   private func withFakeCatalogAPI(
     status: HTTPStatus, delay: Duration = .zero, dropConnection: Bool = false,
+    liveVolume: Bool = false, deletedVolume: Bool = false,
+    holdVolume: NIOLockedValueBox<Bool> = .init(false),
     _ test: (Application, NIOLockedValueBox<[Seen]>) async throws -> Void
   ) async throws {
     I18n.ensureLoaded()
@@ -290,6 +292,20 @@ struct MySubmissionsTests {
           body: .init(string: #"{"version":1,"state":"withdrawn"}"#))
       }
     }
+    fake.get("volumes", ":id") { _ -> Response in
+      // Bounded so a regression ends the test instead of hanging it.
+      for _ in 0..<500 where holdVolume.withLockedValue({ $0 }) {
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      guard liveVolume else { return Response(status: .notFound) }
+      let deleted = deletedVolume ? #","deleted_at":"2026-12-01T00:00:00Z""# : ""
+      return Response(
+        status: .ok, headers: ["content-type": "application/vnd.api+json"],
+        body: .init(
+          string:
+            #"{"data":{"id":"vol-1","type":"volumes","attributes":{"title":"Rusthaven","description":"","notes":""\#(deleted)}}}"#
+        ))
+    }
     fake.get("**") { _ -> Response in Response(status: .internalServerError) }
     do { try await fake.startup() } catch {
       try? await fake.asyncShutdown()
@@ -311,9 +327,10 @@ struct MySubmissionsTests {
     try await fake.asyncShutdown()
   }
 
-  private func register(_ app: Application, roles: [String]? = ["submitter"], timeout: Duration)
-    throws
-  {
+  private func register(
+    _ app: Application, roles: [String]? = ["submitter"], timeout: Duration,
+    liveness: Duration = .seconds(30)
+  ) throws {
     var controller = MySubmissionsController()
     controller.sectionTimeout = .seconds(30)
     let signedIn = roles.map {
@@ -323,6 +340,7 @@ struct MySubmissionsTests {
     }
     controller.resolveUser = { _ in signedIn }
     controller.withdrawTimeout = timeout
+    controller.livenessTimeout = liveness
     try app.register(collection: controller)
   }
 
@@ -509,6 +527,41 @@ struct MySubmissionsTests {
       #expect(call?.path == "/volumes/vol-1/versions/3/pull-back")
       #expect(call?.method == "POST")
       #expect(call?.authorization == "Bearer tok-123")
+    }
+  }
+
+  @Test("pulling back an edit of a live volume opens the editor")
+  func pullBackOpensEditorForLiveVolume() async throws {
+    try await withFakeCatalogAPI(status: .ok, liveVolume: true) { app, _ in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/3/pull-back") { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location) == "/volumes/vol-1/edit")
+      }
+    }
+  }
+
+  @Test("a pulled-back volume that was deleted stays on the list")
+  func pullBackSkipsDeletedVolume() async throws {
+    try await withFakeCatalogAPI(status: .ok, liveVolume: true, deletedVolume: true) { app, _ in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/3/pull-back") { res in
+        #expect(res.headers.first(name: .location) == "/my-submissions?type=volume")
+      }
+    }
+  }
+
+  @Test("a stalled volume read after a pull back leaves the user on the list")
+  func pullBackVolumeReadStalls() async throws {
+    let hold = NIOLockedValueBox(true)
+    defer { hold.withLockedValue { $0 = false } }
+    try await withFakeCatalogAPI(status: .ok, liveVolume: true, holdVolume: hold) { app, _ in
+      try register(app, timeout: .seconds(30), liveness: .seconds(1))
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/3/pull-back") { res in
+        #expect(res.status == .seeOther)
+        #expect(res.headers.first(name: .location) == "/my-submissions?type=volume")
+      }
+      hold.withLockedValue { $0 = false }
     }
   }
 

@@ -15,6 +15,8 @@ struct MySubmissionsController: RouteCollection {
   var sectionTimeout: Duration = .seconds(3)
   /// How long a withdraw may take before its outcome is reported as unknown.
   var withdrawTimeout: Duration = .seconds(10)
+  /// How long the post-pull-back liveness read may take before the user stays on the list.
+  var livenessTimeout: Duration = .seconds(3)
 
   func boot(routes: RoutesBuilder) throws {
     routes.get("my-submissions", use: show)
@@ -194,6 +196,15 @@ struct MySubmissionsController: RouteCollection {
       case .done:
         // The queue just changed, so the header badge's cached counts are stale.
         await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
+        // A pulled-back edit of a live volume opens in the editor (catalog-api made the session).
+        // A never-published volume has no live page to edit, so it stays on this list.
+        // The check is bounded like the action: a stalled catalog-api leaves the user here.
+        if action == .pullBack, type == "volume",
+          await withTimeout(livenessTimeout, { await req.catalogAPI.volumeIsLive(id: recordID) })
+            == true
+        {
+          return req.redirect(to: "\(req.basePath)/volumes/\(recordID)/edit")
+        }
         return req.redirect(to: "\(req.basePath)/my-submissions?type=\(type)")
       case .failed(let failure):
         return try await render(req, type: type, user: user, meta: meta, error: failure)
