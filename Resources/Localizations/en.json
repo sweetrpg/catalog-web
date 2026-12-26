@@ -422,9 +422,11 @@
   "volume_edit.new_publisher_title": "New Publisher",
   "volume_edit.new_studio_title": "New Studio",
   "volume_edit.new_person_title": "New Person",
+  "volume_edit.new_license_title": "New License",
   "volume_edit.create_new_publisher": "Create new publisher...",
   "volume_edit.create_new_studio": "Create new studio...",
   "volume_edit.create_new_person": "Create new person...",
+  "volume_edit.create_new_license": "Create new license...",
   "volume_edit.entity_notes_label": "Notes",
   "volume_edit.entity_website_label": "Website",
 
