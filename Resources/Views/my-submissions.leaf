@@ -48,7 +48,7 @@
 							#for(row in open.items):
 								<tr>
 									<td>#if(row.hasURL):<a href="#(row.url)">#(row.title)</a>#else:#(row.title)#endif</td>
-									<td>#(row.stateLabel)</td>
+									<td>#(row.stateLabel)#if(row.isUnused): <span class="tag tag-neutral">#(meta.l10n.my_submissions.unused)</span>#endif</td>
 									<td>#(row.submittedOn)</td>
 										#extend("partials/submission-actions")
 								</tr>

@@ -114,22 +114,6 @@ struct LeafEntityCreatePopupConfig: Content {
   let entityType: String
   let volumeID: String
   let fields: [LeafEntityCreatePopupField]
-  /// The optional fields' keys alone, JSON-encoded - the popup's own script reads this to know
-  /// which `#(popupID)-<key>` inputs to collect without re-deriving it from `fields` in JS.
-  let fieldKeysJSON: String
-
-  init(
-    popupID: String, popupTitle: String, entityType: String, volumeID: String,
-    fields: [LeafEntityCreatePopupField]
-  ) {
-    self.popupID = popupID
-    self.popupTitle = popupTitle
-    self.entityType = entityType
-    self.volumeID = volumeID
-    self.fields = fields
-    self.fieldKeysJSON =
-      jsonForScript(fields.map(\.key))
-  }
 }
 
 struct LeafVolumeEditForm: Content {

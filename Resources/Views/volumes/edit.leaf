@@ -55,24 +55,25 @@
 			</div>
 
 			<div>
-				<form id="edit-form" action="#(meta.basePath)/volumes/#(volume.id)/edit" method="post" data-session-fields-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/fields">
+				<div data-field-editor data-session-fields-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/fields">
+				<form id="edit-form" action="#(meta.basePath)/volumes/#(volume.id)/edit" method="post" data-submit-guard>
 					<div class="field-row" data-field="title" data-field-type="line">
 						<h1 class="field-display">#(volume.title)</h1>
 						<input class="input field-input" type="text" name="title" value="#(volume.title)" required hidden>
 						<span class="field-actions">
-							<button type="button" class="icon-btn field-edit-trigger" title="Edit title">
-								<img src="#(meta.sharedURL)/static/img/icons/edit.svg" alt="Edit title">
+							<button type="button" class="icon-btn field-edit-trigger" title="#(meta.l10n.volume_edit.edit_title)">
+								<img src="#(meta.sharedURL)/static/img/icons/edit.svg" alt="#(meta.l10n.volume_edit.edit_title)">
 							</button>
-							<button type="button" class="icon-btn field-accept-trigger" title="Accept" hidden>
-								<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="Accept">
+							<button type="button" class="icon-btn field-accept-trigger" title="#(meta.l10n.common.accept)" hidden>
+								<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="#(meta.l10n.common.accept)">
 							</button>
-							<button type="button" class="icon-btn field-cancel-trigger" title="Cancel" hidden>
-								<img src="#(meta.sharedURL)/static/img/icons/cancel.svg" alt="Cancel">
+							<button type="button" class="icon-btn field-cancel-trigger" title="#(meta.l10n.common.cancel)" hidden>
+								<img src="#(meta.sharedURL)/static/img/icons/cancel.svg" alt="#(meta.l10n.common.cancel)">
 							</button>
 						</span>
 					</div>
 
-					<div class="field-row field-row-block" data-field="description" data-field-type="block">
+					<div class="field-row field-row-block" data-field="description" data-field-type="block" data-empty-text="#(meta.l10n.volume.no_description)" data-empty-class="detail-description-empty">
 						#if(volume.hasDescription):
 							<p class="detail-description field-display">#(volume.description)</p>
 						#else:
@@ -80,14 +81,14 @@
 						#endif
 						<textarea class="input field-input" name="description" rows="4" hidden>#(volume.description)</textarea>
 						<span class="field-actions">
-							<button type="button" class="icon-btn field-edit-trigger" title="Edit description">
-								<img src="#(meta.sharedURL)/static/img/icons/edit.svg" alt="Edit description">
+							<button type="button" class="icon-btn field-edit-trigger" title="#(meta.l10n.volume_edit.edit_description)">
+								<img src="#(meta.sharedURL)/static/img/icons/edit.svg" alt="#(meta.l10n.volume_edit.edit_description)">
 							</button>
-							<button type="button" class="icon-btn field-accept-trigger" title="Accept" hidden>
-								<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="Accept">
+							<button type="button" class="icon-btn field-accept-trigger" title="#(meta.l10n.common.accept)" hidden>
+								<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="#(meta.l10n.common.accept)">
 							</button>
-							<button type="button" class="icon-btn field-cancel-trigger" title="Cancel" hidden>
-								<img src="#(meta.sharedURL)/static/img/icons/cancel.svg" alt="Cancel">
+							<button type="button" class="icon-btn field-cancel-trigger" title="#(meta.l10n.common.cancel)" hidden>
+								<img src="#(meta.sharedURL)/static/img/icons/cancel.svg" alt="#(meta.l10n.common.cancel)">
 							</button>
 						</span>
 					</div>
@@ -211,7 +212,7 @@
 						#endif
 					</div>
 
-					<div class="field-row field-row-block" data-field="notes" data-field-type="block">
+					<div class="field-row field-row-block" data-field="notes" data-field-type="block" data-label="#(meta.l10n.common.notes_label)" data-empty-text="#(meta.l10n.volume_edit.no_notes)" data-empty-class="detail-description-empty">
 						#if(volume.hasNotes):
 							<p class="detail-notes field-display"><strong>#(meta.l10n.common.notes_label)</strong> #(volume.notes)</p>
 						#else:
@@ -219,14 +220,14 @@
 						#endif
 						<textarea class="input field-input" name="notes" rows="3" hidden>#(volume.notes)</textarea>
 						<span class="field-actions">
-							<button type="button" class="icon-btn field-edit-trigger" title="Edit notes">
-								<img src="#(meta.sharedURL)/static/img/icons/edit.svg" alt="Edit notes">
+							<button type="button" class="icon-btn field-edit-trigger" title="#(meta.l10n.volume_edit.edit_notes)">
+								<img src="#(meta.sharedURL)/static/img/icons/edit.svg" alt="#(meta.l10n.volume_edit.edit_notes)">
 							</button>
-							<button type="button" class="icon-btn field-accept-trigger" title="Accept" hidden>
-								<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="Accept">
+							<button type="button" class="icon-btn field-accept-trigger" title="#(meta.l10n.common.accept)" hidden>
+								<img src="#(meta.sharedURL)/static/img/icons/accept.svg" alt="#(meta.l10n.common.accept)">
 							</button>
-							<button type="button" class="icon-btn field-cancel-trigger" title="Cancel" hidden>
-								<img src="#(meta.sharedURL)/static/img/icons/cancel.svg" alt="Cancel">
+							<button type="button" class="icon-btn field-cancel-trigger" title="#(meta.l10n.common.cancel)" hidden>
+								<img src="#(meta.sharedURL)/static/img/icons/cancel.svg" alt="#(meta.l10n.common.cancel)">
 							</button>
 						</span>
 					</div>
@@ -241,6 +242,7 @@
 						<button type="submit" form="discard-form" class="btn btn-ghost discard-changes-trigger" data-confirm-dialog="discard-changes-dialog">#(meta.l10n.common.discard_changes)</button>
 					</div>
 				</form>
+				</div>
 
 				<form id="discard-form" action="#(meta.basePath)/volumes/#(volume.id)/edit/session/discard" method="post" data-cover-staged="#(volume.hasStagedCover)" data-staged-cover-path="asset/cover-staged/#(volume.userSub)" data-assets-url="#(meta.assetsURL)">
 					<input type="hidden" name="redirect" value="#(meta.basePath)/volumes/#(volume.id)">
@@ -279,108 +281,8 @@
 		<script type="module" src="#(meta.sharedURL)/static/js/catalog/cover-upload.js"></script>
 		<script type="module" src="#(meta.sharedURL)/static/js/catalog/samples-upload.js"></script>
 
-		<script>
-		(function () {
-		  // Enter in any text input on this page must never implicitly submit #edit-form - the
-		  // page has several free-text inputs with their own Enter/click-driven behavior
-		  // (publisher/studio picker, contributor type, property name/value, format) that have
-		  // nothing to do with saving the whole form. Without this, Enter in any of them fires
-		  // the browser's default "submit nearest form" behavior, silently saving and redirecting
-		  // to the detail page. Capture phase so it runs before (and independent of) the
-		  // per-field line/block handlers below, which call preventDefault themselves anyway.
-		  document.getElementById('edit-form').addEventListener('keydown', function (e) {
-		    if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault();
-		  }, true);
-		})();
-		</script>
-
-		<script>
-		(function () {
-		  // Inline per-field editing: "line" fields (title) commit on Enter or blur; "block"
-		  // fields (description, notes) commit via explicit accept/cancel icon buttons, since
-		  // Enter needs to insert a newline instead of submitting. Each commit both updates the
-		  // field's own <input>/<textarea> value (what "Save changes" ultimately submits) and
-		  // autosaves it into the durable edit session, so a page reload mid-edit resumes from
-		  // the last committed value rather than the volume's original one.
-		  var sessionFieldsURL = document.getElementById('edit-form').dataset.sessionFieldsUrl;
-
-		  function autosave(field, value) {
-		    var body = {};
-		    body[field] = value;
-		    fetch(sessionFieldsURL, {
-		      method: 'POST',
-		      headers: { 'Content-Type': 'application/json' },
-		      body: JSON.stringify(body),
-		      credentials: 'include'
-		    });
-		  }
-
-		  document.querySelectorAll('.field-row[data-field]').forEach(function (row) {
-		    var field = row.dataset.field;
-		    var type = row.dataset.fieldType;
-		    var display = row.querySelector('.field-display');
-		    var input = row.querySelector('.field-input');
-		    var editBtn = row.querySelector('.field-edit-trigger');
-		    var acceptBtn = row.querySelector('.field-accept-trigger');
-		    var cancelBtn = row.querySelector('.field-cancel-trigger');
-		    var originalValue = input.value;
-
-		    function showEditing() {
-		      display.hidden = true;
-		      input.hidden = false;
-		      editBtn.hidden = true;
-		      if (acceptBtn) acceptBtn.hidden = false;
-		      if (cancelBtn) cancelBtn.hidden = false;
-		      input.focus();
-		      if (type === 'line') input.select();
-		    }
-
-		    function commit() {
-		      display.textContent = input.value;
-		      display.hidden = false;
-		      input.hidden = true;
-		      editBtn.hidden = false;
-		      if (acceptBtn) acceptBtn.hidden = true;
-		      if (cancelBtn) cancelBtn.hidden = true;
-		      autosave(field, input.value);
-		    }
-
-		    function cancel() {
-		      input.value = originalValue;
-		      display.hidden = false;
-		      input.hidden = true;
-		      editBtn.hidden = false;
-		      if (acceptBtn) acceptBtn.hidden = true;
-		      if (cancelBtn) cancelBtn.hidden = true;
-		    }
-
-		    editBtn.addEventListener('click', showEditing);
-		    acceptBtn.addEventListener('click', commit);
-		    cancelBtn.addEventListener('click', cancel);
-
-		    if (type === 'line') {
-		      input.addEventListener('keydown', function (e) {
-		        if (e.key === 'Enter') {
-		          e.preventDefault();
-		          commit();
-		        }
-		      });
-		      input.addEventListener('blur', function () {
-		        // Deferred so a click on the accept/cancel button (which blurs the input first)
-		        // runs its own commit()/cancel() before this fires - same pattern the
-		        // publisher/studio picker's blur handler already uses below. Click-away is
-		        // treated as "changed my mind": auto-cancel, not auto-save.
-		        setTimeout(function () {
-		          if (input.hidden) return;
-		          cancel();
-		        }, 150);
-		      });
-		    }
-		  });
-		})();
-		</script>
-
-
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/submit-guard.js"></script>
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/field-editor.js"></script>
 
 		#if(canUploadCover):
 		#endif

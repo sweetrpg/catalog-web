@@ -83,6 +83,41 @@ struct MySubmissionsTests {
     }
   }
 
+  @Test("only an open entry with a known count of zero is marked unused")
+  func unusedMarkGuards() async throws {
+    let open = try decode(
+      PendingQueuePage.self,
+      """
+      {"items":[
+      {"record":{"id":"v1","recordId":"pub-1","version":1,"title":"Alone","submittedBy":"abc",
+      "submittedAt":"2026-12-16T20:01:02Z"},"usedByTotal":0},
+      {"record":{"id":"v2","recordId":"pub-2","version":1,"title":"Unknown","submittedBy":"abc",
+      "submittedAt":"2026-12-16T20:01:02Z"}}],"total":2}
+      """)
+    try await withApp { app in
+      app.get("t") { req async throws -> String in
+        I18n.ensureLoaded()
+        let meta = await PageMeta.make(req)
+        let table = I18n.tables["en"] ?? [:]
+        func rows(_ type: String) -> [Bool] {
+          MySubmissionsController.context(
+            type: type, table: table, basePath: "", caps: [], open: open,
+            decided: try? decode(DecidedPage.self, decidedJSON), drafts: [], user: user, meta: meta
+          ).open.items.map(\.isUnused)
+        }
+        let decided = MySubmissionsController.context(
+          type: "publisher", table: table, basePath: "", caps: [], open: nil,
+          decided: try decode(DecidedPage.self, decidedJSON), drafts: [], user: user, meta: meta
+        ).decided.items.map(\.isUnused)
+        return "\(rows("publisher")) \(rows("volume")) \(decided)"
+      }
+      try await app.testing().test(.GET, "t") {
+        // Entry: count 0 marked, no count not. Volume: count 0 not marked. Decided rows: never.
+        #expect($0.body.string == "[true, false] [false, false] [false, false]")
+      }
+    }
+  }
+
   @Test(
     "a new-volume draft links to the new-volume page, an existing one resumes at its edit page, and an expired one says so"
   )
@@ -226,6 +261,11 @@ struct MySubmissionsTests {
         #expect(
           warned.first.map { used.lowerBound < $0.lowerBound && $0.lowerBound < alone.lowerBound }
             == true)
+        // Only the entry no volume uses is marked unused, with the withdraw offer in its dialog.
+        let unusedNote = body.ranges(of: "No pending volume uses this record.")
+        #expect(unusedNote.count == 1)
+        #expect(unusedNote.first.map { $0.lowerBound > alone.lowerBound } == true)
+        #expect(body.ranges(of: ">Not used</span>").count == 1)
       }
     }
   }
