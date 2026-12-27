@@ -427,6 +427,29 @@ struct DurableEditingTests {
     }
   }
 
+  @Test("edit-session-conflict page hands a staged cover to the hosted reclaim script")
+  func editSessionConflictPageLoadsReclaimModuleWithStagedCover() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-conflict") { req async throws -> View in
+        try await req.view.render(
+          "edit-session-conflict",
+          EditSessionConflictContext(
+            volumeID: "2", volumeTitle: "New Volume", otherVolumeID: "1",
+            otherVolumeTitle: "In-Progress Volume",
+            otherStagedCoverPath: "asset/cover-staged/u-1", user: nil,
+            meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-conflict") { res in
+        let body = res.body.string
+        #expect(body.contains("data-reclaim-staged-cover"))
+        #expect(body.contains(#"data-staged-cover-path="asset/cover-staged/u-1""#))
+        #expect(body.contains("/static/js/catalog/staged-cover-reclaim.js"))
+        #expect(!body.contains("keepalive: true"))
+      }
+    }
+  }
+
   // MARK: - durable-volume-editing task 8 (contributor linking)
 
   @Test("edit page contributor dialog completes a credit from person + contribution type options")
