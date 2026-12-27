@@ -421,6 +421,7 @@
   "volume_edit.entity_name_label": "Name (required)",
   "volume_edit.entity_name_required": "Name is required.",
   "entity_popup.duplicate_prefix": "A record with this name already exists:",
+  "entity_popup.create_failed": "Unable to create that record. Try again.",
   "entity_popup.create_anyway": "Create anyway",
   "volume_edit.new_publisher_title": "New Publisher",
   "volume_edit.new_studio_title": "New Studio",
