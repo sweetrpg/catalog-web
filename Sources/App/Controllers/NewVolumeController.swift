@@ -294,8 +294,10 @@ struct NewVolumeController: RouteCollection {
 
     // A link from the Drafts list carries no version: take the latest one returned to the caller.
     if version == nil {
+      let owner = await req.canonicalUserID(for: user)
       version = await withTimeout(resubmitTimeout) {
-        await req.catalogAPI.latestReturnedVersion(volumeID: volumeID, token: user.accessToken)
+        await req.catalogAPI.latestReturnedVersion(
+          volumeID: volumeID, owner: owner, token: user.accessToken)
       }.flatMap { $0 }
       pullBack = PullBack(volumeID: volumeID, version: version)
     }

@@ -15,7 +15,7 @@ struct NewVolumePullBackTests {
   private func withFake(
     resubmit: HTTPStatus = .accepted,
     versions: String =
-      #"[{"version":2,"state":"submitted"},{"version":3,"state":"returned"},{"version":1,"state":"returned"}]"#,
+      #"[{"version":5,"state":"returned","submittedBy":"other"},{"version":2,"state":"submitted","submittedBy":"abc"},{"version":3,"state":"returned","submittedBy":"abc"},{"version":1,"state":"returned","submittedBy":"abc"}]"#,
     holdResubmit: NIOLockedValueBox<Bool> = .init(false),
     resubmitTimeout: Duration = .seconds(30),
     _ test: (Application, Seen) async throws -> Void
@@ -210,7 +210,10 @@ struct NewVolumePullBackTests {
 
   @Test("a submit without a version and none returned shows the refusal and keeps the session")
   func submitWithoutReturnedVersion() async throws {
-    try await withFake(versions: #"[{"version":2,"state":"submitted"}]"#) { app, seen in
+    try await withFake(
+      versions:
+        #"[{"version":2,"state":"submitted","submittedBy":"abc"},{"version":4,"state":"returned","submittedBy":"other"}]"#
+    ) { app, seen in
       store(app, recordID: "vol-9")
       try await app.testing().test(
         .POST, "volumes/new/from/vol-9",
