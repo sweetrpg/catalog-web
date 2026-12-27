@@ -1,4 +1,28 @@
 
+## 0.66.0 - 2026-12-27
+
+### Added
+- Open the editor after pulling back an edit of a live volume
+- Restore a pulled-back never-published volume on the new-volume page
+- Warn about exact name matches before creating a record
+- Warn before withdrawing an entry that pending volumes use
+- Send a held never-published session from its edit link to the restore page
+
+
+### Changed
+- Take the file-input and placement CSS from shared-web edit.css
+- Match duplicate names with shared-web's entity-duplicates module
+
+
+### Fixed
+- Bound and slim the live-volume check after a pull-back
+- Bound the pull-back liveness read with its own timeout
+- Derive the resubmit version when a draft link carries none
+- Answer refused pull-back resubmits with 422 and cover timeout and cross-user cases
+- Derive the resubmit version from the caller's own returned versions
+
+
+
 ## 0.65.1 - 2026-12-26
 
 ### Fixed
