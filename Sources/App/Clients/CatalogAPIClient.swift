@@ -1010,17 +1010,43 @@ struct CatalogAPIClientService {
     }) ?? false
   }
 
-  /// Whether `GET /volumes/:id` returns a live (not soft-deleted) record: one read of the volume
-  /// alone, without the publisher, studio and license name maps `fetchVolume` adds. Any failure
-  /// reads as `false`.
-  func volumeIsLive(id: String) async -> Bool {
-    (try? await withSpan("volume-is-live") { _ -> Bool in
+  /// What `GET /volumes/:id` says about a volume: one read of the volume alone, without the
+  /// publisher, studio and license name maps `fetchVolume` adds.
+  enum VolumeLiveness: Sendable, Equatable {
+    case live
+    /// `404`: never published (or gone).
+    case absent
+    case deleted
+    /// Any other answer or a failed read.
+    case unknown
+  }
+
+  func volumeLiveness(id: String) async -> VolumeLiveness {
+    (try? await withSpan("volume-liveness") { _ -> VolumeLiveness in
       let response = try await req.client.get(
         URI(string: req.backendConfig.catalogAPIURL + "/volumes/\(id)"))
-      guard response.status == .ok else { return false }
+      if response.status == .notFound { return .absent }
+      guard response.status == .ok else { return .unknown }
       let doc = try response.content.decode(JSONAPISingleDocument<DeletionAttributes>.self)
-      return !doc.data.attributes.isDeleted
-    }) ?? false
+      return doc.data.attributes.isDeleted ? .deleted : .live
+    }) ?? .unknown
+  }
+
+  /// The latest of the caller's versions of a volume that is returned for revision, or `nil` when
+  /// there is none or the read fails. catalog-api scopes the list to the caller's own versions.
+  func latestReturnedVersion(volumeID: String, token: String) async -> Int? {
+    try? await withSpan("latest-returned-version") { _ -> Int? in
+      let response = try await req.client.get(
+        URI(string: req.backendConfig.catalogAPIURL + "/volumes/\(volumeID)/versions"),
+        headers: ["Authorization": "Bearer \(token)"])
+      guard response.status == .ok else { return nil }
+      struct Row: Decodable {
+        let version: Int
+        let state: String
+      }
+      let rows = try response.content.decode([Row].self)
+      return rows.filter { $0.state == "returned" }.map(\.version).max()
+    }
   }
 
   /// Fetches one record's display name directly by id, bypassing the (deleted-record-excluding)

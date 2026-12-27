@@ -260,7 +260,7 @@ struct MySubmissionsTests {
   /// sections show as failed.
   private func withFakeCatalogAPI(
     status: HTTPStatus, delay: Duration = .zero, dropConnection: Bool = false,
-    liveVolume: Bool = false, deletedVolume: Bool = false,
+    liveVolume: Bool = false, deletedVolume: Bool = false, volumeReadFails: Bool = false,
     holdVolume: NIOLockedValueBox<Bool> = .init(false),
     _ test: (Application, NIOLockedValueBox<[Seen]>) async throws -> Void
   ) async throws {
@@ -297,6 +297,7 @@ struct MySubmissionsTests {
       for _ in 0..<500 where holdVolume.withLockedValue({ $0 }) {
         try await Task.sleep(for: .milliseconds(20))
       }
+      if volumeReadFails { return Response(status: .internalServerError) }
       guard liveVolume else { return Response(status: .notFound) }
       let deleted = deletedVolume ? #","deleted_at":"2026-12-01T00:00:00Z""# : ""
       return Response(
@@ -521,7 +522,8 @@ struct MySubmissionsTests {
       try register(app, timeout: .seconds(5))
       try await app.testing().test(.POST, "my-submissions/volume/vol-1/3/pull-back") { res in
         #expect(res.status == .seeOther)
-        #expect(res.headers.first(name: .location) == "/my-submissions?type=volume")
+        // The fake has no live volume (404), so the new-volume page restores the session.
+        #expect(res.headers.first(name: .location) == "/volumes/new/from/vol-1?resubmit=3")
       }
       let call = seen.withLockedValue { $0.first }
       #expect(call?.path == "/volumes/vol-1/versions/3/pull-back")
@@ -546,6 +548,17 @@ struct MySubmissionsTests {
     try await withFakeCatalogAPI(status: .ok, liveVolume: true, deletedVolume: true) { app, _ in
       try register(app, timeout: .seconds(5))
       try await app.testing().test(.POST, "my-submissions/volume/vol-1/3/pull-back") { res in
+        #expect(res.headers.first(name: .location) == "/my-submissions?type=volume")
+      }
+    }
+  }
+
+  @Test("a volume read that fails after a pull back leaves the user on the list")
+  func pullBackVolumeReadFails() async throws {
+    try await withFakeCatalogAPI(status: .ok, volumeReadFails: true) { app, _ in
+      try register(app, timeout: .seconds(5))
+      try await app.testing().test(.POST, "my-submissions/volume/vol-1/3/pull-back") { res in
+        #expect(res.status == .seeOther)
         #expect(res.headers.first(name: .location) == "/my-submissions?type=volume")
       }
     }

@@ -196,14 +196,22 @@ struct MySubmissionsController: RouteCollection {
       case .done:
         // The queue just changed, so the header badge's cached counts are stale.
         await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
-        // A pulled-back edit of a live volume opens in the editor (catalog-api made the session).
-        // A never-published volume has no live page to edit, so it stays on this list.
-        // The check is bounded like the action: a stalled catalog-api leaves the user here.
-        if action == .pullBack, type == "volume",
-          await withTimeout(livenessTimeout, { await req.catalogAPI.volumeIsLive(id: recordID) })
-            == true
-        {
-          return req.redirect(to: "\(req.basePath)/volumes/\(recordID)/edit")
+        // catalog-api made an edit session for the pulled-back volume. A live volume is edited on
+        // its own page; one that was never published has no page, so the new-volume page restores
+        // the session. A deleted volume, an unclear answer, or a stalled read leaves the user here.
+        if action == .pullBack, type == "volume" {
+          let state = await withTimeout(livenessTimeout) {
+            await req.catalogAPI.volumeLiveness(id: recordID)
+          }
+          switch state {
+          case .live:
+            return req.redirect(to: "\(req.basePath)/volumes/\(recordID)/edit")
+          case .absent:
+            return req.redirect(
+              to: "\(req.basePath)/volumes/new/from/\(recordID)?resubmit=\(version)")
+          case .deleted, .unknown, nil:
+            break
+          }
         }
         return req.redirect(to: "\(req.basePath)/my-submissions?type=\(type)")
       case .failed(let failure):

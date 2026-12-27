@@ -25,14 +25,17 @@
 		<div class="new-volume-page#if(sessionAvailable): detail-layout#endif" data-confirm-host>
 
 			<div class="new-volume-main">
-				<form id="edit-form" action="#(meta.basePath)/volumes/new" method="post" novalidate data-submit-guard
+				<form id="edit-form" action="#(meta.basePath)/volumes/new#(fromPath)" method="post" novalidate data-submit-guard
 					#if(sessionAvailable):
 						data-session-autosave
-						data-session-fields-url="#(meta.basePath)/volumes/new/edit/session/fields"
+						data-session-fields-url="#(meta.basePath)/volumes/new#(fromPath)/edit/session/fields"
 						data-text-saved="#(meta.l10n.volume_new.draft_saved)"
 						data-text-failed="#(meta.l10n.volume_new.draft_not_saved)"
 					#endif
 				>
+					#if(resubmitVersion != ""):
+						<input type="hidden" name="resubmitVersion" value="#(resubmitVersion)">
+					#endif
 					<div class="field">
 						<label class="field-label" for="title">#(meta.l10n.volume_new.title_label)</label>
 						<input class="input" type="text" id="title" name="title" value="#(title)" data-autosave-field required aria-required="true" #if(titleError): aria-invalid="true" aria-describedby="title-error" #endif>
@@ -53,7 +56,7 @@
 
 					#if(sessionAvailable):
 						#for(picker in pickers):
-							<div class="picker-field tag-cloud-field" data-entity-picker data-picker="#(picker.kind)" data-session-url="#(meta.basePath)/volumes/new/edit/session/associations" data-field-key="#(picker.fieldKey)" data-entity-type="#(picker.kind)" data-can-create="#(picker.canCreate)" data-create-label="#(picker.createLabel)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)">
+							<div class="picker-field tag-cloud-field" data-entity-picker data-picker="#(picker.kind)" data-session-url="#(meta.basePath)/volumes/new#(fromPath)/edit/session/associations" data-field-key="#(picker.fieldKey)" data-entity-type="#(picker.kind)" data-can-create="#(picker.canCreate)" data-create-label="#(picker.createLabel)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)">
 								<h3>#(picker.heading)</h3>
 								<div class="chip-list" data-chip-list>
 									#for(chip in picker.selected):
@@ -71,7 +74,7 @@
 							</div>
 						#endfor
 
-						<div class="tag-cloud-field" data-tags-picker data-session-fields-url="#(meta.basePath)/volumes/new/edit/session/fields" data-vocabulary-url="#(meta.basePath)/volumes/new/edit/vocabulary/tag" data-can-add-tag="#(editors.canAddTag)" data-label-add-prefix="#(meta.l10n.volume_new.tag_add_prefix)" data-label-add-suffix="#(meta.l10n.volume_new.tag_add_suffix)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)">
+						<div class="tag-cloud-field" data-tags-picker data-session-fields-url="#(meta.basePath)/volumes/new#(fromPath)/edit/session/fields" data-vocabulary-url="#(meta.basePath)/volumes/new#(fromPath)/edit/vocabulary/tag" data-can-add-tag="#(editors.canAddTag)" data-label-add-prefix="#(meta.l10n.volume_new.tag_add_prefix)" data-label-add-suffix="#(meta.l10n.volume_new.tag_add_suffix)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)">
 							<h3>#(meta.l10n.volume_edit.tags)</h3>
 							<div class="chip-list" data-chip-list>
 								#for(tag in editors.selectedTags):
@@ -88,7 +91,7 @@
 							<script type="application/json" class="picker-options">#unsafeHTML(editors.tagOptionsJSON)</script>
 						</div>
 
-						<div class="credits-field tag-cloud-field" data-credits-dialog data-session-url="#(meta.basePath)/volumes/new/edit/session/credits" data-vocabulary-url="#(meta.basePath)/volumes/new/edit/vocabulary/contribution-type" data-can-create="#(canCreateEntities)" data-create-label="#(meta.l10n.volume_edit.create_new_person)" data-label-add-many="#(meta.l10n.volume_edit.add_people_count)" data-label-update="#(meta.l10n.volume_edit.update_contributor)" data-label-remove-prefix="#(meta.l10n.volume_edit.remove_person)" data-err-save="#(meta.l10n.volume_edit.contributor_save_failed)" data-err-duplicate="#(meta.l10n.volume_new.err_duplicate_credit)" data-err-add-type="#(meta.l10n.volume_new.add_type_error)" data-text-separator="#(meta.l10n.volume_new.credit_separator)">
+						<div class="credits-field tag-cloud-field" data-credits-dialog data-session-url="#(meta.basePath)/volumes/new#(fromPath)/edit/session/credits" data-vocabulary-url="#(meta.basePath)/volumes/new#(fromPath)/edit/vocabulary/contribution-type" data-can-create="#(canCreateEntities)" data-create-label="#(meta.l10n.volume_edit.create_new_person)" data-label-add-many="#(meta.l10n.volume_edit.add_people_count)" data-label-update="#(meta.l10n.volume_edit.update_contributor)" data-label-remove-prefix="#(meta.l10n.volume_edit.remove_person)" data-err-save="#(meta.l10n.volume_edit.contributor_save_failed)" data-err-duplicate="#(meta.l10n.volume_new.err_duplicate_credit)" data-err-add-type="#(meta.l10n.volume_new.add_type_error)" data-text-separator="#(meta.l10n.volume_new.credit_separator)">
 							<h3>#(meta.l10n.volume_edit.contributors)</h3>
 							<div class="chip-list" data-chip-list>
 								#for(credit in editors.selectedCredits):
@@ -139,7 +142,7 @@
 							</div>
 						</div>
 
-						<div class="properties-field" data-properties-editor data-session-url="#(meta.basePath)/volumes/new/edit/session/properties" data-vocabulary-url="#(meta.basePath)/volumes/new/edit/vocabulary/property-name" data-text-separator="#(meta.l10n.volume_new.property_separator)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)" data-err-add-name="#(meta.l10n.volume_new.add_property_name_error)">
+						<div class="properties-field" data-properties-editor data-session-url="#(meta.basePath)/volumes/new#(fromPath)/edit/session/properties" data-vocabulary-url="#(meta.basePath)/volumes/new#(fromPath)/edit/vocabulary/property-name" data-text-separator="#(meta.l10n.volume_new.property_separator)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)" data-err-add-name="#(meta.l10n.volume_new.add_property_name_error)">
 							<h3>#(meta.l10n.volume_edit.properties)</h3>
 							<div class="chip-list" data-chip-list>
 								#for(property in editors.selectedProperties):
@@ -181,8 +184,8 @@
 				</form>
 
 				#if(sessionAvailable):
-					<form id="new-volume-discard" action="#(meta.basePath)/volumes/new/edit/session/discard" method="post">
-						<input type="hidden" name="redirect" value="#(meta.basePath)/browse">
+					<form id="new-volume-discard" action="#(meta.basePath)/volumes/new#(fromPath)/edit/session/discard" method="post">
+						<input type="hidden" name="redirect" value="#(meta.basePath)#if(fromPath != ""):/my-submissions?type=volume#else:/browse#endif">
 					</form>
 				#endif
 
@@ -212,7 +215,7 @@
 			</div>
 			#if(sessionAvailable):
 				<div class="detail-cover-column">
-					<div data-cover-upload data-text-uploading="#(meta.l10n.volume_new.cover_uploading)" data-text-saving="#(meta.l10n.volume_new.upload_saving)" data-text-uploaded="#(meta.l10n.volume_new.cover_uploaded)" data-assets-url="#(meta.assetsURL)" data-user-sub="#(userSub)" data-session-url="#(meta.basePath)/volumes/new/edit/session/cover" data-staged-id="#(stagedCoverId)" data-placeholder-url="#(meta.sharedURL)/static/img/catalog/cover-placeholder-detail.png" data-discard-form-id="new-volume-discard" data-err-type="#(meta.l10n.volume_new.cover_err_type)" data-err-size="#(meta.l10n.volume_new.cover_err_size)" data-err-upload="#(meta.l10n.volume_edit.cover_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.cover_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.cover_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-record="#(meta.l10n.volume_edit.cover_err_record)" data-err-remove="#(meta.l10n.volume_new.cover_err_remove)">
+					<div data-cover-upload data-text-uploading="#(meta.l10n.volume_new.cover_uploading)" data-text-saving="#(meta.l10n.volume_new.upload_saving)" data-text-uploaded="#(meta.l10n.volume_new.cover_uploaded)" data-assets-url="#(meta.assetsURL)" data-user-sub="#(userSub)" data-session-url="#(meta.basePath)/volumes/new#(fromPath)/edit/session/cover" data-staged-id="#(stagedCoverId)" data-placeholder-url="#(meta.sharedURL)/static/img/catalog/cover-placeholder-detail.png" data-discard-form-id="new-volume-discard" data-err-type="#(meta.l10n.volume_new.cover_err_type)" data-err-size="#(meta.l10n.volume_new.cover_err_size)" data-err-upload="#(meta.l10n.volume_edit.cover_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.cover_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.cover_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-record="#(meta.l10n.volume_edit.cover_err_record)" data-err-remove="#(meta.l10n.volume_new.cover_err_remove)">
 						<h3>#(meta.l10n.volume_new.cover_heading)</h3>
 						<div class="card-cover detail-cover">
 							<div class="cover-image-wrap">
@@ -230,7 +233,7 @@
 						<p data-cover="status" aria-live="polite"></p><progress data-cover="progress" hidden></progress>
 					</div>
 
-					<div class="samples-field" id="samples-field" data-samples-upload data-text-uploading="#(meta.l10n.volume_new.sample_uploading)" data-text-saving="#(meta.l10n.volume_new.upload_saving)" data-text-uploaded="#(meta.l10n.volume_new.sample_uploaded)" data-assets-url="#(meta.assetsURL)" data-user-sub="#(userSub)" data-session-url="#(meta.basePath)/volumes/new/edit/session/samples" data-text-alt="#(meta.l10n.volume_new.sample_alt)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)" data-err-cap="#(meta.l10n.volume_new.sample_err_cap)" data-err-type="#(meta.l10n.volume_new.sample_err_type)" data-err-size="#(meta.l10n.volume_new.sample_err_size)" data-err-upload="#(meta.l10n.volume_new.sample_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.sample_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.sample_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-save="#(meta.l10n.volume_new.sample_err_save)">
+					<div class="samples-field" id="samples-field" data-samples-upload data-text-uploading="#(meta.l10n.volume_new.sample_uploading)" data-text-saving="#(meta.l10n.volume_new.upload_saving)" data-text-uploaded="#(meta.l10n.volume_new.sample_uploaded)" data-assets-url="#(meta.assetsURL)" data-user-sub="#(userSub)" data-session-url="#(meta.basePath)/volumes/new#(fromPath)/edit/session/samples" data-text-alt="#(meta.l10n.volume_new.sample_alt)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)" data-err-cap="#(meta.l10n.volume_new.sample_err_cap)" data-err-type="#(meta.l10n.volume_new.sample_err_type)" data-err-size="#(meta.l10n.volume_new.sample_err_size)" data-err-upload="#(meta.l10n.volume_new.sample_err_upload)" data-err-auth="#(meta.l10n.volume_edit.cover_err_auth)" data-err-limit="#(meta.l10n.volume_new.sample_err_limit)" data-err-unavailable="#(meta.l10n.volume_new.sample_err_unavailable)" data-err-network="#(meta.l10n.volume_edit.cover_err_network)" data-err-save="#(meta.l10n.volume_new.sample_err_save)">
 						<h3>#(meta.l10n.volume_new.samples_heading)</h3>
 						<div class="sample-thumbnails-row">
 							<div class="chip-list chip-list-thumbnails" data-samples="list" data-chip-list>
