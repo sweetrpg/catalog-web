@@ -66,6 +66,9 @@
 							#else:
 								<p>#(meta.l10n.volume_review.no_choice)</p>
 							#endif
+							#if(entry.hasUsedBy):
+								<p role="note">#(meta.l10n.volume_review.used_by) #for(use in entry.usedBy):<a href="#(use.url)">#(use.title)</a> #endfor#if(entry.usedByMore > 0):#(entry.usedByMoreText)#endif</p>
+							#endif
 						</fieldset>
 					#endfor
 				</section>
