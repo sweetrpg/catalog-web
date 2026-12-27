@@ -33,6 +33,20 @@ while IFS= read -r -d '' file; do
             violations=$((violations + 1))
         fi
     done <<<"$content"
+    # User-facing attribute text (alt, title, aria-label, placeholder) must also come from the
+    # table: drop Leaf expressions, then any letters left are a literal.
+    attrs=$(perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//gis; s/<!--.*?-->//gs; s/#\(\*.*?\*\)//gs;' "$file" | perl -0777 -ne '
+    while (/\b(?:alt|title|aria-label|placeholder)="([^"]*)"/g) {
+      my $v = $1; $v =~ s/#\((?:[^()]|\([^()]*\))*\)//g; $v =~ s/&[a-zA-Z#0-9]+;//g;
+      print "$v\n" if $v =~ /[A-Za-z]/;
+    }')
+    while IFS= read -r text; do
+        [ -z "$text" ] && continue
+        if ! printf '%s' "$text" | grep -Eq "$allowlist"; then
+            echo "Hardcoded attribute text in $file: $text"
+            violations=$((violations + 1))
+        fi
+    done <<<"$attrs"
 done < <(find Resources/Views -name '*.leaf' -print0)
 
 if [ "$violations" -gt 0 ]; then
