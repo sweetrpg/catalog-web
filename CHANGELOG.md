@@ -1,4 +1,25 @@
 
+## 0.67.0 - 2026-12-27
+
+### Added
+- List the other pending volumes that use an entry on the combined review
+- Mark a pending entry no volume uses as unused and offer to withdraw it
+
+
+### Changed
+- Load the edit page's field editor and Enter guard from shared-web
+- Load the entity-create popup from shared-web
+- Load the staged-cover reclaim from shared-web
+
+
+### Fixed
+- Give the guard and the field editor separate roots and localize the controls
+- Remove the duplicate edit_* locale keys
+- Name the avatar trigger and property select, add h1 on new volume
+- Section headings on new volume go from h3 to h2
+
+
+
 ## 0.66.0 - 2026-12-27
 
 ### Added
