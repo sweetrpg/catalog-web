@@ -239,10 +239,14 @@ struct CombinedReviewController: RouteCollection {
     state: CombinedPageState
   ) async throws -> Response {
     let base = "\(req.basePath)/review-queue/\(target.type)/\(target.recordID)/combined"
+    // Other pending volumes using an entry, so the reviewer sees who a decision touches.
+    let used = await entryUsers(
+      view.entries.map { PendingReference(type: $0.type, id: $0.id, state: $0.state) },
+      excluding: target.recordID, req: req, token: target.user.accessToken)
     let context = combinedReviewContext(
       view, type: target.type, backURL: "\(req.basePath)/review-queue?type=\(target.type)",
       actionURL: base, table: I18n.table(for: req), user: LeafUser(target.user), meta: meta,
-      state: state)
+      state: state, used: used)
     let response = try await req.view.render("review-queue/combined", context)
       .encodeResponse(for: req)
     response.status = state.error?.httpStatus ?? .ok
