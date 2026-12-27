@@ -279,7 +279,8 @@ func changeCounts(_ view: CombinedReviewView) -> (additions: Int, removals: Int,
 /// The page's rows for one view. `table` is the request's locale table.
 func combinedReviewContext(
   _ view: CombinedReviewView, type: String, backURL: String, actionURL: String,
-  table: [String: String], user: LeafUser, meta: PageMeta, state: CombinedPageState = .init()
+  table: [String: String], user: LeafUser, meta: PageMeta, state: CombinedPageState = .init(),
+  used: [String: EntryUsers] = [:]
 ) -> CombinedReviewContext {
   func text(_ key: String, _ fallback: String) -> String {
     table["combined_review.\(key)"] ?? fallback
@@ -338,7 +339,9 @@ func combinedReviewContext(
           value: $0, label: table["volume_review.choice_\($0)"] ?? $0,
           isSelected: state.form.raw["decision_\(key)"] == $0)
       },
-      comment: state.form.raw["comment_\(key)"] ?? "", usedBy: [], hasUsedBy: false)
+      comment: state.form.raw["comment_\(key)"] ?? "", usedBy: used[key]?.uses ?? [],
+      hasUsedBy: !(used[key]?.uses.isEmpty ?? true), usedByMore: used[key]?.more ?? 0,
+      usedByMoreText: used[key]?.moreText(table) ?? "")
   }
   return CombinedReviewContext(
     typeLabel: text("type_\(type)", type),

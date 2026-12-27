@@ -64,7 +64,7 @@ extension CombinedReviewFixture {
 
   func withFake(
     status: HTTPStatus = .ok, gets: [HTTPStatus]? = nil, bodies: [String]? = nil,
-    dropGet: Bool = false,
+    dropGet: Bool = false, pending: String = #"{"items":[],"total":0}"#,
     body: String? = nil, post: FakePost = FakePost(),
     preview: FakePost = FakePost(body: combinedPreviewJSON),
     previewFor: (@Sendable (String) -> FakePost)? = nil,
@@ -94,6 +94,10 @@ extension CombinedReviewFixture {
       if dropGet { return Self.dropped() }
       return Response(
         status: status, headers: ["content-type": "application/json"], body: .init(string: payload))
+    }
+    fake.get("review-queue", "pending") { _ -> Response in
+      Response(
+        status: .ok, headers: ["content-type": "application/json"], body: .init(string: pending))
     }
     fake.post(":plural", ":id", "review", "preview") { req async -> Response in
       seen.withLockedValue {
