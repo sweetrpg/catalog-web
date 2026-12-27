@@ -9,6 +9,7 @@
 [data-properties-editor]:not([data-script-state]) .chip-remove,
 [data-properties-editor]:not([data-script-state]) .property-add-row,
 [data-properties-editor]:not([data-script-state]) .property-add-name,
+[data-field-editor]:not([data-script-state]) .field-edit-trigger,
 [data-cover-upload]:not([data-script-state]) .cover-edit-trigger,
 [data-cover-upload]:not([data-script-state]) .cover-remove-trigger,
 [data-samples-upload]:not([data-script-state]) .sample-upload-label,
