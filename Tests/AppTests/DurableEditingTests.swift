@@ -883,6 +883,16 @@ struct DurableEditingTests {
         #expect(body.contains("data-session-url=\"/volumes/1/edit/session/associations\""))
         #expect(body.contains("data-tags-picker"))
         #expect(body.contains("data-session-fields-url=\"/volumes/1/edit/session/fields\""))
+        // Field editing and the Enter guard are hosted scripts; nothing of them stays inline.
+        #expect(body.contains("data-field-editor") && body.contains("data-submit-guard"))
+        // Each hosted script has its own root, so one failing to load cannot mark the other ready.
+        #expect(!body.contains(#"data-submit-guard="enter""#))
+        #expect(body.contains(#"data-label="Notes:""#))
+        #expect(body.contains(#"title="Edit title""#) && body.contains(#"title="Accept""#))
+        #expect(body.contains("/static/js/catalog/field-editor.js"))
+        #expect(body.contains("/static/js/catalog/submit-guard.js"))
+        #expect(
+          !body.contains("var sessionFieldsURL") && !body.contains("must never implicitly submit"))
         #expect(body.contains("data-vocabulary-url=\"/volumes/1/edit/vocabulary/tag\""))
         #expect(body.contains("data-tags-input"))
         #expect(body.contains("<template data-chip-template>"))

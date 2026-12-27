@@ -13,6 +13,7 @@
   "common.new": "New",
   "common.edit": "Edit",
   "common.create": "Create",
+  "common.accept": "Accept",
   "common.cancel": "Cancel",
   "common.save_changes": "Save changes",
   "common.discard_changes": "Discard changes",
