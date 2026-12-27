@@ -232,11 +232,15 @@ struct DurableEditingTests {
         #expect(res.body.string.contains("New Person"))
         #expect(res.body.string.contains(#"/volumes/1/create-entity"#))
         // The duplicate warning's text arrives by data attribute from the English table.
-        #expect(res.body.string.contains("-duplicates\" role=\"status\""))
+        #expect(res.body.string.contains(#"data-popup="duplicates" role="status""#))
+        #expect(res.body.string.contains(#"data-create-url="/volumes/1/create-entity""#))
+        #expect(res.body.string.contains(#"data-text-failed="Unable to create that record."#))
+        #expect(res.body.string.contains("/static/js/catalog/entity-create-popup.js"))
+        // The behavior is hosted, so no inline popup script remains.
+        #expect(!res.body.string.contains("var fieldKeys"))
         #expect(res.body.string.contains("A record with this name already exists:"))
         #expect(res.body.string.contains("Create anyway"))
         #expect(res.body.string.contains(#"data-pending-marker="pending""#))
-        #expect(res.body.string.contains("/static/js/catalog/entity-duplicates.js"))
       }
     }
   }
