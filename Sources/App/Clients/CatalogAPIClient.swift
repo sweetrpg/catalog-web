@@ -1032,9 +1032,10 @@ struct CatalogAPIClientService {
     }) ?? .unknown
   }
 
-  /// The latest of the caller's versions of a volume that is returned for revision, or `nil` when
-  /// there is none or the read fails. catalog-api scopes the list to the caller's own versions.
-  func latestReturnedVersion(volumeID: String, token: String) async -> Int? {
+  /// The latest version of a volume that `owner` (canonical user ID) submitted and that is returned
+  /// for revision, or `nil` when there is none or the read fails. catalog-api scopes the list to
+  /// the caller only for submitters; editors and admins get every version, so filter here.
+  func latestReturnedVersion(volumeID: String, owner: String, token: String) async -> Int? {
     try? await withSpan("latest-returned-version") { _ -> Int? in
       let response = try await req.client.get(
         URI(string: req.backendConfig.catalogAPIURL + "/volumes/\(volumeID)/versions"),
@@ -1043,9 +1044,10 @@ struct CatalogAPIClientService {
       struct Row: Decodable {
         let version: Int
         let state: String
+        let submittedBy: String?
       }
       let rows = try response.content.decode([Row].self)
-      return rows.filter { $0.state == "returned" }.map(\.version).max()
+      return rows.filter { $0.state == "returned" && $0.submittedBy == owner }.map(\.version).max()
     }
   }
 
