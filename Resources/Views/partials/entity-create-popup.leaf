@@ -12,8 +12,9 @@
 			</label>
 		#endfor
 		<p class="form-error" id="#(popup.popupID)-error" hidden></p>
+		<p class="notice" id="#(popup.popupID)-duplicates" role="status" data-text-prefix="#(meta.l10n.entity_popup.duplicate_prefix)" data-pending-marker="#(meta.l10n.common.pending_marker)" hidden></p>
 		<div class="popup-actions">
-			<button type="button" class="btn btn-primary" id="#(popup.popupID)-submit">#(meta.l10n.common.create)</button>
+			<button type="button" class="btn btn-primary" id="#(popup.popupID)-submit" data-text-create="#(meta.l10n.common.create)" data-text-anyway="#(meta.l10n.entity_popup.create_anyway)">#(meta.l10n.common.create)</button>
 			<button type="button" class="btn btn-ghost" id="#(popup.popupID)-cancel">#(meta.l10n.common.cancel)</button>
 		</div>
 	</div>
@@ -45,7 +46,36 @@
     errorEl.textContent = '';
   }
 
+  var duplicatesEl = document.getElementById('#(popup.popupID)-duplicates');
+  var confirmedName = null;
+
+  // The match logic is shared-web's entity-duplicates module; without it the popup creates
+  // without a warning.
+  var duplicateNames = function () { return []; };
+  import('#(meta.sharedURL)/static/js/catalog/entity-duplicates.js').then(function (module) {
+    duplicateNames = module.duplicateNames;
+  }).catch(function () {});
+
+  // The picker option lists (published records plus the caller's own pending ones) for this type.
+  function typeOptions() {
+    var options = [];
+    document.querySelectorAll('[data-entity-type="#(popup.entityType)"] .picker-options').forEach(function (script) {
+      try { options = options.concat(JSON.parse(script.textContent || '[]')); } catch (e) {}
+    });
+    return options;
+  }
+
+  function clearDuplicates() {
+    confirmedName = null;
+    duplicatesEl.hidden = true;
+    duplicatesEl.textContent = '';
+    submitBtn.textContent = submitBtn.dataset.textCreate;
+  }
+
+  nameInput.addEventListener('input', clearDuplicates);
+
   function resetForm() {
+    clearDuplicates();
     nameInput.value = '';
     fieldKeys.forEach(function (key) {
       var input = document.getElementById('#(popup.popupID)-' + key);
@@ -85,6 +115,16 @@
       return;
     }
     clearError();
+    if (confirmedName !== name) {
+      var matches = duplicateNames(name, typeOptions(), duplicatesEl.dataset.pendingMarker);
+      if (matches.length > 0) {
+        confirmedName = name;
+        duplicatesEl.textContent = duplicatesEl.dataset.textPrefix + ' ' + matches.join(', ');
+        duplicatesEl.hidden = false;
+        submitBtn.textContent = submitBtn.dataset.textAnyway;
+        return;
+      }
+    }
     var fields = { name: name };
     fieldKeys.forEach(function (key) {
       var input = document.getElementById('#(popup.popupID)-' + key);

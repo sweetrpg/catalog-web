@@ -15,6 +15,8 @@ struct MySubmissionsController: RouteCollection {
   var sectionTimeout: Duration = .seconds(3)
   /// How long a withdraw may take before its outcome is reported as unknown.
   var withdrawTimeout: Duration = .seconds(10)
+  /// How long the post-pull-back liveness read may take before the user stays on the list.
+  var livenessTimeout: Duration = .seconds(3)
 
   func boot(routes: RoutesBuilder) throws {
     routes.get("my-submissions", use: show)
@@ -194,6 +196,23 @@ struct MySubmissionsController: RouteCollection {
       case .done:
         // The queue just changed, so the header badge's cached counts are stale.
         await req.catalogAPI.forgetReviewQueueTotals(reviewer: user.sub)
+        // catalog-api made an edit session for the pulled-back volume. A live volume is edited on
+        // its own page; one that was never published has no page, so the new-volume page restores
+        // the session. A deleted volume, an unclear answer, or a stalled read leaves the user here.
+        if action == .pullBack, type == "volume" {
+          let state = await withTimeout(livenessTimeout) {
+            await req.catalogAPI.volumeLiveness(id: recordID)
+          }
+          switch state {
+          case .live:
+            return req.redirect(to: "\(req.basePath)/volumes/\(recordID)/edit")
+          case .absent:
+            return req.redirect(
+              to: "\(req.basePath)/volumes/new/from/\(recordID)?resubmit=\(version)")
+          case .deleted, .unknown, nil:
+            break
+          }
+        }
         return req.redirect(to: "\(req.basePath)/my-submissions?type=\(type)")
       case .failed(let failure):
         return try await render(req, type: type, user: user, meta: meta, error: failure)
@@ -245,7 +264,8 @@ struct MySubmissionsController: RouteCollection {
       leafOwnSubmission(
         recordId: $0.record.recordId, version: $0.record.version, title: $0.record.displayName,
         state: "submitted", submittedAt: $0.record.submittedAt, note: nil, type: type,
-        basePath: basePath, stateLabel: label("my_submissions.state_submitted"))
+        basePath: basePath, stateLabel: label("my_submissions.state_submitted"),
+        usedByTotal: $0.usedByTotal ?? 0)
     }
     let decidedRows = (decided?.items ?? []).map {
       leafOwnSubmission(

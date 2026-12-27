@@ -1010,6 +1010,47 @@ struct CatalogAPIClientService {
     }) ?? false
   }
 
+  /// What `GET /volumes/:id` says about a volume: one read of the volume alone, without the
+  /// publisher, studio and license name maps `fetchVolume` adds.
+  enum VolumeLiveness: Sendable, Equatable {
+    case live
+    /// `404`: never published (or gone).
+    case absent
+    case deleted
+    /// Any other answer or a failed read.
+    case unknown
+  }
+
+  func volumeLiveness(id: String) async -> VolumeLiveness {
+    (try? await withSpan("volume-liveness") { _ -> VolumeLiveness in
+      let response = try await req.client.get(
+        URI(string: req.backendConfig.catalogAPIURL + "/volumes/\(id)"))
+      if response.status == .notFound { return .absent }
+      guard response.status == .ok else { return .unknown }
+      let doc = try response.content.decode(JSONAPISingleDocument<DeletionAttributes>.self)
+      return doc.data.attributes.isDeleted ? .deleted : .live
+    }) ?? .unknown
+  }
+
+  /// The latest version of a volume that `owner` (canonical user ID) submitted and that is returned
+  /// for revision, or `nil` when there is none or the read fails. catalog-api scopes the list to
+  /// the caller only for submitters; editors and admins get every version, so filter here.
+  func latestReturnedVersion(volumeID: String, owner: String, token: String) async -> Int? {
+    try? await withSpan("latest-returned-version") { _ -> Int? in
+      let response = try await req.client.get(
+        URI(string: req.backendConfig.catalogAPIURL + "/volumes/\(volumeID)/versions"),
+        headers: ["Authorization": "Bearer \(token)"])
+      guard response.status == .ok else { return nil }
+      struct Row: Decodable {
+        let version: Int
+        let state: String
+        let submittedBy: String?
+      }
+      let rows = try response.content.decode([Row].self)
+      return rows.filter { $0.state == "returned" && $0.submittedBy == owner }.map(\.version).max()
+    }
+  }
+
   /// Fetches one record's display name directly by id, bypassing the (deleted-record-excluding)
   /// list endpoints - `Get*ByID` stays unfiltered per design.md, so this reaches a soft-deleted
   /// record's name too. Returns `nil` on any error (not-found or otherwise) rather than

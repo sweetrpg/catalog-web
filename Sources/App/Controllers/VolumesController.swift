@@ -532,6 +532,12 @@ struct VolumesController: RouteCollection {
         throw Abort(.forbidden)
       }
       guard var volume = try await req.catalogAPI.fetchVolume(id: volumeID) else {
+        // A pulled-back never-published volume has a session but no page; the Drafts list links
+        // here, so send the owner to the page that restores it.
+        let held = await req.editSessions.get(userID: user.sub, recordType: recordTypeVolume)
+        if held?.recordId == volumeID {
+          throw Abort.redirect(to: "\(req.basePath)/volumes/new/from/\(volumeID)")
+        }
         req.logger.warning("editForm: volume not found", metadata: ["volumeID": "\(volumeID)"])
         throw Abort(.notFound)
       }
