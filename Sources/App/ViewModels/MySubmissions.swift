@@ -177,6 +177,8 @@ struct LeafOwnSubmission: Content {
   /// since the titles may belong to other submitters.
   let usedByTotal: Int
   let hasUsedBy: Bool
+  /// A pending entry no pending volume uses (a volume that was never submitted or was withdrawn).
+  let isUnused: Bool
   /// Decided submissions link to what the review did with them.
   let hasOutcome: Bool
   let outcomeURL: String
@@ -231,7 +233,8 @@ func dateOnly(_ timestamp: String?) -> String { String((timestamp ?? "").prefix(
 
 func leafOwnSubmission(
   recordId: String, version: Int, title: String, state: String, submittedAt: String?,
-  note: String?, type: String, basePath: String, stateLabel: String, usedByTotal: Int = 0
+  note: String?, type: String, basePath: String, stateLabel: String, usedByTotal: Int = 0,
+  unused: Bool = false
 ) -> LeafOwnSubmission {
   let url = type == "volume" ? "\(basePath)/volumes/\(recordId)/versions/\(version)" : ""
   let canWithdraw = withdrawableStates.contains(state)
@@ -256,7 +259,7 @@ func leafOwnSubmission(
         ? "\(basePath)/volumes/\(recordId)/edit?resubmit=\(version)"
         : "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/revise",
     dialogID: "withdraw-\(recordId)-\(version)", usedByTotal: usedByTotal,
-    hasUsedBy: usedByTotal > 0, hasOutcome: outcomeStates.contains(state),
+    hasUsedBy: usedByTotal > 0, isUnused: unused, hasOutcome: outcomeStates.contains(state),
     outcomeURL: "\(basePath)/my-submissions/\(type)/\(recordId)/\(version)/outcome",
     stateLabel: stateLabel,
     submittedOn: dateOnly(submittedAt), note: note ?? "", hasNote: !(note ?? "").isEmpty)

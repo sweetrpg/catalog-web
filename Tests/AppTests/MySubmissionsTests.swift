@@ -226,6 +226,11 @@ struct MySubmissionsTests {
         #expect(
           warned.first.map { used.lowerBound < $0.lowerBound && $0.lowerBound < alone.lowerBound }
             == true)
+        // Only the entry no volume uses is marked unused, with the withdraw offer in its dialog.
+        let unusedNote = body.ranges(of: "No pending volume uses this record.")
+        #expect(unusedNote.count == 1)
+        #expect(unusedNote.first.map { $0.lowerBound > alone.lowerBound } == true)
+        #expect(body.ranges(of: ">Not used</span>").count == 1)
       }
     }
   }
