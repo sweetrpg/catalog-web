@@ -53,6 +53,7 @@ struct NewVolumeTests {
       try await app.testing().test(.GET, "test-new-a11y") { res in
         let body = res.body.string
         #expect(body.contains("<h1>Add volume</h1>"))
+        #expect(!body.contains("<h3"))
         #expect(
           body.contains("data-property=\"name-select\" aria-label=\"Select a property"))
         #expect(body.contains("class=\"avatar-menu-trigger\" aria-label=\"Account menu\""))
