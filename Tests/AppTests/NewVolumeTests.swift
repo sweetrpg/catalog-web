@@ -42,6 +42,24 @@ struct NewVolumeTests {
     }
   }
 
+  @Test("new page has an h1, a named property select and a named avatar trigger")
+  func newPageAccessibleNames() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-new-a11y") { req async throws -> View in
+        try await req.view.render(
+          "volumes/new", await newContext(req: req, reviewed: false, titleError: false))
+      }
+      try await app.testing().test(.GET, "test-new-a11y") { res in
+        let body = res.body.string
+        #expect(body.contains("<h1>Add volume</h1>"))
+        #expect(
+          body.contains("data-property=\"name-select\" aria-label=\"Select a property"))
+        #expect(body.contains("class=\"avatar-menu-trigger\" aria-label=\"Account menu\""))
+      }
+    }
+  }
+
   @Test("browse hides Add volume without a write role")
   func browseHidesAddVolume() async throws {
     try await withApp { app in

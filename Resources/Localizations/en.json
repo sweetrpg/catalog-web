@@ -16,6 +16,7 @@
   "common.cancel": "Cancel",
   "common.save_changes": "Save changes",
   "common.discard_changes": "Discard changes",
+  "nav.account_menu": "Account menu",
   "nav.review_queue": "Review queue",
   "nav.review_pending": "pending",
   "review_queue.section": "Review",

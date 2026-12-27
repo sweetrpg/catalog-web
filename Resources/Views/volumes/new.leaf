@@ -5,7 +5,7 @@
 
 		<section class="page-header">
 			<span class="section-label">#(meta.l10n.common.new)</span>
-			<h2>#(meta.l10n.volume_new.heading)</h2>
+			<h1>#(meta.l10n.volume_new.heading)</h1>
 		</section>
 
 		#if(reviewed):
@@ -153,7 +153,7 @@
 							<script type="application/json" data-property="name-options">#unsafeHTML(editors.propertyNameOptionsJSON)</script>
 
 							<div class="property-add-row">
-								<select class="input" data-property="name-select">
+								<select class="input" data-property="name-select" aria-label="#(meta.l10n.volume_edit.select_property)">
 									<option value="">#(meta.l10n.volume_edit.select_property)</option>
 								</select>
 								<input type="text" class="input" data-property="value-input" placeholder="#(meta.l10n.volume_new.value_placeholder)" aria-label="#(meta.l10n.volume_new.value_placeholder)">
