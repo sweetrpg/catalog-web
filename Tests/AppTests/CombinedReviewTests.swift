@@ -39,6 +39,24 @@ struct CombinedReviewTests: CombinedReviewFixture {
     }
   }
 
+  @Test("an entry shows the other pending volumes that use it, not this one")
+  func entryShowsOtherUsers() async throws {
+    let pending = """
+      {"items":[{"record":{"recordId":"per-1","version":1,"name":"Ann"},
+      "usedBy":[{"id":"vol-1","version":1,"title":"This one"},{"id":"vol-2","version":3,"title":"Other one"}],
+      "usedByTotal":2}],"total":1}
+      """
+    try await withFake(pending: pending) { app, _ in
+      try register(app, roles: ["editor"])
+      try await app.testing().test(.GET, "review-queue/volume/vol-1/combined") { res in
+        #expect(res.status == .ok)
+        let body = res.body.string
+        #expect(body.contains(#"<a href="/volumes/vol-2/versions/3">Other one</a>"#))
+        #expect(!body.contains("This one"))
+      }
+    }
+  }
+
   @Test(
     "each record type reads its own plural route",
     arguments: [
