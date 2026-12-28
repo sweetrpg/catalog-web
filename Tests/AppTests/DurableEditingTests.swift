@@ -104,6 +104,10 @@ struct DurableEditingTests {
         #expect(res.status == .ok)
         #expect(res.body.string.contains(#"value="Session Title""#))
         #expect(!res.body.string.contains(#"value="Live Title""#))
+        #expect(!res.body.string.contains("<h3"))
+        #expect(res.body.string.contains(#"<h2 class="section-heading">"#))
+        #expect(
+          res.body.string.contains(#"data-property="name-select" aria-label="Select a property"#))
       }
     }
   }
