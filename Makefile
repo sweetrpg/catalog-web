@@ -11,8 +11,9 @@ a11y-install:
 
 # Opens a headed browser; log in as a submitter+reviewer, then close the window to save the session.
 a11y-login: a11y-install
-	mkdir -p "$(dir $(A11Y_STORAGE))"
+	mkdir -p "$(dir $(A11Y_STORAGE))" && chmod 700 "$(dir $(A11Y_STORAGE))"
 	cd a11y && npx playwright open --save-storage="$(A11Y_STORAGE)" "$(A11Y_BASE_URL)/catalog/my-submissions"
+	chmod 600 "$(A11Y_STORAGE)"
 
 a11y: a11y-install
 	@test -s "$(A11Y_STORAGE)" || { echo "No saved login at $(A11Y_STORAGE). Run: make a11y-login"; exit 1; }

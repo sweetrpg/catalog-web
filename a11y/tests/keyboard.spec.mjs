@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { applyTheme, open, record } from './helpers.mjs';
+import { applyTheme, blockWrites, open, record } from './helpers.mjs';
 import { resolvePages } from './pages.mjs';
 
 const MAX_TABS = 250;
@@ -9,7 +9,7 @@ const FOCUSABLE = 'a[href],button,input,select,textarea,summary,[tabindex]';
 const describeActive = () => {
   const el = document.activeElement;
   if (!el || el === document.body) return null;
-  const sel = (e) => e.tagName.toLowerCase() + (e.id ? `#${e.id}` : '') +
+  const sel = (e) => e.tagName.toLowerCase() + (e.id ? `#${CSS.escape(e.id)}` : '') +
     (e.classList.length ? '.' + [...e.classList].slice(0, 2).join('.') : '');
   const cs = getComputedStyle(el);
   const ow = parseFloat(cs.outlineWidth) || 0;
@@ -27,7 +27,8 @@ const describeActive = () => {
       }
     }
   }
-  return { sel: sel(el), key: el.outerHTML.slice(0, 120), ring: !!ring, clippedBy };
+  if (!el.dataset.a11yIdx) el.dataset.a11yIdx = `late-${++window.__a11yN}`;
+  return { sel: sel(el), idx: el.dataset.a11yIdx, ring: !!ring, clippedBy };
 };
 
 /** Every control that should be reachable: visible, enabled, not tabindex=-1. */
@@ -36,10 +37,14 @@ const reachableControls = (focusable) => [...document.querySelectorAll(focusable
   const cs = getComputedStyle(e);
   return !e.disabled && e.tabIndex >= 0 && cs.visibility !== 'hidden' && cs.display !== 'none' &&
     !e.closest('dialog:not([open]),[hidden]') && r.width > 0 && r.height > 0;
-}).map((e) => e.outerHTML.slice(0, 120));
+}).map((e) => {
+  window.__a11yN = window.__a11yN || 0;
+  e.dataset.a11yIdx = `i${++window.__a11yN}`;
+  return { idx: e.dataset.a11yIdx, html: e.outerHTML.slice(0, 80) };
+});
 
 async function tabWalk(page, ctx) {
-  const expected = new Set(await page.evaluate(reachableControls, FOCUSABLE));
+  const expected = await page.evaluate(reachableControls, FOCUSABLE);
   await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
   const visited = new Set();
   let last = null;
@@ -48,16 +53,16 @@ async function tabWalk(page, ctx) {
     await page.keyboard.press('Tab');
     const d = await page.evaluate(describeActive);
     if (!d) break; // focus left the document: normal wrap to browser chrome
-    if (visited.has(d.key) && d.key !== last) break; // wrapped around to the start
-    repeats = d.key === last ? repeats + 1 : 0;
-    last = d.key;
+    if (visited.has(d.idx) && d.idx !== last) break; // wrapped around to the start
+    repeats = d.idx === last ? repeats + 1 : 0;
+    last = d.idx;
     if (repeats >= 2) {
       record({ ...ctx, kind: 'keyboard', rule: 'focus-trap', impact: 'serious', selector: d.sel,
         help: 'Tab does not move focus past this element', fix: 'Remove the key handler or tabindex logic that keeps focus here.' });
       return;
     }
-    if (visited.has(d.key)) continue;
-    visited.add(d.key);
+    if (visited.has(d.idx)) continue;
+    visited.add(d.idx);
     if (!d.ring) {
       record({ ...ctx, kind: 'keyboard', rule: 'focus-not-visible', impact: 'serious', selector: d.sel,
         help: 'No visible focus indicator (no outline or box-shadow)', fix: 'Add a :focus-visible outline with 3:1 contrast.' });
@@ -68,8 +73,8 @@ async function tabWalk(page, ctx) {
     }
   }
   for (const e of expected) {
-    if (visited.has(e)) continue;
-    record({ ...ctx, kind: 'keyboard', rule: 'not-in-tab-order', impact: 'serious', selector: e.slice(0, 80),
+    if (visited.has(e.idx)) continue;
+    record({ ...ctx, kind: 'keyboard', rule: 'not-in-tab-order', impact: 'serious', selector: e.html,
       help: 'Control is visible but Tab never reached it', fix: 'Make it focusable and keep it in DOM order.' });
   }
 }
@@ -95,6 +100,8 @@ async function dialogs(page, ctx) {
   for (const t of await page.$$('[data-confirm-dialog]')) {
     const id = await t.getAttribute('data-confirm-dialog');
     if (seen.has(id) || !(await t.isVisible()) || !(await t.isEnabled())) continue;
+    // Submit buttons and anything inside a form could post on Enter; never fire those.
+    if (await t.evaluate((el) => el.type === 'submit' || !!el.closest('form'))) continue;
     seen.add(id);
     const flag = (rule, help, fix) => record({ ...ctx, kind: 'keyboard', rule, impact: 'serious', selector: `dialog#${id}`, help, fix });
     await t.focus();
@@ -105,7 +112,7 @@ async function dialogs(page, ctx) {
     }
     for (let i = 0; i < 8; i++) {
       await page.keyboard.press('Tab');
-      if (!(await page.evaluate((x) => !!document.activeElement?.closest(`#${x}`), id))) {
+      if (!(await page.evaluate((x) => !!document.getElementById(x)?.contains(document.activeElement), id))) {
         flag('dialog-focus-escape', 'Tab moved focus outside the open dialog', 'Open it with showModal() so focus stays inside.');
         break;
       }
@@ -125,6 +132,7 @@ async function dialogs(page, ctx) {
 test('keyboard pass', async ({ page, context }, testInfo) => {
   test.skip(testInfo.project.metadata.theme !== 'light', 'keyboard behavior is theme independent');
   await applyTheme(context, 'light');
+  await blockWrites(context);
   for (const p of await resolvePages(page)) {
     if (!(await open(page, p.name, p.path, 'light'))) continue;
     const ctx = { page: p.name, path: p.path, theme: 'light' };

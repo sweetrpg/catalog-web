@@ -1,10 +1,11 @@
 import { test } from '@playwright/test';
-import { applyTheme, open, scanAxe, record } from './helpers.mjs';
+import { applyTheme, blockWrites, open, scanAxe, record } from './helpers.mjs';
 import { resolvePages } from './pages.mjs';
 
 test('axe scan of catalog-web pages', async ({ page, context }, testInfo) => {
   const theme = testInfo.project.metadata.theme;
   await applyTheme(context, theme);
+  await blockWrites(context);
   const pages = await resolvePages(page);
   for (const p of pages) {
     if (await open(page, p.name, p.path, theme)) {

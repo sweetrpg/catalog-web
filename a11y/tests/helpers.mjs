@@ -17,13 +17,27 @@ export async function applyTheme(context, theme) {
   }, theme);
 }
 
+/** Aborts every non-GET/HEAD request so a scan can never change state on the target. */
+export async function blockWrites(context) {
+  await context.route('**/*', (route) => {
+    const m = route.request().method();
+    return m === 'GET' || m === 'HEAD' ? route.continue() : route.abort();
+  });
+}
+
+/** Throws when the browser landed on a login page (saved session expired or lacks access). */
+export function assertNotLogin(page) {
+  const url = page.url();
+  const u = new URL(url);
+  if (/\/(login|authorize|u\/login)/.test(u.pathname + u.search) || /auth0\.com/.test(u.host)) {
+    throw new Error(`Redirected to login at ${url}. Storage state expired: run "make a11y-login".`);
+  }
+}
+
 /** Opens a page; returns null (and records a note) when it can't be reached. */
 export async function open(page, name, path, theme) {
   const resp = await page.goto(path, { waitUntil: 'networkidle' });
-  const url = page.url();
-  if (/\/(login|authorize|u\/login)/.test(new URL(url).pathname + new URL(url).search) || /auth0\.com/.test(url)) {
-    throw new Error(`Redirected to login at ${url}. Storage state expired: run "make a11y-login".`);
-  }
+  assertNotLogin(page);
   const status = resp ? resp.status() : 0;
   if (status >= 400) {
     record({ page: name, path, theme, kind: 'unreachable', rule: `http-${status}`, impact: 'n/a',
@@ -34,6 +48,7 @@ export async function open(page, name, path, theme) {
 }
 
 export async function scanAxe(page, name, path, theme) {
+  record({ page: name, path, theme, kind: 'scanned' });
   const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
   for (const v of violations) {
     for (const n of v.nodes) {
@@ -48,6 +63,7 @@ export async function scanAxe(page, name, path, theme) {
 /** First link on `listPath` whose href matches `re`; used to find a real record id. */
 export async function firstLink(page, listPath, re) {
   await page.goto(listPath, { waitUntil: 'networkidle' });
+  assertNotLogin(page);
   const hrefs = await page.$$eval('a[href]', (as) => as.map((a) => a.getAttribute('href')));
   return hrefs.find((h) => re.test(h)) || null;
 }
