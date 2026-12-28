@@ -232,11 +232,15 @@ struct DurableEditingTests {
         #expect(res.body.string.contains("New Person"))
         #expect(res.body.string.contains(#"/volumes/1/create-entity"#))
         // The duplicate warning's text arrives by data attribute from the English table.
-        #expect(res.body.string.contains("-duplicates\" role=\"status\""))
+        #expect(res.body.string.contains(#"data-popup="duplicates" role="status""#))
+        #expect(res.body.string.contains(#"data-create-url="/volumes/1/create-entity""#))
+        #expect(res.body.string.contains(#"data-text-failed="Unable to create that record."#))
+        #expect(res.body.string.contains("/static/js/catalog/entity-create-popup.js"))
+        // The behavior is hosted, so no inline popup script remains.
+        #expect(!res.body.string.contains("var fieldKeys"))
         #expect(res.body.string.contains("A record with this name already exists:"))
         #expect(res.body.string.contains("Create anyway"))
         #expect(res.body.string.contains(#"data-pending-marker="pending""#))
-        #expect(res.body.string.contains("/static/js/catalog/entity-duplicates.js"))
       }
     }
   }
@@ -419,6 +423,29 @@ struct DurableEditingTests {
         #expect(res.status == .ok)
         #expect(res.body.string.contains("discard-other-form"))
         #expect(!res.body.string.contains("keepalive: true"))
+      }
+    }
+  }
+
+  @Test("edit-session-conflict page hands a staged cover to the hosted reclaim script")
+  func editSessionConflictPageLoadsReclaimModuleWithStagedCover() async throws {
+    try await withApp { app in
+      app.views.use(.leaf)
+      app.get("test-conflict") { req async throws -> View in
+        try await req.view.render(
+          "edit-session-conflict",
+          EditSessionConflictContext(
+            volumeID: "2", volumeTitle: "New Volume", otherVolumeID: "1",
+            otherVolumeTitle: "In-Progress Volume",
+            otherStagedCoverPath: "asset/cover-staged/u-1", user: nil,
+            meta: await PageMeta.make(req)))
+      }
+      try await app.testing().test(.GET, "test-conflict") { res in
+        let body = res.body.string
+        #expect(body.contains("data-reclaim-staged-cover"))
+        #expect(body.contains(#"data-staged-cover-path="asset/cover-staged/u-1""#))
+        #expect(body.contains("/static/js/catalog/staged-cover-reclaim.js"))
+        #expect(!body.contains("keepalive: true"))
       }
     }
   }
