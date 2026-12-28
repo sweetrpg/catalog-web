@@ -11,3 +11,4 @@ DerivedData/
 /a11y/node_modules
 /a11y/report
 /a11y/test-results
+*storage*.json

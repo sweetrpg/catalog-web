@@ -5,3 +5,5 @@ Tests
 *.md
 kubernetes
 .github
+a11y
+Makefile
