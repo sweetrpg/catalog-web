@@ -1,0 +1,14 @@
+{
+  "name": "catalog-web-a11y",
+  "private": true,
+  "type": "module",
+  "description": "Automated accessibility checks (axe + keyboard) for catalog-web on a live environment",
+  "scripts": {
+    "test": "playwright test",
+    "report": "node scripts/report.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1"
+  }
+}

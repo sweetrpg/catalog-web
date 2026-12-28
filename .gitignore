@@ -6,3 +6,8 @@ DerivedData/
 .swiftpm
 .netrc
 .env
+
+# a11y suite
+/a11y/node_modules
+/a11y/report
+/a11y/test-results

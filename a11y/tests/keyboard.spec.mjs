@@ -1,0 +1,135 @@
+import { test } from '@playwright/test';
+import { applyTheme, open, record } from './helpers.mjs';
+import { resolvePages } from './pages.mjs';
+
+const MAX_TABS = 250;
+const FOCUSABLE = 'a[href],button,input,select,textarea,summary,[tabindex]';
+
+/** Describes the active element, its focus ring, and whether an ancestor clips the ring. */
+const describeActive = () => {
+  const el = document.activeElement;
+  if (!el || el === document.body) return null;
+  const sel = (e) => e.tagName.toLowerCase() + (e.id ? `#${e.id}` : '') +
+    (e.classList.length ? '.' + [...e.classList].slice(0, 2).join('.') : '');
+  const cs = getComputedStyle(el);
+  const ow = parseFloat(cs.outlineWidth) || 0;
+  const ring = (cs.outlineStyle !== 'none' && ow > 0) || (cs.boxShadow && cs.boxShadow !== 'none');
+  const reach = ow + (parseFloat(cs.outlineOffset) || 0) + 2;
+  const r = el.getBoundingClientRect();
+  let clippedBy = null;
+  for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+    const o = getComputedStyle(p);
+    if (/hidden|clip|auto|scroll/.test(o.overflowX + o.overflowY)) {
+      const pr = p.getBoundingClientRect();
+      if (r.left - reach < pr.left || r.right + reach > pr.right || r.top - reach < pr.top || r.bottom + reach > pr.bottom) {
+        clippedBy = sel(p);
+        break;
+      }
+    }
+  }
+  return { sel: sel(el), key: el.outerHTML.slice(0, 120), ring: !!ring, clippedBy };
+};
+
+/** Every control that should be reachable: visible, enabled, not tabindex=-1. */
+const reachableControls = (focusable) => [...document.querySelectorAll(focusable)].filter((e) => {
+  const r = e.getBoundingClientRect();
+  const cs = getComputedStyle(e);
+  return !e.disabled && e.tabIndex >= 0 && cs.visibility !== 'hidden' && cs.display !== 'none' &&
+    !e.closest('dialog:not([open]),[hidden]') && r.width > 0 && r.height > 0;
+}).map((e) => e.outerHTML.slice(0, 120));
+
+async function tabWalk(page, ctx) {
+  const expected = new Set(await page.evaluate(reachableControls, FOCUSABLE));
+  await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+  const visited = new Set();
+  let last = null;
+  let repeats = 0;
+  for (let i = 0; i < MAX_TABS; i++) {
+    await page.keyboard.press('Tab');
+    const d = await page.evaluate(describeActive);
+    if (!d) break; // focus left the document: normal wrap to browser chrome
+    if (visited.has(d.key) && d.key !== last) break; // wrapped around to the start
+    repeats = d.key === last ? repeats + 1 : 0;
+    last = d.key;
+    if (repeats >= 2) {
+      record({ ...ctx, kind: 'keyboard', rule: 'focus-trap', impact: 'serious', selector: d.sel,
+        help: 'Tab does not move focus past this element', fix: 'Remove the key handler or tabindex logic that keeps focus here.' });
+      return;
+    }
+    if (visited.has(d.key)) continue;
+    visited.add(d.key);
+    if (!d.ring) {
+      record({ ...ctx, kind: 'keyboard', rule: 'focus-not-visible', impact: 'serious', selector: d.sel,
+        help: 'No visible focus indicator (no outline or box-shadow)', fix: 'Add a :focus-visible outline with 3:1 contrast.' });
+    }
+    if (d.clippedBy) {
+      record({ ...ctx, kind: 'keyboard', rule: 'focus-ring-clipped', impact: 'moderate', selector: d.sel,
+        help: `Focus ring is cut off by ancestor ${d.clippedBy}`, fix: 'Use a negative outline-offset or give the ancestor padding or overflow: visible.' });
+    }
+  }
+  for (const e of expected) {
+    if (visited.has(e)) continue;
+    record({ ...ctx, kind: 'keyboard', rule: 'not-in-tab-order', impact: 'serious', selector: e.slice(0, 80),
+      help: 'Control is visible but Tab never reached it', fix: 'Make it focusable and keep it in DOM order.' });
+  }
+}
+
+async function fileInputs(page, ctx) {
+  for (const input of await page.$$('input[type=file]')) {
+    const id = await input.getAttribute('id');
+    const ok = await input.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const label = el.id ? document.querySelector(`label[for="${el.id}"]`) : el.closest('label');
+      const focusable = cs.display !== 'none' && cs.visibility !== 'hidden' && el.tabIndex >= 0;
+      return focusable || (label && label.tabIndex >= 0);
+    });
+    if (ok) continue;
+    record({ ...ctx, kind: 'keyboard', rule: 'file-input-unreachable', impact: 'serious',
+      selector: id ? `input#${id}` : 'input[type=file]', help: 'File input and its label cannot receive keyboard focus',
+      fix: 'Hide the input visually (clip) instead of display:none, or give the label tabindex=0 and an Enter/Space handler.' });
+  }
+}
+
+async function dialogs(page, ctx) {
+  const seen = new Set();
+  for (const t of await page.$$('[data-confirm-dialog]')) {
+    const id = await t.getAttribute('data-confirm-dialog');
+    if (seen.has(id) || !(await t.isVisible()) || !(await t.isEnabled())) continue;
+    seen.add(id);
+    const flag = (rule, help, fix) => record({ ...ctx, kind: 'keyboard', rule, impact: 'serious', selector: `dialog#${id}`, help, fix });
+    await t.focus();
+    await page.keyboard.press('Enter');
+    if (!(await page.evaluate((i) => document.getElementById(i)?.open === true, id))) {
+      flag('dialog-not-opened', 'Enter on the trigger did not open the dialog', 'Check the trigger handler for keyboard activation.');
+      continue;
+    }
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('Tab');
+      if (!(await page.evaluate((x) => !!document.activeElement?.closest(`#${x}`), id))) {
+        flag('dialog-focus-escape', 'Tab moved focus outside the open dialog', 'Open it with showModal() so focus stays inside.');
+        break;
+      }
+    }
+    await page.keyboard.press('Escape');
+    if (!(await page.evaluate((i) => document.getElementById(i)?.open !== true, id))) {
+      flag('dialog-escape', 'Escape does not close the dialog', 'Use <dialog>.showModal() or handle keydown Escape.');
+      await page.evaluate((i) => document.getElementById(i).close(), id);
+      continue;
+    }
+    if (!(await t.evaluate((el) => document.activeElement === el))) {
+      flag('dialog-focus-not-restored', 'Focus did not return to the trigger after Escape', 'Re-focus the opener when the dialog closes.');
+    }
+  }
+}
+
+test('keyboard pass', async ({ page, context }, testInfo) => {
+  test.skip(testInfo.project.metadata.theme !== 'light', 'keyboard behavior is theme independent');
+  await applyTheme(context, 'light');
+  for (const p of await resolvePages(page)) {
+    if (!(await open(page, p.name, p.path, 'light'))) continue;
+    const ctx = { page: p.name, path: p.path, theme: 'light' };
+    await tabWalk(page, ctx);
+    await fileInputs(page, ctx);
+    await dialogs(page, ctx);
+  }
+});
