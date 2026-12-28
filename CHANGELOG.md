@@ -1,4 +1,13 @@
 
+## 0.67.1 - 2026-12-28
+
+### Fixed
+- Serve title, alt, aria-label and placeholder text from the locale table
+- Match attribute names with a lookbehind in the string gate
+- Section headings and property select name on volume edit
+
+
+
 ## 0.67.0 - 2026-12-27
 
 ### Added
