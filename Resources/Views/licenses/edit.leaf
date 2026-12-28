@@ -136,14 +136,14 @@
 			<div class="picker-field tag-cloud-field" id="tags-field">
 				<div class="chip-list" data-chip-list>
 					#for(tag in tags):
-						<span class="chip" data-id="#(tag.id)" data-name="#(tag.name)"><span class="chip-label">#(tag.name)</span><button type="button" class="chip-remove" title="Remove #(tag.name)">&times;</button></span>
+						<span class="chip" data-id="#(tag.id)" data-name="#(tag.name)"><span class="chip-label">#(tag.name)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(tag.name)">&times;</button></span>
 					#endfor
 					<button type="button" class="chip-add-trigger" title="#(meta.l10n.volume_edit.add_tag)">+</button>
 				</div>
 				<div class="tag-picker" hidden>
 					<input type="text" class="input picker-filter" id="tag-picker-filter" placeholder="#(meta.l10n.volume_edit.search_tags)" autocomplete="off">
 					<ul class="picker-results" hidden></ul>
-					<button type="button" class="tag-picker-cancel" title="Cancel">&times;</button>
+					<button type="button" class="tag-picker-cancel" title="#(meta.l10n.common.cancel)">&times;</button>
 				</div>
 				<input type="hidden" name="tags" id="tags-input">
 				<script type="application/json" class="picker-options">#(tagOptionsJSON)</script>
@@ -155,14 +155,14 @@
 					<h3>#(meta.l10n.license.volumes)</h3>
 					<div class="chip-list" data-chip-list>
 						#for(volume in selectedVolumes):
-							<span class="chip" data-id="#(volume.id)" data-name="#(volume.name)"><span class="chip-label">#(volume.name)</span><button type="button" class="chip-remove" title="Remove #(volume.name)">&times;</button></span>
+							<span class="chip" data-id="#(volume.id)" data-name="#(volume.name)"><span class="chip-label">#(volume.name)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(volume.name)">&times;</button></span>
 						#endfor
 						<button type="button" class="chip-add-trigger" title="#(meta.l10n.volume_edit.add_volume)">+</button>
 					</div>
 					<div class="tag-picker" hidden>
 						<input type="text" class="input picker-filter" placeholder="#(meta.l10n.volume_edit.search_volumes)" autocomplete="off">
 						<ul class="picker-results" hidden></ul>
-						<button type="button" class="tag-picker-cancel" title="Cancel">&times;</button>
+						<button type="button" class="tag-picker-cancel" title="#(meta.l10n.common.cancel)">&times;</button>
 					</div>
 					<input type="hidden" name="volumeIds" id="volume-ids-input">
 					<script type="application/json" class="picker-options">#unsafeHTML(volumeOptionsJSON)</script>

@@ -37,7 +37,7 @@
 				<div class="sample-thumbnails-row">
 					#if(volume.hasLivingSamples):
 						#for(path in volume.livingSamplePaths):
-							<img class="sample-thumbnail-small" src="#(meta.assetsURL)/#(path)" alt="Sample page" loading="lazy">
+							<img class="sample-thumbnail-small" src="#(meta.assetsURL)/#(path)" alt="#(meta.l10n.volume.sample_alt)" loading="lazy">
 						#endfor
 					#endif
 					<div class="chip-list chip-list-thumbnails" data-samples="list" data-chip-list>
@@ -95,7 +95,7 @@
 
 					#for(picker in volume.entityPickers):
 						<div class="picker-field tag-cloud-field" data-entity-picker data-picker="#(picker.kind)" data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/associations" data-field-key="#(picker.fieldKey)" data-entity-type="#(picker.kind)" data-can-create="#(picker.canCreate)" data-create-label="#(picker.createLabel)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)">
-							<h3>#(picker.heading)</h3>
+							<h2 class="section-heading">#(picker.heading)</h2>
 							<div class="chip-list" data-chip-list>
 								#for(chip in picker.selected):
 									<span class="chip" data-id="#(chip.id)" data-name="#(chip.name)"><span class="chip-label">#(chip.name)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(chip.name)" aria-label="#(meta.l10n.volume_new.picker_remove) #(chip.name)">&times;</button></span>
@@ -113,7 +113,7 @@
 					#endfor
 
 					<div class="tag-cloud-field" id="tags-field" data-tags-picker data-session-fields-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/fields" data-vocabulary-url="#(meta.basePath)/volumes/#(volume.id)/edit/vocabulary/tag" data-can-add-tag="#(volume.canAddTag)" data-label-add-prefix="#(meta.l10n.volume_new.tag_add_prefix)" data-label-add-suffix="#(meta.l10n.volume_new.tag_add_suffix)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)">
-						<h3>#(meta.l10n.volume_edit.tags)</h3>
+						<h2 class="section-heading">#(meta.l10n.volume_edit.tags)</h2>
 						<div class="chip-list" data-chip-list>
 							#for(tag in volume.selectedTags):
 								<span class="chip" data-name="#(tag)"><span class="chip-label">#(tag)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(tag)" aria-label="#(meta.l10n.volume_new.picker_remove) #(tag)">&times;</button></span>
@@ -131,7 +131,7 @@
 					</div>
 
 					<div class="credits-field tag-cloud-field" data-credits-dialog data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/credits" data-vocabulary-url="#(meta.basePath)/volumes/#(volume.id)/edit/vocabulary/contribution-type" data-can-create="#(volume.canCreateEntities)" data-create-label="#(meta.l10n.volume_edit.create_new_person)" data-label-add-many="#(meta.l10n.volume_edit.add_people_count)" data-label-update="#(meta.l10n.volume_edit.update_contributor)" data-label-remove-prefix="#(meta.l10n.volume_edit.remove_person)" data-err-save="#(meta.l10n.volume_edit.contributor_save_failed)" data-err-duplicate="#(meta.l10n.volume_new.err_duplicate_credit)" data-err-add-type="#(meta.l10n.volume_new.add_type_error)" data-text-separator="#(meta.l10n.volume_new.credit_separator)">
-						<h3>#(meta.l10n.volume_edit.contributors)</h3>
+						<h2 class="section-heading">#(meta.l10n.volume_edit.contributors)</h2>
 						<div class="chip-list" data-chip-list>
 							#for(credit in volume.selectedCredits):
 								<span class="chip" data-person-id="#(credit.personId)" data-person-name="#(credit.personName)" data-contribution-type="#(credit.contributionType)"><span class="chip-label">#(credit.personName)#(meta.l10n.volume_new.credit_separator)#(credit.contributionType)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_edit.remove_person) #(credit.personName)" aria-label="#(meta.l10n.volume_edit.remove_person) #(credit.personName)">&times;</button></span>
@@ -182,7 +182,7 @@
 					</div>
 
 					<div class="properties-field" data-properties-editor data-session-url="#(meta.basePath)/volumes/#(volume.id)/edit/session/properties" data-vocabulary-url="#(meta.basePath)/volumes/#(volume.id)/edit/vocabulary/property-name" data-text-separator="#(meta.l10n.volume_new.property_separator)" data-label-remove-prefix="#(meta.l10n.volume_new.picker_remove)" data-err-add-name="#(meta.l10n.volume_new.add_property_name_error)">
-						<h3>#(meta.l10n.volume_edit.properties)</h3>
+						<h2 class="section-heading">#(meta.l10n.volume_edit.properties)</h2>
 						<div class="chip-list" data-chip-list>
 							#for(property in volume.selectedProperties):
 								<span class="chip" data-name="#(property.name)" data-value="#(property.value)" data-kind="#(property.kind)"><span class="chip-label">#(property.displayLabel)#(meta.l10n.volume_new.property_separator)#(property.value)</span><button type="button" class="chip-remove" title="#(meta.l10n.volume_new.picker_remove) #(property.displayLabel)" aria-label="#(meta.l10n.volume_new.picker_remove) #(property.displayLabel)">&times;</button></span>
@@ -192,7 +192,7 @@
 						<script type="application/json" data-property="name-options">#unsafeHTML(volume.propertyNameOptionsJSON)</script>
 
 						<div class="property-add-row">
-							<select class="input" data-property="name-select">
+							<select class="input" data-property="name-select" aria-label="#(meta.l10n.volume_edit.select_property)">
 								<option value="">#(meta.l10n.volume_edit.select_property)</option>
 							</select>
 							<input type="text" class="input" data-property="value-input" placeholder="#(meta.l10n.volume_new.value_placeholder)" aria-label="#(meta.l10n.volume_new.value_placeholder)">

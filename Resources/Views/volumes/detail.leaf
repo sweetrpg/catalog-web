@@ -194,7 +194,7 @@
 				<section class="tab-panel active" id="volume-panel-samples" role="tabpanel" aria-labelledby="volume-tab-samples">
 					<div class="sample-thumbnails" id="sample-thumbnails">
 						#for(path in volume.samplePaths):
-							<img class="sample-thumbnail" src="#(meta.assetsURL)/#(path)" alt="Sample page" loading="lazy">
+							<img class="sample-thumbnail" src="#(meta.assetsURL)/#(path)" alt="#(meta.l10n.volume.sample_alt)" loading="lazy">
 						#endfor
 					</div>
 				</section>
@@ -383,8 +383,8 @@
 
 		#if(volume.hasSamples):
 			<div class="sample-viewer" id="sample-viewer" hidden>
-				<button type="button" class="sample-viewer-close" id="sample-viewer-close" aria-label="Close">&times;</button>
-				<img class="sample-viewer-img" id="sample-viewer-img" src="" alt="Sample page, enlarged">
+				<button type="button" class="sample-viewer-close" id="sample-viewer-close" aria-label="#(meta.l10n.volume.viewer_close)">&times;</button>
+				<img class="sample-viewer-img" id="sample-viewer-img" src="" alt="#(meta.l10n.volume.viewer_alt)">
 			</div>
 
 			<script>
