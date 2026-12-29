@@ -1,6 +1,8 @@
 # Accessibility checks against a live catalog-web (needs a saved login, see a11y-login)
 A11Y_BASE_URL ?= https://dev.sweetrpg.com
-A11Y_STORAGE  ?= $(HOME)/.config/sweetrpg/a11y-storage.json
+# Override A11Y_STORAGE with a full path; only the default directory is chmod 700.
+A11Y_DEFAULT_DIR := $(HOME)/.config/sweetrpg/
+A11Y_STORAGE  ?= $(A11Y_DEFAULT_DIR)a11y-storage.json
 export A11Y_BASE_URL
 export A11Y_STORAGE
 
@@ -11,8 +13,9 @@ a11y-install:
 
 # Opens a headed browser; log in as a submitter+reviewer, then close the window to save the session.
 a11y-login: a11y-install
-	mkdir -p "$(dir $(A11Y_STORAGE))" && chmod 700 "$(dir $(A11Y_STORAGE))"
-	cd a11y && npx playwright open --save-storage="$(A11Y_STORAGE)" "$(A11Y_BASE_URL)/catalog/my-submissions"
+	mkdir -p "$(dir $(A11Y_STORAGE))"
+	@if [ "$(dir $(A11Y_STORAGE))" = "$(A11Y_DEFAULT_DIR)" ]; then chmod 700 "$(A11Y_DEFAULT_DIR)"; fi
+	umask 077 && cd a11y && npx playwright open --save-storage="$(A11Y_STORAGE)" "$(A11Y_BASE_URL)/catalog/my-submissions"
 	chmod 600 "$(A11Y_STORAGE)"
 
 a11y: a11y-install

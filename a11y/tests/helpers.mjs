@@ -10,6 +10,9 @@ export function record(finding) {
   appendFileSync(FINDINGS, JSON.stringify(finding) + '\n');
 }
 
+/** Node-side CSS.escape for ids in recorded selectors. */
+export const cssEscape = (s) => s.replace(/[^\w-]/g, '\\$&').replace(/^\d/, (d) => `\\3${d} `);
+
 /** Forces the theme key catalog-web reads in base.leaf before first paint. */
 export async function applyTheme(context, theme) {
   await context.addInitScript((t) => {
