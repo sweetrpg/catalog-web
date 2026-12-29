@@ -36,9 +36,10 @@
 					#if(resubmitVersion != ""):
 						<input type="hidden" name="resubmitVersion" value="#(resubmitVersion)">
 					#endif
-					<div class="field">
+					<div class="field" data-title-duplicates data-url="#(meta.basePath)/volumes/new/title-matches" data-text-prefix="#(meta.l10n.volume_new.title_duplicates)" data-systems-selector="[data-field-key=&quot;systemIds&quot;]">
 						<label class="field-label" for="title">#(meta.l10n.volume_new.title_label)</label>
-						<input class="input" type="text" id="title" name="title" value="#(title)" data-autosave-field required aria-required="true" #if(titleError): aria-invalid="true" aria-describedby="title-error" #endif>
+						<input class="input" type="text" id="title" name="title" value="#(title)" data-autosave-field required aria-required="true" data-title-input #if(titleError): aria-invalid="true" aria-describedby="title-error title-duplicates" #else: aria-describedby="title-duplicates" #endif>
+						<p class="notice" id="title-duplicates" data-title-notice role="status" hidden></p>
 						#if(titleError):
 							<p class="form-error" id="title-error" role="alert">#(meta.l10n.volume_new.title_required)</p>
 						#endif
@@ -253,6 +254,7 @@
 		</div>
 
 		<script type="module" src="#(meta.sharedURL)/static/js/catalog/submit-guard.js"></script>
+		<script type="module" src="#(meta.sharedURL)/static/js/catalog/title-duplicates.js"></script>
 		<script type="module" src="#(meta.sharedURL)/static/js/catalog/confirm-dialog.js"></script>
 
 		#if(sessionAvailable):

@@ -126,7 +126,7 @@ struct NewVolumeTests {
       }
       try await app.testing().test(.GET, "test-new-error") { res in
         let body = res.body.string
-        #expect(body.contains("aria-describedby=\"title-error\""))
+        #expect(body.contains("aria-describedby=\"title-error title-duplicates\""))
         #expect(body.contains("id=\"title-error\""))
       }
     }
