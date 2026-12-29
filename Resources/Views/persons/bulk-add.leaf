@@ -21,7 +21,7 @@
 		    background: color-mix(in srgb, var(--color-accent) 6%, transparent);
 		  }
 		  .bulk-add-preview-empty {
-		    opacity: 0.6;
+		    color: color-mix(in srgb, var(--color-text) 70%, transparent);
 		    font-style: italic;
 		    margin-top: 8px;
 		  }
