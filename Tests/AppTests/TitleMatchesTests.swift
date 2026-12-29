@@ -76,4 +76,47 @@ struct TitleMatchesTests {
       }
     }
   }
+
+  private func status(roles: [String]?, query: String = "title=Guide") async throws
+    -> (HTTPStatus, String)
+  {
+    var result: (HTTPStatus, String) = (.internalServerError, "")
+    try await withApp { app in
+      app.memoryCache = NIOLockedValueBox([:])
+      app.backendConfig = BackendConfig(
+        catalogAPIURL: "http://127.0.0.1:1", gameSystemsAPIURL: "unused",
+        profilesAPIURL: "unused", gameRoomAPIURL: "unused", adminAPIURL: nil,
+        volumeTagsLimit: 20)
+      var controller = NewVolumeController()
+      controller.resolveUser = { _ in
+        roles.map {
+          SessionUser(
+            sub: "abc", name: "Person", email: nil, roles: $0, accessToken: "tok",
+            expiry: Date().addingTimeInterval(3600))
+        }
+      }
+      try app.register(collection: controller)
+      try await app.testing().test(.GET, "volumes/new/title-matches?\(query)") { res in
+        result = (res.status, res.body.string)
+      }
+    }
+    return result
+  }
+
+  @Test("a signed-out request is refused with 401")
+  func signedOut() async throws {
+    #expect(try await status(roles: nil).0 == .unauthorized)
+  }
+
+  @Test("a user who can't edit is refused with 403")
+  func cannotEdit() async throws {
+    #expect(try await status(roles: []).0 == .forbidden)
+  }
+
+  @Test("an unreachable catalog answers 200 with no matches")
+  func catalogOutage() async throws {
+    let (code, body) = try await status(roles: ["submitter"])
+    #expect(code == .ok)
+    #expect(body.contains(#""matches":[]"#))
+  }
 }
