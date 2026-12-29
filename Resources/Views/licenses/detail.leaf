@@ -22,7 +22,7 @@
 		    font-size: 13px;
 		    letter-spacing: 0.04em;
 		    text-transform: uppercase;
-		    opacity: 0.55;
+		    color: color-mix(in srgb, var(--color-text) 70%, transparent);
 		  }
 		  .license-notes {
 		    white-space: pre-wrap;

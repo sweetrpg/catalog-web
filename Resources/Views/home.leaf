@@ -50,7 +50,7 @@
 		    font-size: 13px;
 		    letter-spacing: 0.04em;
 		    text-transform: uppercase;
-		    opacity: 0.6;
+		    color: color-mix(in srgb, var(--color-text) 70%, transparent);
 		  }
 		  .stat-card-count {
 		    font-size: 32px;
@@ -64,12 +64,12 @@
 		    font-size: 14px;
 		  }
 		  .stat-card-empty {
-		    opacity: 0.55;
+		    color: color-mix(in srgb, var(--color-text) 70%, transparent);
 		    font-style: italic;
 		  }
 		  .stat-card-updated {
 		    font-size: 12px;
-		    opacity: 0.55;
+		    color: color-mix(in srgb, var(--color-text) 70%, transparent);
 		  }
 		</style>
 
