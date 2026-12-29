@@ -34,7 +34,7 @@
 								<p class="form-error" role="note">#(slot.liveChanged)</p>
 							#endif
 							<div role="radiogroup" aria-label="#(slot.label)">
-								<label><input type="radio" name="#(slot.choiceName)" value="-1" required#if(slot.keepSelected): checked#endif> #(meta.l10n.combined_review.keep_current)</label><br>
+								<label><input type="radio" name="#(slot.choiceName)" value="-1" required#if(slot.keepSelected): checked#endif> #(slot.keepLabel)</label><br>
 								#for(option in slot.options):
 									<label><input type="radio" name="#(slot.choiceName)" value="#(option.value)" required#if(option.isSelected): checked#endif> #if(option.isRemoval):<em>#(option.text)</em>#else:#if(option.isAddition):<span class="tag tag-neutral">#(meta.l10n.combined_review.addition)</span> #endif#(option.text)#endif <span class="muted">(#(option.by))</span></label><br>
 								#endfor

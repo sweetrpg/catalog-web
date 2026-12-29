@@ -615,6 +615,7 @@
   "combined_review.field_sample_asset_ids": "Sample images",
   "combined_review.choices_help": "Choose the value to keep for every field. Nothing is chosen for you, and keeping the current value is a choice.",
   "combined_review.keep_current": "Keep the current value",
+  "combined_review.keep_this": "Keep this",
   "combined_review.new_badge": "New since you opened this page",
   "combined_review.submissions_help": "If a submission ends with nothing applied, choose what happens to it. You can add a comment for the submitter.",
   "combined_review.mode_aria": "What happens if nothing from this submission is applied",
