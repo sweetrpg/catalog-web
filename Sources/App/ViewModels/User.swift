@@ -21,6 +21,9 @@ struct LeafUser: Content {
   let isAdmin: Bool
   /// `true` for `editor` and `admin`: shows the header's "Review queue" link.
   let isReviewer: Bool
+  /// `true` for `submitter`, `editor` and `admin`: shows the avatar menu's "My submissions" link,
+  /// matching the page's own `canEdit` gate.
+  let canSubmit: Bool
 
   init(_ user: SessionUser) {
     self.name = user.name
@@ -35,5 +38,6 @@ struct LeafUser: Content {
     }
     self.isAdmin = user.roles.contains("admin")
     self.isReviewer = canReview(user.roles)
+    self.canSubmit = canEdit(user.roles)
   }
 }
