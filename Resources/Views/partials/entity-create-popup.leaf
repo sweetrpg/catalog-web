@@ -1,21 +1,21 @@
-<div class="popup-overlay" id="#(popup.popupID)-overlay" hidden data-entity-create-popup data-entity-type="#(popup.entityType)" data-create-url="#(meta.basePath)/volumes/#(popup.volumeID)/create-entity" data-text-create="#(meta.l10n.common.create)" data-text-anyway="#(meta.l10n.entity_popup.create_anyway)" data-text-prefix="#(meta.l10n.entity_popup.duplicate_prefix)" data-text-name-required="#(meta.l10n.volume_edit.entity_name_required)" data-text-failed="#(meta.l10n.entity_popup.create_failed)" data-pending-marker="#(meta.l10n.common.pending_marker)">
-	<div class="popup-card" role="dialog" aria-modal="true" aria-labelledby="#(popup.popupID)-title">
-		<h3 id="#(popup.popupID)-title">#(popup.popupTitle)</h3>
-		<label class="popup-field-label">
+<div class="dialog-backdrop" id="#(popup.popupID)-overlay" hidden data-entity-create-popup data-entity-type="#(popup.entityType)" data-create-url="#(meta.basePath)/volumes/#(popup.volumeID)/create-entity" data-text-create="#(meta.l10n.common.create)" data-text-anyway="#(meta.l10n.entity_popup.create_anyway)" data-text-prefix="#(meta.l10n.entity_popup.duplicate_prefix)" data-text-name-required="#(meta.l10n.volume_edit.entity_name_required)" data-text-failed="#(meta.l10n.entity_popup.create_failed)" data-pending-marker="#(meta.l10n.common.pending_marker)">
+	<div class="dialog entity-create-dialog" role="dialog" aria-modal="true" aria-labelledby="#(popup.popupID)-title">
+		<h3 class="dialog-title" id="#(popup.popupID)-title">#(popup.popupTitle)</h3>
+		<label>
 			#(meta.l10n.volume_edit.entity_name_label)
 			<input type="text" class="input" id="#(popup.popupID)-name" data-popup="name" required>
 		</label>
 		#for(field in popup.fields):
-			<label class="popup-field-label">
+			<label>
 				#(field.label)
 				<input type="text" class="input" id="#(popup.popupID)-#(field.key)" data-popup-field="#(field.key)">
 			</label>
 		#endfor
 		<p class="form-error" id="#(popup.popupID)-error" data-popup="error" hidden></p>
 		<p class="notice" id="#(popup.popupID)-duplicates" data-popup="duplicates" role="status" hidden></p>
-		<div class="popup-actions">
+		<div class="dialog-actions">
 			<button type="button" class="btn btn-primary" id="#(popup.popupID)-submit" data-popup="submit">#(meta.l10n.common.create)</button>
-			<button type="button" class="btn btn-ghost" id="#(popup.popupID)-cancel" data-popup="cancel">#(meta.l10n.common.cancel)</button>
+			<button type="button" class="btn btn-secondary" id="#(popup.popupID)-cancel" data-popup="cancel">#(meta.l10n.common.cancel)</button>
 		</div>
 	</div>
 </div>

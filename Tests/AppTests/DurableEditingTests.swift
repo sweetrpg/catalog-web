@@ -270,7 +270,7 @@ struct DurableEditingTests {
         #expect(res.status == .ok)
         #expect(res.body.string.contains(#"data-can-create="true""#) == false)
         #expect(res.body.string.contains("New Publisher") == false)
-        #expect(res.body.string.contains("popup-overlay") == false)
+        #expect(res.body.string.contains("data-entity-create-popup") == false)
       }
     }
   }
