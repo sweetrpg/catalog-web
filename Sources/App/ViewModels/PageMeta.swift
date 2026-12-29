@@ -58,9 +58,7 @@ struct PageMeta: Content {
     var draft: (notice: LeafDraftNotice?, checkFailed: Bool) = (nil, false)
     var submitterWording = false
     if let user = await req.currentUser {
-      if !canReview(user.roles) {
-        submitterWording = await req.catalogAPI.submissionGating() == "on"
-      }
+      submitterWording = !canReview(user.roles)
       if canReview(user.roles),
         let totals = await req.catalogAPI.cachedReviewQueueTotals(
           reviewer: user.sub, token: user.accessToken)
