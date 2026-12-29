@@ -55,6 +55,9 @@
 				</div>
 				<hr class="avatar-menu-divider">
 				<a class="avatar-menu-item" href="#(meta.userSettingsURL)">#(meta.l10n.user.user_settings)</a>
+				#if(user.canSubmit):
+				<a class="avatar-menu-item" href="#(meta.basePath)/my-submissions">#(meta.l10n.my_submissions.title)</a>
+				#endif
 				#if(user.isAdmin):
 				<a class="avatar-menu-item" href="#(meta.adminURL)">#(meta.l10n.user.administration)</a>
 				#endif
