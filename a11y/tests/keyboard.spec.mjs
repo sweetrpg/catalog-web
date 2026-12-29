@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { applyTheme, blockWrites, open, record } from './helpers.mjs';
+import { applyTheme, blockWrites, cssEscape, open, record } from './helpers.mjs';
 import { resolvePages } from './pages.mjs';
 
 const MAX_TABS = 250;
@@ -32,16 +32,18 @@ const describeActive = () => {
 };
 
 /** Every control that should be reachable: visible, enabled, not tabindex=-1. */
-const reachableControls = (focusable) => [...document.querySelectorAll(focusable)].filter((e) => {
-  const r = e.getBoundingClientRect();
-  const cs = getComputedStyle(e);
-  return !e.disabled && e.tabIndex >= 0 && cs.visibility !== 'hidden' && cs.display !== 'none' &&
-    !e.closest('dialog:not([open]),[hidden]') && r.width > 0 && r.height > 0;
-}).map((e) => {
+const reachableControls = (focusable) => {
   window.__a11yN = window.__a11yN || 0;
-  e.dataset.a11yIdx = `i${++window.__a11yN}`;
-  return { idx: e.dataset.a11yIdx, html: e.outerHTML.slice(0, 80) };
-});
+  return [...document.querySelectorAll(focusable)].filter((e) => {
+    const r = e.getBoundingClientRect();
+    const cs = getComputedStyle(e);
+    return !e.disabled && e.tabIndex >= 0 && cs.visibility !== 'hidden' && cs.display !== 'none' &&
+      !e.closest('dialog:not([open]),[hidden]') && r.width > 0 && r.height > 0;
+  }).map((e) => {
+    e.dataset.a11yIdx = `i${++window.__a11yN}`;
+    return { idx: e.dataset.a11yIdx, html: e.outerHTML.slice(0, 80) };
+  });
+};
 
 async function tabWalk(page, ctx) {
   const expected = await page.evaluate(reachableControls, FOCUSABLE);
@@ -90,7 +92,7 @@ async function fileInputs(page, ctx) {
     });
     if (ok) continue;
     record({ ...ctx, kind: 'keyboard', rule: 'file-input-unreachable', impact: 'serious',
-      selector: id ? `input#${id}` : 'input[type=file]', help: 'File input and its label cannot receive keyboard focus',
+      selector: id ? `input#${cssEscape(id)}` : 'input[type=file]', help: 'File input and its label cannot receive keyboard focus',
       fix: 'Hide the input visually (clip) instead of display:none, or give the label tabindex=0 and an Enter/Space handler.' });
   }
 }
@@ -99,11 +101,14 @@ async function dialogs(page, ctx) {
   const seen = new Set();
   for (const t of await page.$$('[data-confirm-dialog]')) {
     const id = await t.getAttribute('data-confirm-dialog');
-    if (seen.has(id) || !(await t.isVisible()) || !(await t.isEnabled())) continue;
+    if (seen.has(id)) continue;
+    const untested = (reason) => record({ ...ctx, kind: 'untested', rule: 'dialog-not-tested', impact: 'n/a',
+      selector: `dialog#${cssEscape(id)}`, help: `Dialog not tested: ${reason}`, fix: 'Check it by hand.' });
+    if (!(await t.isVisible()) || !(await t.isEnabled())) { untested('trigger is hidden or disabled'); continue; }
     // Submit buttons and anything inside a form could post on Enter; never fire those.
-    if (await t.evaluate((el) => el.type === 'submit' || !!el.closest('form'))) continue;
+    if (await t.evaluate((el) => el.type === 'submit' || !!el.closest('form'))) { untested('trigger is a submit button or inside a form'); continue; }
     seen.add(id);
-    const flag = (rule, help, fix) => record({ ...ctx, kind: 'keyboard', rule, impact: 'serious', selector: `dialog#${id}`, help, fix });
+    const flag = (rule, help, fix) => record({ ...ctx, kind: 'keyboard', rule, impact: 'serious', selector: `dialog#${cssEscape(id)}`, help, fix });
     await t.focus();
     await page.keyboard.press('Enter');
     if (!(await page.evaluate((i) => document.getElementById(i)?.open === true, id))) {
@@ -129,6 +134,46 @@ async function dialogs(page, ctx) {
   }
 }
 
+/** Types a no-match query in each entity picker, opens the "Create new" popup, and checks the dialog. */
+async function entityPopups(page, ctx) {
+  for (const picker of await page.$$('[data-entity-picker]')) {
+    const type = await picker.getAttribute('data-entity-type');
+    const flag = (rule, help, fix, selector = `[data-entity-picker][data-entity-type="${type}"]`) =>
+      record({ ...ctx, kind: 'keyboard', rule, impact: 'serious', selector, help, fix });
+    const add = await picker.$('.chip-add-trigger');
+    if (!add || !(await add.isVisible()) || (await picker.getAttribute('data-can-create')) !== 'true') continue;
+    await add.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('zzqx no match a11y');
+    const row = await picker.waitForSelector('.picker-create-new', { timeout: 3000 }).catch(() => null);
+    if (!row) { flag('popup-not-tested', 'Create new row did not appear; popup not tested', 'Check it by hand.'); continue; }
+    if (await row.evaluate((el) => el.tabIndex < 0 && !el.getAttribute('role'))) {
+      flag('create-row-not-keyboard-operable', '"Create new" row is a plain list item: no role, not focusable, click-only',
+        'Make it a role=option/button with tabindex, arrow-key selection, and Enter handling.', `${'[data-entity-type="' + type + '"]'} .picker-create-new`);
+    }
+    await row.click();
+    const overlay = await page.$(`[data-entity-create-popup][data-entity-type="${type}"]:not([hidden])`);
+    if (!overlay) { flag('popup-not-tested', 'Create popup did not open; not tested', 'Check it by hand.'); continue; }
+    const oid = await overlay.getAttribute('id');
+    const inside = () => page.evaluate((i) => !!document.getElementById(i)?.contains(document.activeElement), oid);
+    const sel = `#${cssEscape(oid)}`;
+    if (!(await inside())) flag('popup-focus-not-moved', 'Focus stayed outside the popup when it opened', 'Focus the name field on open.', sel);
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press('Tab');
+      if (!(await inside())) { flag('popup-focus-escape', 'Tab moved focus out of the open popup', 'Trap focus inside the role=dialog while it is open.', sel); break; }
+    }
+    await page.keyboard.press('Escape');
+    if (!(await page.evaluate((i) => document.getElementById(i)?.hidden === true, oid))) {
+      flag('popup-escape', 'Escape does not close the popup', 'Handle keydown Escape on the dialog.', sel);
+      await page.evaluate((i) => { document.getElementById(i).hidden = true; }, oid);
+      continue;
+    }
+    if (await page.evaluate(() => document.activeElement === document.body)) {
+      flag('popup-focus-not-restored', 'Focus fell to <body> after the popup closed', 'Return focus to the picker input or add button.', sel);
+    }
+  }
+}
+
 test('keyboard pass', async ({ page, context }, testInfo) => {
   test.skip(testInfo.project.metadata.theme !== 'light', 'keyboard behavior is theme independent');
   await applyTheme(context, 'light');
@@ -139,5 +184,6 @@ test('keyboard pass', async ({ page, context }, testInfo) => {
     await tabWalk(page, ctx);
     await fileInputs(page, ctx);
     await dialogs(page, ctx);
+    if (p.name === 'volumes/new') await entityPopups(page, ctx);
   }
 });
