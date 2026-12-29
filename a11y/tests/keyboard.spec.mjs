@@ -136,39 +136,53 @@ async function dialogs(page, ctx) {
 
 /** Types a no-match query in each entity picker, opens the "Create new" popup, and checks the dialog. */
 async function entityPopups(page, ctx) {
-  for (const picker of await page.$$('[data-entity-picker]')) {
+  const pickers = page.locator('[data-entity-picker][data-can-create="true"]');
+  for (let n = 0; n < await pickers.count(); n++) {
+    const picker = pickers.nth(n);
     const type = await picker.getAttribute('data-entity-type');
-    const flag = (rule, help, fix, selector = `[data-entity-picker][data-entity-type="${type}"]`) =>
+    const where = `[data-entity-picker][data-entity-type="${type}"]`;
+    const flag = (rule, help, fix, selector = where) =>
       record({ ...ctx, kind: 'keyboard', rule, impact: 'serious', selector, help, fix });
-    const add = await picker.$('.chip-add-trigger');
-    if (!add || !(await add.isVisible()) || (await picker.getAttribute('data-can-create')) !== 'true') continue;
+    const untested = (help) => record({ ...ctx, kind: 'untested', rule: 'popup-not-tested', impact: 'n/a',
+      selector: where, help: `Not tested: ${help}`, fix: 'Check it by hand.' });
+    const add = picker.locator('.chip-add-trigger');
+    if (!(await add.isVisible())) continue;
     await add.focus();
     await page.keyboard.press('Enter');
-    await page.keyboard.type('zzqx no match a11y');
-    const row = await picker.waitForSelector('.picker-create-new', { timeout: 3000 }).catch(() => null);
-    if (!row) { flag('popup-not-tested', 'Create new row did not appear; popup not tested', 'Check it by hand.'); continue; }
+    await picker.locator('.picker-filter').fill('zzqx no match a11y');
+    const row = picker.locator('.picker-create-new');
+    if (!(await row.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) {
+      untested('the Create new row did not appear');
+      continue;
+    }
     if (await row.evaluate((el) => el.tabIndex < 0 && !el.getAttribute('role'))) {
       flag('create-row-not-keyboard-operable', '"Create new" row is a plain list item: no role, not focusable, click-only',
-        'Make it a role=option/button with tabindex, arrow-key selection, and Enter handling.', `${'[data-entity-type="' + type + '"]'} .picker-create-new`);
+        'Make it a role=option/button with tabindex, arrow-key selection, and Enter handling.', `[data-entity-type="${type}"] .picker-create-new`);
     }
     await row.click();
-    const overlay = await page.$(`[data-entity-create-popup][data-entity-type="${type}"]:not([hidden])`);
-    if (!overlay) { flag('popup-not-tested', 'Create popup did not open; not tested', 'Check it by hand.'); continue; }
+    const overlay = page.locator(`[data-entity-create-popup][data-entity-type="${type}"]`).first();
+    if (!(await overlay.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) {
+      untested('the Create popup did not open');
+      continue;
+    }
     const oid = await overlay.getAttribute('id');
-    const inside = () => page.evaluate((i) => !!document.getElementById(i)?.contains(document.activeElement), oid);
     const sel = `#${cssEscape(oid)}`;
-    if (!(await inside())) flag('popup-focus-not-moved', 'Focus stayed outside the popup when it opened', 'Focus the name field on open.', sel);
+    const inside = () => page.evaluate((i) => !!document.getElementById(i)?.contains(document.activeElement), oid);
+    const within = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 1500 }).then(() => true, () => false);
+    if (!(await within((i) => document.getElementById(i)?.contains(document.activeElement), oid))) {
+      flag('popup-focus-not-moved', 'Focus stayed outside the popup when it opened', 'Focus the name field on open.', sel);
+    }
     for (let i = 0; i < 10; i++) {
       await page.keyboard.press('Tab');
       if (!(await inside())) { flag('popup-focus-escape', 'Tab moved focus out of the open popup', 'Trap focus inside the role=dialog while it is open.', sel); break; }
     }
     await page.keyboard.press('Escape');
-    if (!(await page.evaluate((i) => document.getElementById(i)?.hidden === true, oid))) {
+    if (!(await within((i) => document.getElementById(i)?.hidden === true, oid))) {
       flag('popup-escape', 'Escape does not close the popup', 'Handle keydown Escape on the dialog.', sel);
       await page.evaluate((i) => { document.getElementById(i).hidden = true; }, oid);
       continue;
     }
-    if (await page.evaluate(() => document.activeElement === document.body)) {
+    if (!(await within(() => document.activeElement && document.activeElement !== document.body, null))) {
       flag('popup-focus-not-restored', 'Focus fell to <body> after the popup closed', 'Return focus to the picker input or add button.', sel);
     }
   }

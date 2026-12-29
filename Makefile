@@ -15,7 +15,7 @@ a11y-install:
 a11y-login: a11y-install
 	mkdir -p "$(dir $(A11Y_STORAGE))"
 	@if [ "$(dir $(A11Y_STORAGE))" = "$(A11Y_DEFAULT_DIR)" ]; then chmod 700 "$(A11Y_DEFAULT_DIR)"; fi
-	cd a11y && npx playwright open --save-storage="$(A11Y_STORAGE)" "$(A11Y_BASE_URL)/catalog/my-submissions"
+	umask 077 && cd a11y && npx playwright open --save-storage="$(A11Y_STORAGE)" "$(A11Y_BASE_URL)/catalog/my-submissions"
 	chmod 600 "$(A11Y_STORAGE)"
 
 a11y: a11y-install
