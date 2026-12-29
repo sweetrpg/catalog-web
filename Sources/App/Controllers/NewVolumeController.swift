@@ -41,6 +41,7 @@ struct NewVolumeController: RouteCollection {
 
   func boot(routes: RoutesBuilder) throws {
     routes.get("volumes", "new", use: newVolumeForm)
+    routes.get("volumes", "new", "title-matches", use: titleMatchesJSON)
     routes.post("volumes", "new", use: submitNewVolume)
     // A pulled-back submission's session is keyed by the volume's real id.
     routes.get("volumes", "new", "from", ":from", use: newVolumeForm)

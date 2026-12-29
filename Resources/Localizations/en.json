@@ -248,6 +248,7 @@
   "volume_new.discard": "Discard draft",
   "volume_new.title_label": "Title",
   "volume_new.title_required": "Enter a title.",
+  "volume_new.title_duplicates": "A volume with this title is already listed:",
   "volume_new.system_heading": "Game Systems",
   "volume_new.system_add": "Add a game system",
   "volume_new.system_search": "Search game systems...",
