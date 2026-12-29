@@ -161,6 +161,8 @@ struct LeafCombinedSlot: Content {
   let sigValue: String
   let choiceName: String
   let keepSelected: Bool
+  /// "Keep this" on a line a submission removes, "Keep the current value" elsewhere.
+  let keepLabel: String
   let liveChanged: String
   let hasLiveChanged: Bool
   /// Not on the page the reviewer decided from (shown after a reload).
@@ -313,6 +315,8 @@ func combinedReviewContext(
       },
       sigName: "sig_\(index)", sigValue: signature, choiceName: "c_\(index)",
       keepSelected: chosen == -1,
+      keepLabel: slot.isRemoval
+        ? text("keep_this", "Keep this") : text("keep_current", "Keep the current value"),
       liveChanged: filled(
         text("live_changed", "Changed since the base of: {versions}"),
         ["versions": versionList(slot.liveChanged)]),

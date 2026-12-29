@@ -32,6 +32,9 @@ struct CombinedReviewTests: CombinedReviewFixture {
         let v6 = try #require(body.range(of: "Version 6: "))
         #expect(v5.lowerBound < v6.lowerBound)
         #expect(body.contains("Keep the current value"))
+        // The line a submission removes offers Keep this, and nothing is preselected.
+        #expect(body.contains("Keep this</label>"))
+        #expect(!body.contains(" checked"))
       }
       let call = seen.withLockedValue { $0.first }
       #expect(call?.path == "/volumes/vol-1/review")
