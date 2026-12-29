@@ -56,7 +56,11 @@ struct PageMeta: Content {
     ).map(LeafBanner.init)
     var reviewPending = 0
     var draft: (notice: LeafDraftNotice?, checkFailed: Bool) = (nil, false)
+    var submitterWording = false
     if let user = await req.currentUser {
+      if !canReview(user.roles) {
+        submitterWording = await req.catalogAPI.submissionGating() == "on"
+      }
       if canReview(user.roles),
         let totals = await req.catalogAPI.cachedReviewQueueTotals(
           reviewer: user.sub, token: user.accessToken)
@@ -86,7 +90,9 @@ struct PageMeta: Content {
       userSettingsURL: "/users/profile",
       reviewPending: reviewPending, draftNotice: draft.notice,
       hasDraftNotice: draft.notice != nil, draftCheckFailed: draft.checkFailed,
-      l10n: I18n.nested(I18n.table(for: req))
+      l10n: I18n.nested(
+        submitterWording
+          ? I18n.withSubmitterWording(I18n.table(for: req)) : I18n.table(for: req))
     )
   }
 }

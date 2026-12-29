@@ -99,6 +99,16 @@ enum I18n {
   /// `["common": ["cancel": ...]]` - so Leaf's dot-path resolution can walk it as
   /// `#(meta.l10n.common.cancel)`. Keys with more than one dot keep their remainder intact
   /// (`common.viewing_proposal_from` stays one key under `common`).
+  /// The table with every `<key>_submitter` entry written over `<key>`: the wording a signed-in
+  /// non-reviewer sees while submissions wait for review ("Submit volume", not "Add volume").
+  static func withSubmitterWording(_ table: [String: String]) -> [String: String] {
+    var result = table
+    for (key, value) in table where key.hasSuffix("_submitter") {
+      result[String(key.dropLast("_submitter".count))] = value
+    }
+    return result
+  }
+
   static func nested(_ table: [String: String]) -> [String: [String: String]] {
     var result: [String: [String: String]] = [:]
     for (key, value) in table {

@@ -1192,6 +1192,20 @@ struct CatalogAPIClientService {
     }
   }
 
+  /// Whether submitter creates wait for review (`GET /submission-settings`): "on", "off", or
+  /// "unavailable". Cached with the other short-lived lookups; any failure reads as nil so the
+  /// page keeps its plain wording.
+  func submissionGating() async -> String? {
+    struct Settings: Codable, Sendable { let gating: String }
+    let settings: Settings? = try? await getCached("catalog:submission-settings") {
+      let response = try await req.client.get(
+        URI(string: req.backendConfig.catalogAPIURL + "/submission-settings"))
+      guard response.status == .ok else { throw Abort(response.status) }
+      return try response.content.decode(Settings.self)
+    }
+    return settings?.gating
+  }
+
   private func getCached<T: Codable & Sendable>(
     _ cacheKey: String, fetch: @Sendable () async throws -> T
   ) async throws -> T {
